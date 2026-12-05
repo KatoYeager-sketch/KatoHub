@@ -1,4 +1,3 @@
----@diagnostic disable: undefined-global, undefined-field, deprecated
 local ENV = (getgenv and getgenv()) or shared
 if ENV.Kato_Shader and type(ENV.Kato_Shader.Destroy) == "function" then
     pcall(ENV.Kato_Shader.Destroy)
