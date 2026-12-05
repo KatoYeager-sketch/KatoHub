@@ -61,7 +61,7 @@ end
 local State = {
     enabled = true,
     render3d = true,
-    lowGfx = true,
+    lowGfx = false,
     level = CONFIG.DEFAULT_LEVEL,
     fpsMode = CONFIG.DEFAULT_FPS_MODE,
     customFps = CONFIG.DEFAULT_CUSTOM,
@@ -231,6 +231,7 @@ local function renderingSettings()
 end
 
 local function muteLightingChild(e)
+    if not LowGfx.active or not State.lowGfx or not State.enabled then return end
     if isShaderObject(e) then return end
     if e:IsA("PostEffect") then
         setProp(e, "Enabled", false)
@@ -242,6 +243,7 @@ local function muteLightingChild(e)
 end
 
 local function applyLowEnv()
+    if not LowGfx.active or not State.lowGfx or not State.enabled then return end
     setProp(Lighting, "GlobalShadows", false)
     setProp(Lighting, "EnvironmentDiffuseScale", 0)
     setProp(Lighting, "EnvironmentSpecularScale", 0)
@@ -358,7 +360,7 @@ local function nearPlayer(inst)
 end
 
 local function reduce(inst)
-    if not LowGfx.active or isShaderObject(inst) then return end
+    if not LowGfx.active or not State.lowGfx or not State.enabled or isShaderObject(inst) then return end
     local cls = inst.ClassName
     if EFFECT[cls] then
         if Done[inst] then return end
@@ -394,6 +396,7 @@ local function reduce(inst)
 end
 
 local function push(inst)
+    if not LowGfx.active or not State.lowGfx or not State.enabled then return end
     LowGfx.tail = LowGfx.tail + 1
     LowGfx.queue[LowGfx.tail] = inst
 end
@@ -405,12 +408,17 @@ end
 
 local function sweep()
     clearQueue()
+    if not LowGfx.active or not State.lowGfx or not State.enabled then return end
     for _, inst in ipairs(workspace:GetDescendants()) do
         push(inst)
     end
 end
 
 local function processQueue()
+    if not LowGfx.active or not State.lowGfx or not State.enabled then
+        clearQueue()
+        return
+    end
     local q, n = LowGfx.queue, 0
     while n < CONFIG.LOW.BUDGET and LowGfx.head <= LowGfx.tail do
         local inst = q[LowGfx.head]
@@ -426,7 +434,7 @@ local function processQueue()
 end
 
 local function onAdded(inst)
-    if not LowGfx.active or isShaderObject(inst) then return end
+    if not LowGfx.active or not State.lowGfx or not State.enabled or isShaderObject(inst) then return end
     if EFFECT[inst.ClassName] then
         if Done[inst] then return end
         Done[inst] = true
@@ -443,6 +451,7 @@ local function onAdded(inst)
 end
 
 local function startClean(ram)
+    if not LowGfx.active or not State.lowGfx or not State.enabled then return end
     local key = State.level
     Clean.active = true
     Clean.level = key
@@ -457,6 +466,10 @@ end
 
 local function updateClean(ram)
     if not Clean.active then return end
+    if not LowGfx.active or not State.lowGfx or not State.enabled then
+        Clean.active = false
+        return
+    end
     Clean.gain = math.max(Clean.gain, Clean.base - ram)
     State.freed[Clean.level] = Clean.before + Clean.gain
     local elapsed = tick() - Clean.start
@@ -467,6 +480,7 @@ local function updateClean(ram)
 end
 
 local function startLow()
+    if not State.lowGfx or not State.enabled then return end
     if LowGfx.active then return end
     LowGfx.active = true
     applyLowEnv()
@@ -475,6 +489,7 @@ end
 
 local function stopLow()
     LowGfx.active = false
+    Clean.active = false
     clearQueue()
     restoreAllMods()
     State.stripped, State.faint, State.parts = 0, 0, 0
@@ -485,7 +500,6 @@ local function setLowGfx(on)
     if State.lowGfx and State.enabled then
         startLow()
     else
-        Clean.active = false
         stopLow()
     end
 end
@@ -494,12 +508,15 @@ local function applyEnabled(on)
     State.enabled = on and true or false
     if State.enabled then
         applyFps()
-        if State.lowGfx then startLow() end
+        if State.lowGfx then
+            startLow()
+        else
+            stopLow()
+        end
     else
         applyFps()
         setRender3D(true)
         State.overSince = nil
-        Clean.active = false
         stopLow()
     end
 end
@@ -530,8 +547,8 @@ track(workspace.DescendantAdded:Connect(function(inst)
 end))
 
 track(Lighting.ChildAdded:Connect(function(e)
-    if LowGfx.active then task.defer(function()
-        if LowGfx.active then pcall(muteLightingChild, e) end
+    if LowGfx.active and State.lowGfx and State.enabled then task.defer(function()
+        if LowGfx.active and State.lowGfx and State.enabled then pcall(muteLightingChild, e) end
     end) end
 end))
 
@@ -544,7 +561,11 @@ do
             State.fps = frames / (now - last)
             frames, last = 0, now
         end
-        if LowGfx.active then processQueue() end
+        if LowGfx.active and State.lowGfx and State.enabled then
+            processQueue()
+        elseif State.pending > 0 or #LowGfx.queue > 0 then
+            clearQueue()
+        end
     end))
 end
 
@@ -758,7 +779,7 @@ local function actReset()
     State.freed = { L1 = 0, L2 = 0, L3 = 0 }
     State.lastClean = {}
     State.stripped, State.faint, State.parts = 0, 0, 0
-    State.lowGfx = true
+    State.lowGfx = false
     Clean.nextAllowed = 0
     for key, box in pairs(levelBoxes) do box.Text = tostring(State.levels[key]) end
     place(main, START_POS.X.Offset, START_POS.Y.Offset)
@@ -894,7 +915,7 @@ local function refreshUI(ram, threshold, extRam)
         col(GREEN, ("%.1f"):format(State.freed[key])), key,
         col(BLUE, State.counts[key]), State.lastClean[key] or "--:--:--")
 
-    local lowOn = State.lowGfx and State.enabled
+    local lowOn = State.lowGfx and State.enabled and LowGfx.active
     info.Text = table.concat({
         col(GREEN, "HIỆU NĂNG"),
         "Hệ thống: " .. (State.enabled and col(GREEN, "ĐANG BẬT") or col(RED, "TẠM DỪNG")),
@@ -924,6 +945,8 @@ local function refreshUI(ram, threshold, extRam)
     end
 end
 
+applyEnabled(State.enabled)
+
 task.spawn(function()
     local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
     while alive do
@@ -949,7 +972,7 @@ task.spawn(function()
 
         if State.enabled and ram >= threshold then
             State.overSince = State.overSince or tick()
-            if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
+            if LowGfx.active and State.lowGfx and not Clean.active and tick() >= Clean.nextAllowed then
                 pcall(startClean, ram)
             end
         else
