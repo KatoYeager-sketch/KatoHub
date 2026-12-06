@@ -211,12 +211,12 @@ local function applyGrayToAtmosphere(atm)
         GrayAtmOrig[atm] = t
     end
     pcall(function()
-        atm.Density = 0.52
+        atm.Density = 0.78
         atm.Offset = 0
         atm.Haze = 10
         atm.Glare = 0
-        atm.Color = Color3.fromRGB(168, 172, 178)
-        atm.Decay = Color3.fromRGB(150, 154, 158)
+        atm.Color = Color3.fromRGB(78, 82, 88)
+        atm.Decay = Color3.fromRGB(58, 60, 66)
     end)
 end
 
@@ -242,14 +242,14 @@ local function applyGrayLightingFloor()
         }
     end
     pcall(function()
-        Lighting.ClockTime = 14
-        Lighting.Ambient = floorGrayColor(GrayLightOrig.Ambient, 128, 132, 140)
-        Lighting.OutdoorAmbient = floorGrayColor(GrayLightOrig.OutdoorAmbient, 142, 146, 154)
-        Lighting.ColorShift_Top = Color3.fromRGB(166, 170, 176)
-        Lighting.ColorShift_Bottom = Color3.fromRGB(148, 152, 158)
-        Lighting.Brightness = math.clamp(math.max(GrayLightOrig.Brightness * 0.9, 1.3), 1.3, 2.2)
-        Lighting.ExposureCompensation = math.clamp(math.max(GrayLightOrig.ExposureCompensation, -0.1), -0.1, 0.35)
-        Lighting.FogColor = Color3.fromRGB(168, 172, 178)
+        Lighting.ClockTime = 16.5
+        Lighting.Ambient = floorGrayColor(GrayLightOrig.Ambient, 82, 86, 94)
+        Lighting.OutdoorAmbient = floorGrayColor(GrayLightOrig.OutdoorAmbient, 92, 96, 104)
+        Lighting.ColorShift_Top = Color3.fromRGB(112, 116, 122)
+        Lighting.ColorShift_Bottom = Color3.fromRGB(96, 100, 106)
+        Lighting.Brightness = math.clamp(GrayLightOrig.Brightness * 0.72, 0.75, 1.35)
+        Lighting.ExposureCompensation = math.clamp(math.min(GrayLightOrig.ExposureCompensation, -0.15), -0.4, 0)
+        Lighting.FogColor = Color3.fromRGB(124, 128, 134)
         Lighting.FogStart = math.max(GrayLightOrig.FogStart, 100000)
         Lighting.FogEnd = math.max(GrayLightOrig.FogEnd, 100000)
     end)
@@ -268,12 +268,12 @@ local function enforceGraySkyObjects()
             hasAtm = true
             if child == GrayCreatedAtm then
                 pcall(function()
-                    child.Density = 0.52
+                    child.Density = 0.78
                     child.Offset = 0
                     child.Haze = 10
                     child.Glare = 0
-                    child.Color = Color3.fromRGB(168, 172, 178)
-                    child.Decay = Color3.fromRGB(150, 154, 158)
+                    child.Color = Color3.fromRGB(78, 82, 88)
+                    child.Decay = Color3.fromRGB(58, 60, 66)
                 end)
             else
                 applyGrayToAtmosphere(child)
@@ -283,12 +283,12 @@ local function enforceGraySkyObjects()
     if not hasAtm and not GrayCreatedAtm then
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
-        a.Density = 0.52
+        a.Density = 0.78
         a.Offset = 0
         a.Haze = 10
         a.Glare = 0
-        a.Color = Color3.fromRGB(168, 172, 178)
-        a.Decay = Color3.fromRGB(150, 154, 158)
+        a.Color = Color3.fromRGB(78, 82, 88)
+        a.Decay = Color3.fromRGB(58, 60, 66)
         a.Parent = Lighting
         GrayCreatedAtm = a
     end
