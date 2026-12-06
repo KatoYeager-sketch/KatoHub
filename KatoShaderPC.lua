@@ -26,6 +26,7 @@ local CONFIG = {
     SAVE_FILE = "KatoShader_Config.json",
     SCRIPT_FILE = "KatoShaderPC.lua",
     AUTO_STOP = false,
+    ANTI_AFK = true,
 }
 
 local PRESETS = {
@@ -39,38 +40,38 @@ local PRESETS = {
         envDiff = 0.36, envSpec = 0.28, dof = false, autoFog = false,
     },
     [1] = {
-        bright = 2.22, exposure = 0.01, sat = 0.14, contrast = 0.09,
-        bloom = 0.18, bloomSize = 22, bloomThr = 1.48, rays = 0.07, raysSpread = 0.72,
-        tint = Color3.fromRGB(255, 248, 234), warm = Color3.fromRGB(255, 228, 178), warmMix = 0.20,
-        sunGold = Color3.fromRGB(255, 214, 122), sunMix = 0.18, glare = 0.06,
-        ambient = Color3.fromRGB(118, 120, 130), ambMix = 0.18,
-        atmDensity = 0.28, atmOffset = 0.20, atmHaze = 1.35, shadowSoft = 0.32,
-        envDiff = 0.34, envSpec = 0.30, dof = false, autoFog = true,
+        bright = 2.24, exposure = 0.02, sat = 0.16, contrast = 0.10,
+        bloom = 0.14, bloomSize = 18, bloomThr = 1.52, rays = 0.08, raysSpread = 0.72,
+        tint = Color3.fromRGB(255, 250, 240), warm = Color3.fromRGB(255, 236, 194), warmMix = 0.20,
+        sunGold = Color3.fromRGB(255, 220, 120), sunMix = 0.20, glare = 0.05,
+        ambient = Color3.fromRGB(122, 126, 138), ambMix = 0.20,
+        atmDensity = 0.20, atmOffset = 0.16, atmHaze = 1.05, shadowSoft = 0.28,
+        envDiff = 0.38, envSpec = 0.34, dof = false, autoFog = true,
     },
     [2] = {
-        bright = 2.38, exposure = 0.05, sat = 0.19, contrast = 0.13,
-        bloom = 0.20, bloomSize = 24, bloomThr = 1.45, rays = 0.11, raysSpread = 0.78,
-        tint = Color3.fromRGB(255, 248, 232), warm = Color3.fromRGB(255, 224, 168), warmMix = 0.24,
-        sunGold = Color3.fromRGB(255, 208, 108), sunMix = 0.24, glare = 0.10,
-        ambient = Color3.fromRGB(122, 126, 140), ambMix = 0.18,
-        atmDensity = 0.30, atmOffset = 0.22, atmHaze = 1.48, shadowSoft = 0.24,
-        envDiff = 0.40, envSpec = 0.36, dof = true, autoFog = true,
+        bright = 2.40, exposure = 0.06, sat = 0.24, contrast = 0.15,
+        bloom = 0.19, bloomSize = 22, bloomThr = 1.46, rays = 0.13, raysSpread = 0.78,
+        tint = Color3.fromRGB(255, 249, 236), warm = Color3.fromRGB(255, 230, 174), warmMix = 0.25,
+        sunGold = Color3.fromRGB(255, 214, 102), sunMix = 0.26, glare = 0.09,
+        ambient = Color3.fromRGB(128, 134, 148), ambMix = 0.22,
+        atmDensity = 0.24, atmOffset = 0.18, atmHaze = 1.25, shadowSoft = 0.20,
+        envDiff = 0.48, envSpec = 0.44, dof = true, autoFog = true,
     },
     [3] = {
-        bright = 2.58, exposure = 0.10, sat = 0.24, contrast = 0.18,
-        bloom = 0.22, bloomSize = 26, bloomThr = 1.42, rays = 0.15, raysSpread = 0.84,
-        tint = Color3.fromRGB(255, 248, 230), warm = Color3.fromRGB(255, 220, 158), warmMix = 0.28,
-        sunGold = Color3.fromRGB(255, 202, 96), sunMix = 0.28, glare = 0.14,
-        ambient = Color3.fromRGB(128, 132, 146), ambMix = 0.20,
-        atmDensity = 0.33, atmOffset = 0.25, atmHaze = 1.72, shadowSoft = 0.16,
-        envDiff = 0.46, envSpec = 0.42, dof = true, autoFog = true,
+        bright = 2.60, exposure = 0.10, sat = 0.32, contrast = 0.20,
+        bloom = 0.24, bloomSize = 26, bloomThr = 1.40, rays = 0.18, raysSpread = 0.86,
+        tint = Color3.fromRGB(255, 249, 234), warm = Color3.fromRGB(255, 226, 160), warmMix = 0.30,
+        sunGold = Color3.fromRGB(255, 210, 88), sunMix = 0.32, glare = 0.14,
+        ambient = Color3.fromRGB(134, 140, 156), ambMix = 0.24,
+        atmDensity = 0.28, atmOffset = 0.20, atmHaze = 1.42, shadowSoft = 0.12,
+        envDiff = 0.58, envSpec = 0.54, dof = true, autoFog = true,
     },
 }
 
 local SCENERY_NAMES = {
-    "Cấp 1 • 4K Chân thực 90%",
-    "Cấp 2 • 4K Chân thực 95%",
-    "Cấp 3 • 4K Chân thực 100%",
+    "Cấp 1 • Thanh Nhẹ",
+    "Cấp 2 • Chân Thực",
+    "Cấp 3 • Tuyệt Đỉnh 4K",
 }
 
 local Players            = game:GetService("Players")
@@ -123,6 +124,7 @@ local function makeModeSettings(modeName)
                 skillLightOn = true,
                 skillDetailOn = true,
                 sunset = true,
+                nightVision = true,
             },
         }
     end
@@ -145,6 +147,7 @@ local function makeModeSettings(modeName)
             reflect = true,
             aa = true,
             sunset = true,
+            nightVision = true,
         },
     }
 end
@@ -168,6 +171,8 @@ local State = {
     gameName = tostring(game.Name),
     saveStatusUntil = 0,
     autoLoad = false,
+    uiScaleMain = 1,
+    uiScaleSub = 1,
 }
 
 task.spawn(function()
@@ -386,11 +391,94 @@ local function computeTimeProfile()
     return dayFactor, duskFactor, nightFactor
 end
 
+local SunsetScan = {
+    scanning = false,
+    done = false,
+    tier = 0,
+    startTime = 0,
+    elapsed = 0,
+    duration = 11,
+    token = 0,
+    lastClock = nil,
+    lastSunY = nil,
+    clockDelta = 0,
+    sunDelta = 0,
+}
+
+local function startSunsetScan()
+    SunsetScan.token = SunsetScan.token + 1
+    local myToken = SunsetScan.token
+    SunsetScan.scanning = true
+    SunsetScan.done = false
+    SunsetScan.tier = 0
+    SunsetScan.startTime = tick()
+    SunsetScan.elapsed = 0
+    SunsetScan.clockDelta = 0
+    SunsetScan.sunDelta = 0
+    SunsetScan.lastClock = Lighting.ClockTime % 24
+    local okS0, s0 = pcall(function() return Lighting:GetSunDirection() end)
+    SunsetScan.lastSunY = (okS0 and typeof(s0) == "Vector3") and s0.Y or nil
+
+    task.spawn(function()
+        while alive and myToken == SunsetScan.token and SunsetScan.scanning do
+            task.wait(0.5)
+            if not alive or myToken ~= SunsetScan.token or not SunsetScan.scanning then break end
+            local curClock = Lighting.ClockTime % 24
+            if SunsetScan.lastClock ~= nil then
+                local d = math.abs(curClock - SunsetScan.lastClock)
+                if d > 12 then d = 24 - d end
+                SunsetScan.clockDelta = SunsetScan.clockDelta + d
+            end
+            SunsetScan.lastClock = curClock
+
+            local okS, sd = pcall(function() return Lighting:GetSunDirection() end)
+            if okS and typeof(sd) == "Vector3" then
+                if SunsetScan.lastSunY ~= nil then
+                    SunsetScan.sunDelta = SunsetScan.sunDelta + math.abs(sd.Y - SunsetScan.lastSunY)
+                end
+                SunsetScan.lastSunY = sd.Y
+            end
+
+            SunsetScan.elapsed = tick() - SunsetScan.startTime
+            if SunsetScan.elapsed >= SunsetScan.duration then
+                SunsetScan.scanning = false
+                SunsetScan.done = true
+                local sky = Lighting:FindFirstChildOfClass("Sky")
+                local hasCelestial = (not sky) or sky.CelestialBodiesShown
+                if SunsetScan.clockDelta >= 0.005 or SunsetScan.sunDelta >= 0.002 then
+                    SunsetScan.tier = 2
+                else
+                    local inHorizonClock = (curClock >= 5.0 and curClock <= 8.0) or (curClock >= 15.2 and curClock <= 20.0)
+                    local inHorizonSun = SunsetScan.lastSunY ~= nil and math.abs(SunsetScan.lastSunY - 0.08) <= 0.42
+                    if hasCelestial and (inHorizonClock or inHorizonSun) then
+                        SunsetScan.tier = 1
+                    else
+                        SunsetScan.tier = 3
+                    end
+                end
+                if State.enabled then pcall(applyAll) end
+                if refreshUI then pcall(refreshUI) end
+                break
+            end
+        end
+    end)
+end
+
 local function computeSunsetFactor()
     local clock = Lighting.ClockTime % 24
-    local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.25, 0, 1)
-    local dawn = math.clamp(1 - math.abs(clock - 6.15) / 1.05, 0, 1) * 0.65
-    return math.clamp(math.max(evening, dawn), 0, 1)
+    local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.15, 0, 1)
+    local dawn = math.clamp(1 - math.abs(clock - 6.10) / 1.25, 0, 1) * 0.78
+    local timeFactor = math.max(evening, dawn)
+    local okSun, sunDir = pcall(function() return Lighting:GetSunDirection() end)
+    if okSun and typeof(sunDir) == "Vector3" then
+        local isHorizonWindow = (clock >= 4.8 and clock <= 8.0) or (clock >= 15.2 and clock <= 20.2)
+        if isHorizonWindow then
+            local elev = math.clamp(1 - math.abs(sunDir.Y - 0.08) / 0.42, 0, 1)
+            timeFactor = math.clamp(timeFactor * 0.65 + elev * 0.55, 0, 1)
+        end
+    end
+    local isSunrise = dawn > evening
+    return math.clamp(timeFactor, 0, 1), isSunrise
 end
 
 local function getDefaultBrightOffset()
@@ -413,20 +501,20 @@ local function getEffectiveBright(cfg)
 end
 
 local function getFirstPersonFactor()
-    if State.mode ~= "Scenery" then return 0, false end
     local cam = workspace.CurrentCamera
     local char = LocalPlayer.Character
     local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
-    if not cam or not head then return 0, false end
+    if not cam or not head then return 0, false, 18 end
     local dist = (cam.CFrame.Position - head.Position).Magnitude
-    local isFirstPerson = dist <= 1.65
+    if State.mode ~= "Scenery" then return 0, false, dist end
+    local isFirstPerson = dist <= 1.85
     local level = State.Scenery.scenery
-    local realism = (level == 1 and 0.90) or (level == 2 and 0.95) or 1.00
+    local realism = (level == 1 and 0.85) or (level == 2 and 0.96) or 1.12
     if isFirstPerson then
-        return realism, true
+        return realism, true, dist
     end
-    local blend = (1 - math.clamp((dist - 1.65) / 4.5, 0, 1)) * 0.35
-    return realism * blend, false
+    local blend = (1 - math.clamp((dist - 1.85) / 4.8, 0, 1)) * 0.42
+    return realism * blend, false, dist
 end
 
 local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel)
@@ -440,12 +528,12 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     local fogColor = Color3.fromRGB(54, 68, 102)
         :Lerp(Color3.fromRGB(228, 224, 210), dayFactor)
         :Lerp(p.sunGold or Color3.fromRGB(255, 214, 130), dayFactor * (p.sunMix or 0.2))
-        :Lerp(Color3.fromRGB(246, 156, 98), math.clamp(sunsetFactor * 0.62 * levelWeight, 0, 0.82))
-        :Lerp(Color3.fromRGB(48, 62, 96), nightFactor * 0.55)
-    fogColor = floorColor(fogColor, Color3.fromRGB(96, 106, 130))
-    local decayColor = Color3.fromRGB(36, 46, 74)
-        :Lerp(Color3.fromRGB(142, 134, 118), dayFactor)
-        :Lerp(Color3.fromRGB(186, 106, 86), math.clamp(sunsetFactor * 0.56 * levelWeight, 0, 0.78))
+        :Lerp(Color3.fromRGB(255, 214, 104), math.clamp(sunsetFactor * 0.74 * levelWeight, 0, 0.88))
+        :Lerp(Color3.fromRGB(62, 78, 114), nightFactor * 0.50)
+    fogColor = floorColor(fogColor, Color3.fromRGB(108, 118, 144))
+    local decayColor = Color3.fromRGB(48, 60, 92)
+        :Lerp(Color3.fromRGB(156, 148, 128), dayFactor)
+        :Lerp(Color3.fromRGB(234, 174, 82), math.clamp(sunsetFactor * 0.68 * levelWeight, 0, 0.84))
         :Lerp(Color3.fromRGB(32, 42, 68), nightFactor * 0.6)
     decayColor = floorColor(decayColor, Color3.fromRGB(104, 110, 128))
     if fpFactor and fpFactor > 0 then
@@ -467,10 +555,17 @@ local function applyAll()
     local f = cfg.features
     local combat = State.mode == "Combat"
     local dayFactor, duskFactor, nightFactor = computeTimeProfile()
-    local fpFactor, isFirstPerson = getFirstPersonFactor()
-    local sunsetFactor = f.sunset and computeSunsetFactor() or 0
+    local fpFactor, isFirstPerson, camDist = getFirstPersonFactor()
+    local rawSunset, isSunrise = computeSunsetFactor()
+    local sunsetAllowed = f.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
+    local sunsetFactor = sunsetAllowed and rawSunset or 0
     local sceneLevel = State.Scenery.scenery
     local sceneSunsetMult = (sceneLevel == 1 and 0.78) or (sceneLevel == 2 and 1.00) or 1.24
+    local futureBoost = 0
+    if State.future then
+        futureBoost = combat and 0.25 or ((sceneLevel == 1 and 0.35) or (sceneLevel == 2 and 0.425) or 0.50)
+    end
+    local futureMult = 1 + futureBoost
 
     local effBright = getEffectiveBright(cfg)
     local b = p.bright + effBright
@@ -483,29 +578,42 @@ local function applyAll()
     local ambMixVal = p.ambMix
     local warmMixVal = p.warmMix
 
+    local nightClear = f.nightVision and nightFactor or 0
     if combat then
-        b = b + dayFactor * 0.04 - nightFactor * 0.10 - duskFactor * 0.03 + sunsetFactor * 0.08
-        e = e + dayFactor * 0.01 - nightFactor * 0.02 + sunsetFactor * 0.03
-        contrastVal = contrastVal + nightFactor * 0.03 + sunsetFactor * 0.03
-        satVal = satVal + dayFactor * 0.03 + nightFactor * 0.05 + sunsetFactor * 0.11
-        bloomInt = math.clamp(bloomInt + nightFactor * 0.02 + sunsetFactor * 0.05, 0.08, 0.30)
-        bloomThrVal = math.max(1.42, bloomThrVal - nightFactor * 0.06 - sunsetFactor * 0.06)
-        raysInt = math.max(raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1), sunsetFactor * 0.16)
-        ambMixVal = math.clamp(ambMixVal + nightFactor * 0.06 + sunsetFactor * 0.12, 0, 0.46)
-        warmMixVal = math.clamp(warmMixVal + sunsetFactor * 0.30, 0, 0.72)
+        b = b + dayFactor * 0.04 - nightFactor * (f.nightVision and 0.02 or 0.10) - duskFactor * 0.02 + sunsetFactor * 0.06
+        e = e + dayFactor * 0.01 + nightClear * 0.08 - (f.nightVision and 0 or nightFactor * 0.02) + sunsetFactor * 0.02
+        contrastVal = contrastVal + nightFactor * 0.04 + sunsetFactor * 0.03
+        satVal = satVal + dayFactor * 0.03 + nightFactor * 0.05 + sunsetFactor * 0.09
+        bloomInt = math.clamp(bloomInt + nightFactor * 0.02 + sunsetFactor * 0.04, 0.08, 0.30)
+        bloomThrVal = math.max(1.42, bloomThrVal - nightFactor * 0.06 - sunsetFactor * 0.05)
+        raysInt = math.max(raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1), sunsetFactor * 0.11)
+        ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.26 or 0.06) + sunsetFactor * 0.10, 0, 0.62)
+        warmMixVal = math.clamp(warmMixVal + sunsetFactor * 0.28, 0, 0.68)
     else
-        b = b - nightFactor * 0.24 - duskFactor * 0.08 + sunsetFactor * 0.06 * sceneSunsetMult
-        e = e - nightFactor * 0.08 - duskFactor * 0.02 + sunsetFactor * 0.025 * sceneSunsetMult
-        contrastVal = contrastVal + nightFactor * 0.03 + duskFactor * 0.02 + sunsetFactor * 0.025 * sceneSunsetMult + fpFactor * 0.06
-        satVal = satVal + duskFactor * 0.04 + nightFactor * 0.02 + sunsetFactor * 0.09 * sceneSunsetMult + fpFactor * 0.08
-        bloomInt = math.clamp(bloomInt + nightFactor * 0.04 + sunsetFactor * 0.04 * sceneSunsetMult + fpFactor * 0.03, 0.08, 0.32)
-        bloomThrVal = math.max(1.38, bloomThrVal - nightFactor * 0.10 - sunsetFactor * 0.05 * sceneSunsetMult)
+        b = b - nightFactor * (f.nightVision and 0.05 or 0.24) - duskFactor * 0.04 + sunsetFactor * 0.08 * sceneSunsetMult
+        e = e + nightClear * 0.08 - (f.nightVision and 0 or nightFactor * 0.08) - duskFactor * 0.01 + sunsetFactor * 0.03 * sceneSunsetMult
+        contrastVal = contrastVal + nightFactor * 0.04 + duskFactor * 0.02 + sunsetFactor * 0.03 * sceneSunsetMult + fpFactor * 0.05
+        satVal = satVal + duskFactor * 0.04 + nightFactor * 0.04 + sunsetFactor * 0.11 * sceneSunsetMult + fpFactor * 0.07
+        bloomInt = math.clamp(bloomInt + nightFactor * 0.03 + sunsetFactor * 0.05 * sceneSunsetMult + fpFactor * 0.02, 0.08, 0.34)
+        bloomThrVal = math.max(1.36, bloomThrVal - nightFactor * 0.08 - sunsetFactor * 0.06 * sceneSunsetMult)
         raysInt = math.max(
-            raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1) * (1 + fpFactor * 0.20),
-            sunsetFactor * (0.07 + 0.04 * sceneLevel)
+            raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1) * (1 + fpFactor * 0.18),
+            sunsetFactor * (0.09 + 0.05 * sceneLevel)
         )
-        ambMixVal = math.clamp(ambMixVal + nightFactor * 0.05 + sunsetFactor * 0.10 * sceneSunsetMult, 0, 0.50)
-        warmMixVal = math.clamp(warmMixVal + duskFactor * 0.10 + sunsetFactor * 0.26 * sceneSunsetMult + fpFactor * 0.06, 0, 0.72)
+        ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.28 or 0.05) + sunsetFactor * 0.14 * sceneSunsetMult, 0, 0.68)
+        warmMixVal = math.clamp(warmMixVal + duskFactor * 0.10 + sunsetFactor * 0.34 * sceneSunsetMult + fpFactor * 0.05, 0, 0.80)
+    end
+
+    if futureBoost > 0 then
+        b = b * (1 + futureBoost * 0.22) + futureBoost * 0.35
+        e = e + futureBoost * 0.14
+        contrastVal = contrastVal * futureMult + futureBoost * 0.03
+        satVal = satVal * futureMult + futureBoost * 0.04
+        bloomInt = math.clamp(bloomInt * futureMult, 0.08, 0.55)
+        bloomThrVal = math.max(1.22, bloomThrVal - futureBoost * 0.12)
+        raysInt = raysInt * futureMult
+        ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.85)
+        warmMixVal = math.clamp(warmMixVal * futureMult, 0, 0.90)
     end
 
     if combat and cfg.lock then
@@ -518,50 +626,59 @@ local function applyAll()
     makeFx()
     applyTech()
 
-    local minBright = combat and (1.22 - nightFactor * 0.12) or (0.95 + fpFactor * 0.15)
-    put(Lighting, "Brightness", math.clamp(b, minBright, 4.2))
-    put(Lighting, "ExposureCompensation", math.clamp(e, combat and -0.5 or -0.85, 2.0))
+    local nightFloorB = f.nightVision and (combat and 1.38 or 1.30) or 0.25
+    local targetB = math.max(b, nightFloorB * nightFactor)
+    put(Lighting, "Brightness", math.clamp(targetB, 0.25, 5.0))
+    local nightFloorE = f.nightVision and -0.05 or -2.5
+    put(Lighting, "ExposureCompensation", math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5))
 
     local o = Orig[Lighting]
     if o then
-        local nightAmb = combat and Color3.fromRGB(98, 118, 164) or Color3.fromRGB(78, 92, 128)
-        local sunsetAmb = Color3.fromRGB(224, 148, 102)
+        local nightAmb = f.nightVision
+            and (combat and Color3.fromRGB(128, 142, 178) or Color3.fromRGB(118, 132, 168))
+            or (combat and Color3.fromRGB(98, 118, 164) or Color3.fromRGB(78, 92, 128))
+        local sunsetAmb = isSunrise and Color3.fromRGB(246, 214, 146) or Color3.fromRGB(242, 204, 114)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
-        local targetAmb = dayAmb:Lerp(nightAmb, nightFactor * (combat and 0.45 or 0.58))
+        local targetAmb = dayAmb:Lerp(nightAmb, nightFactor * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
         if sunsetFactor > 0.03 then
-            local ambSunsetWeight = combat and (sunsetFactor * 0.34) or math.clamp(sunsetFactor * 0.28 * sceneSunsetMult, 0, 0.55)
+            local ambSunsetWeight = combat and (sunsetFactor * 0.26) or math.clamp(sunsetFactor * 0.42 * sceneSunsetMult, 0, 0.65)
             targetAmb = targetAmb:Lerp(sunsetAmb, ambSunsetWeight)
         end
-        local ambFloor = combat
-            and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(86, 102, 140), nightFactor)
-            or Color3.fromRGB(96, 100, 112):Lerp(Color3.fromRGB(76, 84, 106), nightFactor)
+        local ambFloor = f.nightVision
+            and (combat
+                and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(118, 128, 154), nightFactor)
+                or Color3.fromRGB(102, 108, 122):Lerp(Color3.fromRGB(114, 124, 150), nightFactor))
+            or (combat
+                and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(86, 102, 140), nightFactor)
+                or Color3.fromRGB(96, 100, 112):Lerp(Color3.fromRGB(76, 84, 106), nightFactor))
         if o.Ambient then put(Lighting, "Ambient", floorColor(o.Ambient:Lerp(targetAmb, ambMixVal), ambFloor)) end
         if o.OutdoorAmbient then put(Lighting, "OutdoorAmbient", floorColor(o.OutdoorAmbient:Lerp(targetAmb, ambMixVal), ambFloor)) end
         if o.ColorShift_Top then
-            local nightShift = combat and Color3.fromRGB(112, 148, 220) or Color3.fromRGB(104, 128, 180)
-            local sunsetShift = Color3.fromRGB(255, 160, 84)
+            local nightShift = combat and Color3.fromRGB(126, 158, 224) or Color3.fromRGB(118, 144, 198)
+            local sunsetShift = isSunrise and Color3.fromRGB(255, 224, 124) or Color3.fromRGB(255, 212, 84)
             local sunShift = p.warm
                 :Lerp(p.sunGold or p.warm, (not combat and f.rays) and (0.42 * math.clamp(dayFactor + duskFactor, 0, 1)) or 0.14)
                 :Lerp(nightShift, (not combat) and (nightFactor * 0.45) or (nightFactor * 0.34))
             if sunsetFactor > 0.03 then
-                local topWeight = combat and (sunsetFactor * 0.62) or math.clamp(sunsetFactor * (0.40 + 0.14 * sceneLevel), 0, 0.85)
+                local topWeight = combat and (sunsetFactor * 0.55) or math.clamp(sunsetFactor * (0.58 + 0.14 * sceneLevel), 0, 0.92)
                 sunShift = sunShift:Lerp(sunsetShift, topWeight)
             end
-            put(Lighting, "ColorShift_Top", o.ColorShift_Top:Lerp(sunShift, warmMixVal))
+            local shiftMix = sunsetFactor > 0.03 and math.max(warmMixVal, combat and (sunsetFactor * 0.42) or (sunsetFactor * 0.68)) or warmMixVal
+            put(Lighting, "ColorShift_Top", sunsetFactor > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.88)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal))
         end
         if o.ColorShift_Bottom then
-            local botSunset = Color3.fromRGB(234, 148, 98)
+            local botSunset = Color3.fromRGB(244, 196, 94)
             local botTarget = combat
-                and Color3.fromRGB(106, 134, 186):Lerp(botSunset, sunsetFactor * 0.42)
-                or p.warm:Lerp(Color3.fromRGB(160, 180, 214), fpFactor * 0.25):Lerp(botSunset, math.clamp(sunsetFactor * 0.35 * sceneSunsetMult, 0, 0.60))
-            local botMix = combat and (0.18 + sunsetFactor * 0.18) or (0.12 * fpFactor + sunsetFactor * 0.18 * sceneSunsetMult)
-            put(Lighting, "ColorShift_Bottom", o.ColorShift_Bottom:Lerp(botTarget, math.clamp(botMix, 0, 0.45)))
+                and Color3.fromRGB(116, 142, 192):Lerp(botSunset, sunsetFactor * 0.34)
+                or p.warm:Lerp(Color3.fromRGB(160, 180, 214), fpFactor * 0.25):Lerp(botSunset, math.clamp(sunsetFactor * 0.48 * sceneSunsetMult, 0, 0.72))
+            local botMix = combat and (0.18 + sunsetFactor * 0.20) or (0.12 * fpFactor + sunsetFactor * 0.32 * sceneSunsetMult)
+            put(Lighting, "ColorShift_Bottom", o.ColorShift_Bottom:Lerp(botTarget, math.clamp(botMix, 0, 0.62)))
         end
     end
 
     if f.shadows then
         put(Lighting, "GlobalShadows", true)
-        local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25), 0, 1)
+        local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22), 0, 1)
         put(Lighting, "ShadowSoftness", softVal)
     elseif o then
         pcall(function()
@@ -571,12 +688,14 @@ local function applyAll()
     end
 
     if combat then
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp(p.envDiff - nightFactor * 0.06, 0.16, 0.40))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp(p.envSpec - nightFactor * 0.03, 0.12, 0.32))
+        local nvC = f.nightVision and (nightFactor * 0.06) or 0
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC) * futureMult, 0.16, 0.65))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((p.envSpec - nightFactor * 0.02 + nvC * 0.5) * futureMult, 0.12, 0.55))
     elseif f.reflect then
-        local refVal = math.clamp(cfg.envReflect + fpFactor * 0.08, 0, 1)
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp(refVal * 0.45 * (1 - nightFactor * 0.15), 0.12, 0.48))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp(refVal * 0.50 + nightFactor * 0.04, 0.12, 0.52))
+        local refVal = math.clamp(cfg.envReflect + fpFactor * 0.10 + (p.envDiff - 0.38) * 0.45, 0, 1)
+        local nvBoost = f.nightVision and (nightFactor * 0.10) or 0
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.48 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.88))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.54 + nightFactor * 0.06 + nvBoost * 0.5) * futureMult, 0.14, 0.90))
     elseif o then
         pcall(function()
             if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
@@ -590,8 +709,8 @@ local function applyAll()
             backup(terrain, TERRAIN_PROPS)
             Fx.terrainBacked = true
         end
-        if not combat and (State.Scenery.scenery == 3 or isFirstPerson) then
-            local waterRef = (State.Scenery.scenery == 3) and 0.85 or (0.55 + 0.25 * fpFactor)
+        if not combat and (State.Scenery.scenery == 3 or isFirstPerson or State.future) then
+            local waterRef = ((State.Scenery.scenery == 3) and 0.82 or (0.55 + 0.25 * fpFactor)) * (1 + futureBoost * 0.18)
             put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.9))
             put(terrain, "WaterWaveSize", 0.18 + 0.06 * fpFactor)
             put(terrain, "WaterWaveSpeed", 12 + 2 * fpFactor)
@@ -608,7 +727,7 @@ local function applyAll()
         Fx.bloom.Threshold = bloomThrVal
 
         Fx.cc.Enabled = f.color
-        Fx.cc.Brightness = 0.03 + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
+        Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
         Fx.cc.Contrast = math.clamp(contrastVal, -1, 0.18)
         Fx.cc.Saturation = math.clamp(satVal, -1, 1)
         local tintCol = p.tint
@@ -618,17 +737,17 @@ local function applyAll()
         if not combat then
             tintCol = tintCol:Lerp(Color3.fromRGB(204, 220, 250), nightFactor * 0.24)
             if sunsetFactor > 0.03 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(255, 182, 114), math.clamp(sunsetFactor * (0.18 + 0.07 * sceneLevel), 0, 0.45))
+                tintCol = tintCol:Lerp(Color3.fromRGB(255, 224, 134), math.clamp(sunsetFactor * (0.26 + 0.09 * sceneLevel), 0, 0.56))
             end
             if fpFactor > 0 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(252, 246, 234), 0.10 * fpFactor)
+                tintCol = tintCol:Lerp(Color3.fromRGB(255, 250, 238), 0.08 * fpFactor)
             end
         else
-            local moonBlue = Color3.fromRGB(172, 208, 252)
-            local sunsetTint = Color3.fromRGB(255, 186, 120)
-            tintCol = tintCol:Lerp(moonBlue, nightFactor * 0.24)
+            local moonBlue = Color3.fromRGB(184, 214, 252)
+            local sunsetTint = Color3.fromRGB(255, 224, 146)
+            tintCol = tintCol:Lerp(moonBlue, nightFactor * 0.22)
             if sunsetFactor > 0.03 then
-                tintCol = tintCol:Lerp(sunsetTint, sunsetFactor * 0.36)
+                tintCol = tintCol:Lerp(sunsetTint, sunsetFactor * 0.26)
             end
         end
         Fx.cc.TintColor = tintCol
@@ -639,10 +758,10 @@ local function applyAll()
 
         local useAA = (not combat) and f.aa and (p.dof or isFirstPerson)
         Fx.dof.Enabled = useAA
-        Fx.dof.FocusDistance = isFirstPerson and 48 or 65
-        Fx.dof.InFocusRadius = State.Scenery.scenery == 3 and 95 or 80
+        Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 35)
+        Fx.dof.InFocusRadius = 180
         Fx.dof.NearIntensity = 0
-        Fx.dof.FarIntensity = useAA and math.clamp(cfg.dofFar * (1 - fpFactor * 0.45), 0, 1) or 0
+        Fx.dof.FarIntensity = useAA and math.clamp(cfg.dofFar * 0.45 * (1 - fpFactor * 0.50), 0, 0.12) or 0
     end)
 
     local sky = Lighting:FindFirstChildOfClass("Sky")
@@ -674,7 +793,8 @@ local function applyAll()
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.04 + 0.03 * sceneLevel)
-                put(Fx.atm, "Glare", f.rays and ((p.glare or 0.06) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) or 0.01)
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.30), 0.2, 3.0))
+                put(Fx.atm, "Glare", f.rays and (((p.glare or 0.06) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult) or 0.01)
             else
                 put(Fx.atm, "Density", math.clamp(cfg.atmDensity + sunsetFactor * 0.03, 0, 1))
                 put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
@@ -686,8 +806,8 @@ local function applyAll()
                     local colVal = baseColor
                     local decCol = floorColor(baseDecay, Color3.fromRGB(150, 158, 176))
                     if sunsetFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(255, 176, 108), sunsetFactor * 0.65)
-                        decCol = decCol:Lerp(Color3.fromRGB(224, 128, 86), sunsetFactor * 0.62)
+                        colVal = colVal:Lerp(Color3.fromRGB(255, 214, 112), sunsetFactor * (combat and 0.48 or 0.72))
+                        decCol = decCol:Lerp(Color3.fromRGB(232, 168, 84), sunsetFactor * (combat and 0.44 or 0.68))
                     end
                     put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
@@ -737,6 +857,9 @@ local function setEnabled(on)
         State.enabled = true
         backup(Lighting, LIGHT_PROPS)
         Fx.muted = {}
+        if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
+            startSunsetScan()
+        end
         applyAll()
         if State.future then applyTech() end
     else
@@ -892,20 +1015,22 @@ task.spawn(function()
                     local t = tick()
                     local k = (math.sin(t * 0.35) + 1) / 2
                     local _, _, nightFactor = computeTimeProfile()
-                    local sunsetFactor = State.Combat.features.sunset and computeSunsetFactor() or 0
+                    local rawSun = computeSunsetFactor()
+                    local sunOk = State.Combat.features.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
+                    local sunsetFactor = sunOk and rawSun or 0
                     if o.ColorShift_Top then
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), k * 0.40)
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), nightFactor * 0.30)
                         if sunsetFactor > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 160, 84), sunsetFactor * 0.62)
+                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 212, 84), sunsetFactor * 0.55)
                         end
-                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunsetFactor * 0.30, 0, 0.72))
+                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunsetFactor * 0.28, 0, 0.68))
                     end
-                    if Fx.cc and State.Combat.features.color then
+                    if Fx.cc and (State.Combat.features.color or sunsetFactor > 0.03) then
                         local tc = p.tint:Lerp(Color3.fromRGB(242, 249, 255), ((math.sin(t * 0.25) + 1) / 2) * 0.40)
-                        tc = tc:Lerp(Color3.fromRGB(172, 208, 252), nightFactor * 0.22)
+                        tc = tc:Lerp(Color3.fromRGB(184, 214, 252), nightFactor * 0.22)
                         if sunsetFactor > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(255, 186, 120), sunsetFactor * 0.36)
+                            tc = tc:Lerp(Color3.fromRGB(255, 224, 146), sunsetFactor * 0.26)
                         end
                         Fx.cc.TintColor = tc
                     end
@@ -990,7 +1115,8 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-do
+local function mountGui()
+    if not alive or not gui then return end
     pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
     local mounted = false
     if type(gethui) == "function" then
@@ -999,8 +1125,16 @@ do
     if not mounted then
         mounted = pcall(function() gui.Parent = CoreGui end) and gui.Parent ~= nil
     end
-    if not mounted then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    if not mounted then
+        pcall(function() gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 3) end)
+    end
 end
+mountGui()
+track(gui.AncestryChanged:Connect(function(_, parent)
+    if alive and not parent then
+        task.defer(mountGui)
+    end
+end))
 
 local function destroy()
     if not alive and not ENV.Kato_Shader then return end
@@ -1061,6 +1195,21 @@ pcall(function()
 end)
 pcall(function()
     track(game.Close:Connect(function() destroy() end))
+end)
+pcall(function()
+    if type(game.BindToClose) == "function" then
+        game:BindToClose(function() destroy() end)
+    end
+end)
+pcall(function()
+    local VirtualUser = game:GetService("VirtualUser")
+    track(LocalPlayer.Idled:Connect(function()
+        if not alive or not CONFIG.ANTI_AFK then return end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end))
 end)
 if CONFIG.AUTO_STOP then
     pcall(function()
@@ -1305,6 +1454,8 @@ saveGraphicsSettings = function()
         future = State.future,
         subPanelOpen = State.subPanelOpen,
         autoLoad = State.autoLoad,
+        uiScaleMain = State.uiScaleMain,
+        uiScaleSub = State.uiScaleSub,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
         Combat = serializeMode(State.Combat),
@@ -1322,6 +1473,7 @@ saveGraphicsSettings = function()
 end
 
 local function loadGraphicsSettings()
+pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -1345,6 +1497,8 @@ local function loadGraphicsSettings()
     if type(data.future) == "boolean" then State.future = data.future end
     if type(data.subPanelOpen) == "boolean" then State.subPanelOpen = data.subPanelOpen end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
+    if tonumber(data.uiScaleSub) then State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4) end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then
         applyCustomFps(tonumber(data.customFps), data.fpsCustomActive)
     end
@@ -1415,6 +1569,15 @@ local function actFeature(modeName, key)
     if modeName == "Combat" and (key == "tame" or key == "skillLightOn" or key == "skillDetailOn") and not cfg.features[key] then
         restoreTamed()
     end
+    if key == "sunset" then
+        if cfg.features.sunset then
+            startSunsetScan()
+        else
+            SunsetScan.scanning = false
+            SunsetScan.done = false
+            SunsetScan.tier = 0
+        end
+    end
     applyAll()
     refreshUI()
 end
@@ -1448,9 +1611,14 @@ local function adjustField(modeName, field, delta, lo, hi, decimals)
     setFieldValue(modeName, field, baseVal + delta, lo, hi, decimals)
 end
 
+local fit
+
 local function actReset()
     local cur = State.mode
     State[cur] = makeModeSettings(cur)
+    State.uiScaleMain = 1
+    State.uiScaleSub = 1
+    if fit then pcall(fit) end
     State.lockVals = nil
     if cur == "Combat" then
         restoreTamed()
@@ -1569,7 +1737,7 @@ for idx, def in ipairs(sceneryStepDefs) do
     buildNumberRow(cardAdjust, "Scenery", def, 34 + (idx - 1) * 36)
 end
 
-local cardFx = makeCard(scroll, 4, 190)
+local cardFx = makeCard(scroll, 4, 228)
 new("TextLabel", {
     Position = UDim2.fromOffset(12, 8),
     Size = UDim2.fromOffset(380, 22),
@@ -1591,6 +1759,7 @@ local combatToggles = {
     { key = "skillLightOn", name = "Sáng chiêu", x = 10, y = 110, w = 124 },
     { key = "skillDetailOn", name = "Chi tiết", x = 140, y = 110, w = 124 },
     { key = "sunset", name = "Hoàng hôn", x = 270, y = 110, w = 124 },
+    { key = "nightVision", name = "Nhìn đêm", x = 10, y = 148, w = 384 },
 }
 for _, d in ipairs(combatToggles) do
     d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Combat", d.key) end, 13)
@@ -1603,14 +1772,15 @@ local sceneryToggles = {
     { key = "atmo", name = "Sương tự động", x = 10, y = 72, w = 124 },
     { key = "shadows", name = "Đổ bóng", x = 140, y = 72, w = 124 },
     { key = "reflect", name = "Phản chiếu", x = 270, y = 72, w = 124 },
-    { key = "aa", name = "Khử răng cưa 4K", x = 10, y = 110, w = 188 },
-    { key = "sunset", name = "Hoàng hôn", x = 206, y = 110, w = 188 },
+    { key = "aa", name = "Khử răng cưa", x = 10, y = 110, w = 124 },
+    { key = "sunset", name = "Hoàng hôn", x = 140, y = 110, w = 124 },
+    { key = "nightVision", name = "Nhìn đêm", x = 270, y = 110, w = 124 },
 }
 for _, d in ipairs(sceneryToggles) do
-    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Scenery", d.key) end, 15)
+    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Scenery", d.key) end, 13)
 end
 
-local btnFuture = makeActionButton(cardFx, "", 10, 148, 384, 32, C.btn, actFuture, 15)
+local btnFuture = makeActionButton(cardFx, "", 10, 186, 384, 32, C.btn, actFuture, 15)
 
 local cardStats = makeCard(rightPanel, 1, 220)
 local lblPerfSum = makeRichLabel(cardStats, 12, 10, 230, 115, 15)
@@ -1645,6 +1815,59 @@ for idx, val in ipairs(CONFIG.FPS_PRESETS) do
     b.Visible = false
     fpsPresetButtons[idx] = b
 end
+
+local cardUiSize = makeCard(rightPanel, 2, 102)
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 8),
+    Size = UDim2.fromOffset(230, 20),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 13,
+    TextColor3 = Color3.fromRGB(125, 211, 252),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "KÍCH THƯỚC UI (50% - 140%)",
+}, cardUiSize)
+
+local mainSizeLbl
+local subSizeLbl
+
+local function adjustShaderScale(which, delta)
+    if which == "main" then
+        State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    else
+        State.uiScaleSub = math.clamp(math.floor((State.uiScaleSub + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if fit then pcall(fit) end
+    if refreshUI then pcall(refreshUI) end
+end
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(92, 26),
+    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng chính:",
+}, cardUiSize)
+makeActionButton(cardUiSize, "-", 106, 34, 34, 26, C.btn, function() adjustShaderScale("main", -0.05) end, 16)
+mainSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(144, 34), Size = UDim2.fromOffset(60, 26),
+    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, Text = "100%",
+}, cardUiSize)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
+makeActionButton(cardUiSize, "+", 208, 34, 34, 26, C.btn, function() adjustShaderScale("main", 0.05) end, 16)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 66), Size = UDim2.fromOffset(92, 26),
+    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng phụ:",
+}, cardUiSize)
+makeActionButton(cardUiSize, "-", 106, 66, 34, 26, C.btn, function() adjustShaderScale("sub", -0.05) end, 16)
+subSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(144, 66), Size = UDim2.fromOffset(60, 26),
+    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, Text = "100%",
+}, cardUiSize)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
+makeActionButton(cardUiSize, "+", 208, 66, 34, 26, C.btn, function() adjustShaderScale("sub", 0.05) end, 16)
 
 track(fpsCustomBox.Focused:Connect(function()
     if State.customFps then
@@ -1916,11 +2139,13 @@ do
     end))
 end
 
-local function fit()
+fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
-    mainScale.Scale = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
-    subScale.Scale = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / SUB_H), 0.48, 1)
+    local baseMain = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
+    local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / SUB_H), 0.48, 1)
+    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
+    subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
     place(subPanel, subPanel.Position.X.Offset, subPanel.Position.Y.Offset)
     place(mini, mini.Position.X.Offset, mini.Position.Y.Offset)
@@ -2084,7 +2309,7 @@ refreshUI = function()
             d.button.BackgroundColor3 = on and C.on or C.off
         end
     end
-    cardFx.Size = UDim2.new(1, 0, 0, 190)
+    cardFx.Size = UDim2.new(1, 0, 0, combat and 228 or 228)
 
     btnFuture.Text = "Future Lighting: " .. (State.future and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Future.Name .. ")"
     btnFuture.BackgroundColor3 = State.future and C.on or C.off
@@ -2101,6 +2326,14 @@ refreshUI = function()
         ("Đã sửa: %s  |  Tăng: %s  |  Giảm: %s"):format(
             col(BLUE, Count.changed), col(GREEN, Count.up), col(RED, Count.down)),
         ("Đã thêm: %s  |  %s"):format(col(BLUE, countAdded()), extraStat),
+        "Hoàng hôn: " .. (
+            not activeCfg().features.sunset and col(RED, "OFF")
+            or SunsetScan.scanning and col(YELLOW, ("Đang quét (%d/%ds)..."):format(math.min(SunsetScan.duration, math.floor(SunsetScan.elapsed)), SunsetScan.duration))
+            or (SunsetScan.tier == 1 and col(YELLOW, "Cấp 1 • Mốc Cố Định"))
+            or (SunsetScan.tier == 2 and col(GREEN, "Cấp 2 • Thời Gian Thực"))
+            or (SunsetScan.tier == 3 and col(RED, "Cấp 3 • Tĩnh (Đã ngưng)"))
+            or col(BLUE, "Đang chờ quét...")
+        ),
     }, "\n")
 
     if not fpsCustomBox:IsFocused() then
@@ -2117,12 +2350,20 @@ refreshUI = function()
         b.BackgroundColor3 = (State.fpsCustomActive and State.customFps == val) and C.sel or C.btn
     end
     cardStats.Size = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 30) or 172)
+    if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if subSizeLbl then subSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleSub or 1) * 100 + 0.5)) end
 end
 
-task.spawn(function()
-    local tickCount = 0
-    while alive do
-        task.wait(0.5)
+local lastLoopBeat = os.clock()
+local loopToken = 0
+local function startMainLoop()
+    loopToken = loopToken + 1
+    local myToken = loopToken
+    task.spawn(function()
+        local tickCount = 0
+        while alive and myToken == loopToken do
+            lastLoopBeat = os.clock()
+            task.wait(0.5)
         if not alive then break end
         tickCount = tickCount + 1
         if State.enabled and tickCount % 2 == 0 then
@@ -2133,9 +2374,28 @@ task.spawn(function()
             pcall(setFpsTarget, State.customFps)
         end
         pcall(refreshUI)
+        lastLoopBeat = os.clock()
     end
 end)
+end
+startMainLoop()
 
+
+do
+    local lastWatch = 0
+    track(RunService.Heartbeat:Connect(function()
+        if not alive then return end
+        local now = os.clock()
+        if now - lastWatch < 3 then return end
+        lastWatch = now
+        if gui and not gui.Parent then pcall(mountGui) end
+        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
+        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
+        if now - lastLoopBeat > 6 then
+            pcall(startMainLoop)
+        end
+    end))
+end
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 
 loadGraphicsSettings()
