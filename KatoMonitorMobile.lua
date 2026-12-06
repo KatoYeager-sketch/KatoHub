@@ -31,6 +31,8 @@ local CONFIG = {
     },
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
+    SCRIPT_FILE = "KatoMonitorMobile.lua",
+    AUTO_STOP = false,
 }
 
 local USE_EXTERNAL_RAM = false
@@ -85,6 +87,7 @@ local State = {
     parts = 0,
     pending = 0,
     saveStatusUntil = 0,
+    autoLoad = false,
 }
 
 local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
@@ -104,7 +107,7 @@ local GrayCloudsOrig = {}
 local GrayCreatedSky = nil
 local GrayCreatedAtm = nil
 local GrayLightOrig = nil
-local graySkyAssetUrl = nil
+local grayUpdating = false
 
 local EFFECT = {
     ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true,
@@ -179,50 +182,6 @@ local SKY_GRAY_PROPS = {
     "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp",
 }
 local ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
-local GRAY_SKY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP4/+/fPzRMcgAEAC5ZBw0kY6c0AAAAAElFTkSuQmCC"
-
-local function b64DecodeSimple(data)
-    local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    data = string.gsub(data, "[^" .. b .. "=]", "")
-    return (data:gsub(".", function(x)
-        if x == "=" then return "" end
-        local r, f = "", (b:find(x, 1, true) - 1)
-        for i = 6, 1, -1 do
-            r = r .. (f % 2 ^ i - f % 2 ^ (i - 1) > 0 and "1" or "0")
-        end
-        return r
-    end):gsub("%d%d%d?%d?%d?%d?%d?%d?", function(x)
-        if #x ~= 8 then return "" end
-        local c = 0
-        for i = 1, 8 do
-            c = c + (x:sub(i, i) == "1" and 2 ^ (8 - i) or 0)
-        end
-        return string.char(c)
-    end))
-end
-
-local function getGraySkyAsset()
-    if graySkyAssetUrl ~= nil then return graySkyAssetUrl end
-    local assetFn = (type(getcustomasset) == "function" and getcustomasset) or (type(getsynasset) == "function" and getsynasset)
-    if assetFn and type(writefile) == "function" then
-        local fileName = "KatoGraySky.png"
-        local needWrite = true
-        if type(isfile) == "function" then
-            local okEx, ex = pcall(isfile, fileName)
-            if okEx and ex then needWrite = false end
-        end
-        if needWrite then
-            pcall(writefile, fileName, b64DecodeSimple(GRAY_SKY_PNG_B64))
-        end
-        local okAsset, url = pcall(assetFn, fileName)
-        if okAsset and type(url) == "string" and #url > 0 then
-            graySkyAssetUrl = url
-            return graySkyAssetUrl
-        end
-    end
-    graySkyAssetUrl = ""
-    return ""
-end
 
 local function applyGrayToSkyObj(sky)
     if not sky or not sky:IsA("Sky") or sky == GrayCreatedSky then return end
@@ -234,11 +193,10 @@ local function applyGrayToSkyObj(sky)
         end
         GraySkyOrig[sky] = t
     end
-    local tex = getGraySkyAsset()
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
     for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-        pcall(function() sky[face] = tex end)
+        pcall(function() sky[face] = "" end)
     end
 end
 
@@ -252,24 +210,14 @@ local function applyGrayToAtmosphere(atm)
         end
         GrayAtmOrig[atm] = t
     end
-    local tex = getGraySkyAsset()
-    if tex ~= "" then
-        -- Let the pure gray skybox show 24/7 without night darkening
-        pcall(function()
-            atm.Density = 0
-            atm.Haze = 0
-            atm.Glare = 0
-        end)
-    else
-        pcall(function()
-            atm.Density = 0.42
-            atm.Offset = 0
-            atm.Haze = 10
-            atm.Glare = 0
-            atm.Color = Color3.fromRGB(168, 172, 178)
-            atm.Decay = Color3.fromRGB(150, 154, 160)
-        end)
-    end
+    pcall(function()
+        atm.Density = 0.52
+        atm.Offset = 0
+        atm.Haze = 10
+        atm.Glare = 0
+        atm.Color = Color3.fromRGB(168, 172, 178)
+        atm.Decay = Color3.fromRGB(150, 154, 158)
+    end)
 end
 
 local function floorGrayColor(c, minR, minG, minB)
@@ -277,34 +225,87 @@ local function floorGrayColor(c, minR, minG, minB)
 end
 
 local function applyGrayLightingFloor()
-    if not State.graySky then return end
+    if not State.graySky or grayUpdating then return end
+    grayUpdating = true
     if not GrayLightOrig then
         GrayLightOrig = {
             Ambient = Lighting.Ambient,
             OutdoorAmbient = Lighting.OutdoorAmbient,
+            ColorShift_Top = Lighting.ColorShift_Top,
+            ColorShift_Bottom = Lighting.ColorShift_Bottom,
             Brightness = Lighting.Brightness,
             ExposureCompensation = Lighting.ExposureCompensation,
             FogColor = Lighting.FogColor,
             FogStart = Lighting.FogStart,
             FogEnd = Lighting.FogEnd,
+            ClockTime = Lighting.ClockTime,
         }
     end
     pcall(function()
-        Lighting.Ambient = floorGrayColor(GrayLightOrig.Ambient, 92, 96, 108)
-        Lighting.OutdoorAmbient = floorGrayColor(GrayLightOrig.OutdoorAmbient, 108, 112, 124)
-        Lighting.Brightness = math.clamp(math.max(GrayLightOrig.Brightness * 0.88, 1.15), 1.15, 2.2)
-        Lighting.ExposureCompensation = math.clamp(math.max(GrayLightOrig.ExposureCompensation, -0.15), -0.15, 0.35)
+        Lighting.ClockTime = 14
+        Lighting.Ambient = floorGrayColor(GrayLightOrig.Ambient, 128, 132, 140)
+        Lighting.OutdoorAmbient = floorGrayColor(GrayLightOrig.OutdoorAmbient, 142, 146, 154)
+        Lighting.ColorShift_Top = Color3.fromRGB(166, 170, 176)
+        Lighting.ColorShift_Bottom = Color3.fromRGB(148, 152, 158)
+        Lighting.Brightness = math.clamp(math.max(GrayLightOrig.Brightness * 0.9, 1.3), 1.3, 2.2)
+        Lighting.ExposureCompensation = math.clamp(math.max(GrayLightOrig.ExposureCompensation, -0.1), -0.1, 0.35)
         Lighting.FogColor = Color3.fromRGB(168, 172, 178)
-        if getGraySkyAsset() == "" then
-            Lighting.FogStart = math.min(GrayLightOrig.FogStart, 850)
-            Lighting.FogEnd = math.min(GrayLightOrig.FogEnd, 2800)
-        end
+        Lighting.FogStart = math.max(GrayLightOrig.FogStart, 100000)
+        Lighting.FogEnd = math.max(GrayLightOrig.FogEnd, 100000)
     end)
+    grayUpdating = false
 end
 
 local applyLowEnv
 
+local function enforceGraySkyObjects()
+    if not State.graySky then return end
+    local hasAtm = false
+    for _, child in ipairs(Lighting:GetChildren()) do
+        if child:IsA("Sky") and child ~= GrayCreatedSky then
+            applyGrayToSkyObj(child)
+        elseif child:IsA("Atmosphere") then
+            hasAtm = true
+            if child == GrayCreatedAtm then
+                pcall(function()
+                    child.Density = 0.52
+                    child.Offset = 0
+                    child.Haze = 10
+                    child.Glare = 0
+                    child.Color = Color3.fromRGB(168, 172, 178)
+                    child.Decay = Color3.fromRGB(150, 154, 158)
+                end)
+            else
+                applyGrayToAtmosphere(child)
+            end
+        end
+    end
+    if not hasAtm and not GrayCreatedAtm then
+        local a = Instance.new("Atmosphere")
+        a.Name = "BFM_GraySky_Atm"
+        a.Density = 0.52
+        a.Offset = 0
+        a.Haze = 10
+        a.Glare = 0
+        a.Color = Color3.fromRGB(168, 172, 178)
+        a.Decay = Color3.fromRGB(150, 154, 158)
+        a.Parent = Lighting
+        GrayCreatedAtm = a
+    end
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        for _, c in ipairs(terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                if GrayCloudsOrig[c] == nil then GrayCloudsOrig[c] = c.Enabled end
+                pcall(function() c.Enabled = false end)
+            end
+        end
+    end
+    applyGrayLightingFloor()
+end
+
 local function restoreAllGraySky()
+    grayUpdating = true
     for sky, props in pairs(GraySkyOrig) do
         if sky and sky.Parent then
             for prop, val in pairs(props) do
@@ -341,6 +342,7 @@ local function restoreAllGraySky()
         end
         GrayLightOrig = nil
     end
+    grayUpdating = false
     if LowGfx.active and applyLowEnv then
         pcall(applyLowEnv)
     end
@@ -352,50 +354,25 @@ local function setGraySky(on)
         pcall(setfflag, "FFlagDebugSkyGray", State.graySky and "True" or "False")
     end
     if State.graySky then
-        local hasSky, hasAtm = false, false
+        local hasSky = false
         for _, child in ipairs(Lighting:GetChildren()) do
             if child:IsA("Sky") and child ~= GrayCreatedSky then
                 hasSky = true
-                applyGrayToSkyObj(child)
-            elseif child:IsA("Atmosphere") and child ~= GrayCreatedAtm then
-                hasAtm = true
-                applyGrayToAtmosphere(child)
+                break
             end
         end
-        if not hasSky then
+        if not hasSky and not GrayCreatedSky then
             local s = Instance.new("Sky")
             s.Name = "BFM_GraySky"
-            local tex = getGraySkyAsset()
             s.CelestialBodiesShown = false
             s.StarCount = 0
             for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-                pcall(function() s[face] = tex end)
+                pcall(function() s[face] = "" end)
             end
             s.Parent = Lighting
             GrayCreatedSky = s
         end
-        if not hasAtm and getGraySkyAsset() == "" then
-            local a = Instance.new("Atmosphere")
-            a.Name = "BFM_GraySky_Atm"
-            a.Density = 0.42
-            a.Offset = 0
-            a.Haze = 10
-            a.Glare = 0
-            a.Color = Color3.fromRGB(168, 172, 178)
-            a.Decay = Color3.fromRGB(150, 154, 160)
-            a.Parent = Lighting
-            GrayCreatedAtm = a
-        end
-        local terrain = workspace:FindFirstChildOfClass("Terrain")
-        if terrain then
-            for _, c in ipairs(terrain:GetChildren()) do
-                if c:IsA("Clouds") then
-                    if GrayCloudsOrig[c] == nil then GrayCloudsOrig[c] = c.Enabled end
-                    pcall(function() c.Enabled = false end)
-                end
-            end
-        end
-        applyGrayLightingFloor()
+        enforceGraySkyObjects()
     else
         restoreAllGraySky()
     end
@@ -961,22 +938,48 @@ do
     end))
 end
 
-pcall(function()
-    track(Players.PlayerRemoving:Connect(function(p)
-        if p == LocalPlayer then onExit() end
-    end))
-end)
+local saveSettings
+local teleportQueued = false
 
-pcall(function()
-    track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
-        if not parent then onExit() end
-    end))
-end)
+local function getQueueOnTeleport()
+    if type(queue_on_teleport) == "function" then return queue_on_teleport end
+    if type(queueonteleport) == "function" then return queueonteleport end
+    if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
+    if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    return nil
+end
+
+local function queueAutoLoad()
+    if not State.autoLoad or teleportQueued then return end
+    local qot = getQueueOnTeleport()
+    if not qot then return end
+    local code = nil
+    if type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
+        code = ENV.BF_Monitor_AutoLoadCode
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, path)
+            if okEx and ex then
+                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
+                break
+            end
+        end
+    end
+    if code then
+        teleportQueued = true
+        pcall(qot, code)
+    end
+end
 
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            onExit()
+            if State.autoLoad then
+                if saveSettings then pcall(saveSettings) end
+                queueAutoLoad()
+            end
+        elseif state == Enum.TeleportState.Failed then
+            teleportQueued = false
         end
     end))
 end)
@@ -985,25 +988,35 @@ pcall(function()
     track(game.Close:Connect(onExit))
 end)
 
-pcall(function()
-    track(GuiService.ErrorMessageChanged:Connect(function(msg)
-        if tostring(msg) ~= "" then onExit() end
-    end))
-end)
-
-pcall(function()
-    track(game:GetService("NetworkClient").ChildRemoved:Connect(onExit))
-end)
-
-task.spawn(function()
+if CONFIG.AUTO_STOP then
     pcall(function()
-        local overlay = CoreGui:WaitForChild("RobloxPromptGui", 5):WaitForChild("promptOverlay", 5)
-        if not alive then return end
-        track(overlay.ChildAdded:Connect(function(child)
-            if child.Name == "ErrorPrompt" then onExit() end
+        track(Players.PlayerRemoving:Connect(function(p)
+            if p == LocalPlayer then onExit() end
         end))
     end)
-end)
+    pcall(function()
+        track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
+            if not parent then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(GuiService.ErrorMessageChanged:Connect(function(msg)
+            if tostring(msg) ~= "" then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(game:GetService("NetworkClient").ChildRemoved:Connect(onExit))
+    end)
+    task.spawn(function()
+        pcall(function()
+            local overlay = CoreGui:WaitForChild("RobloxPromptGui", 5):WaitForChild("promptOverlay", 5)
+            if not alive then return end
+            track(overlay.ChildAdded:Connect(function(child)
+                if child.Name == "ErrorPrompt" then onExit() end
+            end))
+        end)
+    end)
+end
 
 local C = {
     bg = Color3.fromRGB(18, 19, 26), bar = Color3.fromRGB(28, 30, 40),
@@ -1093,7 +1106,7 @@ local function makeDraggable(handle, target, onTap)
 end
 
 local function onClick(b, _, fn)
-    track(b.MouseButton1Click:Connect(function()
+    track(b.Activated:Connect(function()
         pcall(fn)
     end))
 end
@@ -1218,9 +1231,17 @@ end
 local function actToggle() applyEnabled(not State.enabled) end
 local function actRender() setRender3D(not State.render3d) end
 local function actLow() setLowGfx(not State.lowGfx) end
-local function actGraySky() setGraySky(not State.graySky) end
+local function actAutoLoad()
+    State.autoLoad = not State.autoLoad
+    if saveSettings then pcall(saveSettings) end
+    if refreshUI then pcall(refreshUI) end
+end
+local function actGraySky()
+    setGraySky(not State.graySky)
+    if refreshUI then pcall(refreshUI) end
+end
 
-local function saveSettings()
+saveSettings = function()
     local payload = {
         enabled = State.enabled,
         render3d = State.render3d,
@@ -1232,6 +1253,7 @@ local function saveSettings()
         levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
         subOpen = State.subOpen,
         subExpanded = State.subExpanded,
+        autoLoad = State.autoLoad,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -1298,6 +1320,9 @@ local function loadSavedSettings()
     if type(data.subOpen) == "boolean" then
         State.subOpen = data.subOpen
     end
+    if type(data.autoLoad) == "boolean" then
+        State.autoLoad = data.autoLoad
+    end
 end
 
 local levelBoxes = {}
@@ -1338,9 +1363,10 @@ local btnLow = makeButton("", 146, 42, 142, 38, actLow)
 local btnGraySky = makeButton("", 0, 84, 142, 38, actGraySky)
 local btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
 btnSave.BackgroundColor3 = C.save
-local btnSubPanel = makeButton("", 0, 126, 288, 38, function()
+local btnSubPanel = makeButton("", 0, 126, 142, 38, function()
     setSubOpen(not State.subOpen)
 end)
+local btnAutoLoad = makeButton("", 146, 126, 142, 38, actAutoLoad)
 
 label(170, 20, "CHẾ ĐỘ FPS", C.dim)
 
@@ -1578,7 +1604,8 @@ local subBtnToggle = makeSubBtn("", 6, 6, 114, 28, actToggle)
 local subBtnHide = makeSubBtn("Ẩn UI", 124, 6, 114, 28, function() setHidden(not State.uiHidden) end)
 local subBtnRender = makeSubBtn("", 6, 38, 114, 28, actRender)
 local subBtnLow = makeSubBtn("", 124, 38, 114, 28, actLow)
-local subBtnGraySky = makeSubBtn("", 6, 70, 232, 28, actGraySky)
+local subBtnGraySky = makeSubBtn("", 6, 70, 114, 28, actGraySky)
+local subBtnAutoLoad = makeSubBtn("", 124, 70, 114, 28, actAutoLoad)
 
 local subFpsBtns = {}
 for i, item in ipairs({
@@ -1818,6 +1845,8 @@ refreshUI = function(ram, threshold, extRam)
         subBtnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
         subBtnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
         subBtnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
+        subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+        subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
         subSaveBtn.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
         subSaveBtn.BackgroundColor3 = savedFlash and C.on or C.save
         for mode, b in pairs(subFpsBtns) do
@@ -1844,6 +1873,8 @@ refreshUI = function(ram, threshold, extRam)
     btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
     btnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
     btnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
+    btnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+    btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
     btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
     btnSave.BackgroundColor3 = savedFlash and C.on or C.save
     btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG")
@@ -1897,6 +1928,10 @@ task.spawn(function()
             end
         else
             State.overSince = nil
+        end
+
+        if State.graySky then
+            pcall(enforceGraySkyObjects)
         end
 
         pcall(refreshUI, ram, threshold, extRam)
