@@ -88,6 +88,8 @@ local State = {
     pending = 0,
     saveStatusUntil = 0,
     autoLoad = false,
+    uiScaleMain = 1,
+    uiScaleSub = 1,
 }
 
 local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
@@ -970,6 +972,10 @@ do
         if now - last >= CONFIG.FPS_SAMPLE then
             State.fps = frames / (now - last)
             frames, last = 0, now
+            if fpsHud and State.uiHidden then
+                local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
+                fpsHud.Text = ('FPS: <font color="%s">%.0f</font>'):format(fc, State.fps)
+            end
         end
         if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
     end))
@@ -1244,9 +1250,12 @@ local function applySubLayout()
     place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
 end
 
+local fpsHud
+
 local function setHidden(v)
     State.uiHidden = v and true or false
     main.Visible = not State.uiHidden
+    if fpsHud then fpsHud.Visible = State.uiHidden end
     if not State.uiHidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
@@ -1291,6 +1300,8 @@ saveSettings = function()
         subOpen = State.subOpen,
         subExpanded = State.subExpanded,
         autoLoad = State.autoLoad,
+        uiScaleMain = State.uiScaleMain,
+        uiScaleSub = State.uiScaleSub,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -1304,6 +1315,7 @@ saveSettings = function()
 end
 
 local function loadSavedSettings()
+pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -1360,6 +1372,12 @@ local function loadSavedSettings()
     if type(data.autoLoad) == "boolean" then
         State.autoLoad = data.autoLoad
     end
+    if tonumber(data.uiScaleMain) then
+        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if tonumber(data.uiScaleSub) then
+        State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
 end
 
 local levelBoxes = {}
@@ -1381,6 +1399,8 @@ local function actReset()
     State.lastClean = {}
     State.stripped, State.faint, State.parts = 0, 0, 0
     State.lowGfx = false
+    State.uiScaleMain = 1
+    State.uiScaleSub = 1
     Clean.nextAllowed = 0
     for key, box in pairs(levelBoxes) do box.Text = tostring(State.levels[key]) end
     for key, box in pairs(subLevelBoxes) do box.Text = tostring(State.levels[key]) end
@@ -1468,6 +1488,50 @@ end
 label(422, 20, "chọn ngưỡng cảnh báo", C.dim)
 local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 446, 288, 38, actReset)
 btnResetMain.BackgroundColor3 = C.reset
+
+local fit
+local mainSizeLbl
+local subSizeLbl
+
+local function adjustUiScale(which, delta)
+    if which == "main" then
+        State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    else
+        State.uiScaleSub = math.clamp(math.floor((State.uiScaleSub + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if fit then pcall(fit) end
+    if refreshUI then pcall(refreshUI) end
+end
+
+label(490, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(2, 514), Size = UDim2.fromOffset(116, 32),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
+}, left)
+makeButton("-", 122, 514, 44, 32, function() adjustUiScale("main", -0.05) end)
+mainSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(170, 514), Size = UDim2.fromOffset(68, 32),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, Text = "100%",
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
+makeButton("+", 242, 514, 46, 32, function() adjustUiScale("main", 0.05) end)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(2, 552), Size = UDim2.fromOffset(116, 32),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng phụ:",
+}, left)
+makeButton("-", 122, 552, 44, 32, function() adjustUiScale("sub", -0.05) end)
+subSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(170, 552), Size = UDim2.fromOffset(68, 32),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, Text = "100%",
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
+makeButton("+", 242, 552, 46, 32, function() adjustUiScale("sub", 0.05) end)
 
 subFrame = new("Frame", {
     Name = "SubPanel",
@@ -1807,13 +1871,35 @@ makeDraggable(mini, mini, function()
     setHidden(not State.uiHidden)
 end)
 
-local function fit()
+fpsHud = new("TextLabel", {
+    Name = "FpsHud",
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -14, 0, 46),
+    Size = UDim2.fromOffset(96, 26),
+    BackgroundColor3 = Color3.fromRGB(14, 16, 24),
+    BackgroundTransparency = 0.52,
+    BorderSizePixel = 0,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 15,
+    RichText = true,
+    TextColor3 = C.text,
+    TextTransparency = 0.18,
+    Text = "FPS: 0",
+    Visible = false,
+    ZIndex = 25,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsHud)
+new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1, Transparency = 0.58 }, fpsHud)
+
+fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
-    mainScale.Scale = math.clamp(math.min((screen.X - 72) / PANEL_W, (screen.Y - 16) / PANEL_H), 0.4, 1)
+    local baseMain = math.clamp(math.min((screen.X - 72) / PANEL_W, (screen.Y - 16) / PANEL_H), 0.4, 1)
+    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
     if subScale then
         local targetH = State.subExpanded and SUB_H_EXPANDED or SUB_H_COLLAPSED
-        subScale.Scale = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / targetH), 0.45, 1)
+        local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / targetH), 0.45, 1)
+        subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
     end
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
     place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
@@ -1898,6 +1984,14 @@ refreshUI = function(ram, threshold, extRam)
         end
     end
 
+    if fpsHud then
+        fpsHud.Visible = State.uiHidden
+        if State.uiHidden then
+            local fc = State.fps >= 45 and GREEN or (State.fps >= 25 and YELLOW or RED)
+            fpsHud.Text = ("FPS: %s"):format(col(fc, ("%.0f"):format(State.fps)))
+        end
+    end
+
     if State.uiHidden then return end
     info.Text = statsText
 
@@ -1926,6 +2020,8 @@ refreshUI = function(ram, threshold, extRam)
     for k, b in pairs(levelBoxes) do
         if not b:IsFocused() then b.Text = tostring(State.levels[k]) end
     end
+    if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if subSizeLbl then subSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleSub or 1) * 100 + 0.5)) end
 end
 
 loadSavedSettings()
