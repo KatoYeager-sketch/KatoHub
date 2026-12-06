@@ -33,6 +33,7 @@ local CONFIG = {
     SAVE_FILE = "KatoMonitorAFK_Config.json",
     SCRIPT_FILE = "KatoMonitorMobile.lua",
     AUTO_STOP = false,
+    ANTI_AFK = true,
 }
 
 local USE_EXTERNAL_RAM = false
@@ -99,10 +100,10 @@ local LowGfx = {
     scanStack = {}, scanHead = 1, scanTail = 0, sweeping = false,
     restoreQueue = {}, restoreHead = 1, restoreTail = 0, restoring = false,
 }
-local Mods = {}
-local Missing = {}
-local Done = {}
-local Counted = {}
+local Mods = setmetatable({}, { __mode = "k" })
+local Missing = setmetatable({}, { __mode = "k" })
+local Done = setmetatable({}, { __mode = "k" })
+local Counted = setmetatable({}, { __mode = "k" })
 local GraySkyOrig = {}
 local GrayAtmOrig = {}
 local GrayCloudsOrig = {}
@@ -498,7 +499,7 @@ local function restoreAllMods(immediate)
             restoreOneMod(obj, props)
         end
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
-        Mods, Missing, Done, Counted = {}, {}, {}, {}
+        Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
         return
     end
     local rq = {}
@@ -511,7 +512,7 @@ local function restoreAllMods(immediate)
     LowGfx.restoreHead = 1
     LowGfx.restoreTail = t
     LowGfx.restoring = t > 0
-    Mods, Missing, Done, Counted = {}, {}, {}, {}
+    Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
 end
 
 local function processRestoreQueue()
@@ -702,9 +703,8 @@ local function nearPlayer(inst)
 end
 
 local function reduce(inst)
-    if not LowGfx.active or isShaderObject(inst) then return end
+    if not LowGfx.active or Done[inst] or Counted[inst] or isShaderObject(inst) then return end
     local cls = inst.ClassName
-    local isBoss = isSpecialBossObject(inst)
 
     if EFFECT[cls] then
         if Done[inst] then return end
@@ -725,6 +725,7 @@ local function reduce(inst)
     end
     if inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if skipObject(inst) then return end
+        local isBoss = isSpecialBossObject(inst)
         local isWaterFx = (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
         local isWaterSurf = nameHasKeyword(inst.Name, WATER_SURFACE_KEYWORDS)
         if isWaterFx then
@@ -797,7 +798,9 @@ local function stepSweep(deadline)
             local children = parentInst:GetChildren()
             for i = 1, #children do
                 local ch = children[i]
-                push(ch)
+                if not Done[ch] and not Counted[ch] then
+                    push(ch)
+                end
                 local cls = ch.ClassName
                 if cls == "Model" or cls == "Folder" or cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or cls == "Accessory" or cls == "Tool" or cls == "Configuration" then
                     pushScan(ch)
@@ -862,7 +865,13 @@ local function startClean(ram)
     Clean.start = tick()
     State.counts[key] = State.counts[key] + 1
     State.lastClean[key] = os.date("%H:%M:%S")
-    sweep()
+    pcall(pruneMods)
+    if type(collectgarbage) == "function" then
+        pcall(collectgarbage, "step", 250)
+    end
+    if not LowGfx.sweeping and LowGfx.head > LowGfx.tail then
+        sweep()
+    end
 end
 
 local function updateClean(ram)
@@ -1034,6 +1043,22 @@ end)
 pcall(function()
     track(game.Close:Connect(onExit))
 end)
+pcall(function()
+    if type(game.BindToClose) == "function" then
+        game:BindToClose(onExit)
+    end
+end)
+
+pcall(function()
+    local VirtualUser = game:GetService("VirtualUser")
+    track(LocalPlayer.Idled:Connect(function()
+        if not alive or not CONFIG.ANTI_AFK then return end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end))
+end)
 
 if CONFIG.AUTO_STOP then
     pcall(function()
@@ -1094,7 +1119,8 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-do
+local function mountGui()
+    if not alive or not gui then return end
     pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
     local mounted = false
     if type(gethui) == "function" then
@@ -1103,8 +1129,16 @@ do
     if not mounted then
         mounted = pcall(function() gui.Parent = CoreGui end) and gui.Parent ~= nil
     end
-    if not mounted then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    if not mounted then
+        pcall(function() gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 3) end)
+    end
 end
+mountGui()
+track(gui.AncestryChanged:Connect(function(_, parent)
+    if alive and not parent then
+        task.defer(mountGui)
+    end
+end))
 
 local function isPointer(t)
     return t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1
@@ -2084,9 +2118,16 @@ applyEnabled(State.enabled)
 setSubOpen(State.subOpen)
 pcall(refreshUI)
 
-task.spawn(function()
-    local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
-    while alive do
+local lastLoopBeat = os.clock()
+local loopToken = 0
+local function startMainLoop()
+    loopToken = loopToken + 1
+    local myToken = loopToken
+    task.spawn(function()
+        local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
+        while alive and myToken == loopToken do
+            lastLoopBeat = os.clock()
+        pcall(function()
         local threshold = State.levels[State.level]
         local ram, extRam = currentRam()
 
@@ -2117,7 +2158,7 @@ task.spawn(function()
                     Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
                 end
                 if type(collectgarbage) == "function" then
-                    pcall(collectgarbage, "collect")
+                    pcall(collectgarbage, "step", 200)
                 end
                 if LowGfx.active and not Clean.active then
                     pcall(startClean, ram)
@@ -2139,6 +2180,26 @@ task.spawn(function()
         end
 
         pcall(refreshUI, ram, threshold, extRam)
+        end)
+        lastLoopBeat = os.clock()
         task.wait(0.5)
     end
 end)
+end
+startMainLoop()
+
+do
+    local lastWatch = 0
+    track(RunService.Heartbeat:Connect(function()
+        if not alive then return end
+        local now = os.clock()
+        if now - lastWatch < 3 then return end
+        lastWatch = now
+        if gui and not gui.Parent then pcall(mountGui) end
+        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
+        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
+        if now - lastLoopBeat > 6 then
+            pcall(startMainLoop)
+        end
+    end))
+end
