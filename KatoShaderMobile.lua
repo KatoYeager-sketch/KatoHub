@@ -14,6 +14,8 @@ local CONFIG = {
     DAY_BRIGHT_DEFAULT = -0.35,
     NIGHT_BRIGHT_DEFAULT = -0.18,
     SAVE_FILE = "KatoShader_Config.json",
+    SCRIPT_FILE = "KatoShaderMobile.lua",
+    AUTO_STOP = false,
 }
 
 local PRESETS = {
@@ -155,6 +157,7 @@ local State = {
     exitReason = nil,
     gameName = tostring(game.Name),
     saveStatusUntil = 0,
+    autoLoad = false,
 }
 
 task.spawn(function()
@@ -375,9 +378,7 @@ end
 
 local function computeSunsetFactor()
     local clock = Lighting.ClockTime % 24
-    -- Hoàng hôn chính: 15:30 -> 20:00 (đỉnh 17:45 - 18:10)
     local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.25, 0, 1)
-    -- Bình minh nhẹ: 05:15 -> 07:15
     local dawn = math.clamp(1 - math.abs(clock - 6.15) / 1.05, 0, 1) * 0.65
     return math.clamp(math.max(evening, dawn), 0, 1)
 end
@@ -959,7 +960,7 @@ local C = {
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
 local MAIN_W, MAIN_H = 704, 650
-local SUB_W, SUB_H = 236, 372
+local SUB_W, SUB_H = 236, 408
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -1013,31 +1014,71 @@ local function destroy()
     ENV.Kato_Shader = nil
 end
 
-pcall(function()
-    track(Players.PlayerRemoving:Connect(function(p)
-        if p == LocalPlayer then destroy() end
-    end))
-end)
-pcall(function()
-    track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
-        if not parent then destroy() end
-    end))
-end)
+local saveGraphicsSettings
+local teleportQueued = false
+
+local function getQueueOnTeleport()
+    if type(queue_on_teleport) == "function" then return queue_on_teleport end
+    if type(queueonteleport) == "function" then return queueonteleport end
+    if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
+    if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    return nil
+end
+
+local function queueAutoLoad()
+    if not State.autoLoad or teleportQueued then return end
+    local qot = getQueueOnTeleport()
+    if not qot then return end
+    local code = nil
+    if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
+        code = ENV.Kato_Shader_AutoLoadCode
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, path)
+            if okEx and ex then
+                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
+                break
+            end
+        end
+    end
+    if code then
+        teleportQueued = true
+        pcall(qot, code)
+    end
+end
+
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            destroy()
+            if State.autoLoad then
+                if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+                queueAutoLoad()
+            end
+        elseif state == Enum.TeleportState.Failed then
+            teleportQueued = false
         end
     end))
 end)
 pcall(function()
     track(game.Close:Connect(function() destroy() end))
 end)
-pcall(function()
-    track(GuiService.ErrorMessageChanged:Connect(function(msg)
-        if tostring(msg) ~= "" then destroy() end
-    end))
-end)
+if CONFIG.AUTO_STOP then
+    pcall(function()
+        track(Players.PlayerRemoving:Connect(function(p)
+            if p == LocalPlayer then destroy() end
+        end))
+    end)
+    pcall(function()
+        track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
+            if not parent then destroy() end
+        end))
+    end)
+    pcall(function()
+        track(GuiService.ErrorMessageChanged:Connect(function(msg)
+            if tostring(msg) ~= "" then destroy() end
+        end))
+    end)
+end
 
 local function place(target, x, y)
     local screen = gui.AbsoluteSize
@@ -1257,12 +1298,13 @@ local function applyLoadedMode(target, src)
     end
 end
 
-local function saveGraphicsSettings()
+saveGraphicsSettings = function()
     local payload = {
         enabled = State.enabled,
         mode = State.mode,
         future = State.future,
         subPanelOpen = State.subPanelOpen,
+        autoLoad = State.autoLoad,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
         Combat = serializeMode(State.Combat),
@@ -1302,6 +1344,7 @@ local function loadGraphicsSettings()
     if data.mode == "Combat" or data.mode == "Scenery" then State.mode = data.mode end
     if type(data.future) == "boolean" then State.future = data.future end
     if type(data.subPanelOpen) == "boolean" then State.subPanelOpen = data.subPanelOpen end
+    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then
         applyCustomFps(tonumber(data.customFps), data.fpsCustomActive)
     end
@@ -1330,6 +1373,12 @@ local function actHide()
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
     end
+end
+
+local function actAutoLoad()
+    State.autoLoad = not State.autoLoad
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    refreshUI()
 end
 
 local function actSubPanel()
@@ -1468,7 +1517,7 @@ end
 local cardInfo = makeCard(scroll, 1, 144)
 local lblInfo = makeRichLabel(cardInfo, 12, 10, 380, 124, 16)
 
-local cardCtrl = makeCard(scroll, 2, 194)
+local cardCtrl = makeCard(scroll, 2, 234)
 local btnPower = makeActionButton(cardCtrl, "", 10, 10, 186, 36, C.on, actToggle, 15)
 local btnMode  = makeActionButton(cardCtrl, "", 204, 10, 190, 36, C.sel, actMode, 15)
 
@@ -1483,6 +1532,7 @@ makeActionButton(cardCtrl, "Ẩn bảng", 266, 98, 128, 38, C.btn, actHide, 13)
 
 local btnSubPanel = makeActionButton(cardCtrl, "", 10, 144, 186, 38, C.sel, actSubPanel, 14)
 local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 204, 144, 190, 38, C.save, saveGraphicsSettings, 14)
+local btnAutoLoad = makeActionButton(cardCtrl, "", 10, 190, 384, 34, C.btn, actAutoLoad, 14)
 
 local combatStepDefs = {
     { field = "bright", name = "Độ sáng", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
@@ -1675,7 +1725,7 @@ new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new
 
 local subBtnCard = new("Frame", {
     LayoutOrder = 1,
-    Size = UDim2.new(1, 0, 0, 266),
+    Size = UDim2.new(1, 0, 0, 302),
     BackgroundColor3 = C.card,
     BorderSizePixel = 0,
     ZIndex = 16,
@@ -1707,7 +1757,10 @@ subBtnReset.ZIndex = 17
 local subBtnHide = makeActionButton(subBtnCard, "Ẩn bảng", 6, 186, 204, 30, C.btn, actHide, 13)
 subBtnHide.ZIndex = 17
 
-local subFpsLabel = makeRichLabel(subBtnCard, 6, 220, 204, 42, 12)
+local subBtnAutoLoad = makeActionButton(subBtnCard, "", 6, 220, 204, 30, C.btn, actAutoLoad, 13)
+subBtnAutoLoad.ZIndex = 17
+
+local subFpsLabel = makeRichLabel(subBtnCard, 6, 254, 204, 42, 12)
 subFpsLabel.ZIndex = 17
 
 do
@@ -1938,6 +1991,8 @@ refreshUI = function()
         subBtnSaveGfx.Text = savedFlash and "Đã lưu ✓" or "Lưu đồ họa"
         subBtnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
         subBtnHide.Text = State.hidden and "Hiện bảng" or "Ẩn bảng"
+        subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+        subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
         subFpsLabel.Text = ("FPS: %s | %s\nĐộ sáng: %s"):format(
             col(fpsColor, ("%.0f"):format(State.fps)),
             State.fpsCustomActive and State.customFps and col(GREEN, tostring(State.customFps) .. "(ON)") or col(YELLOW, "OFF"),
@@ -1986,6 +2041,8 @@ refreshUI = function()
     btnSubPanel.BackgroundColor3 = State.subPanelOpen and C.on or C.sel
     btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     btnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
+    btnAutoLoad.Text = "Auto Load Server: " .. (State.autoLoad and "ON" or "OFF")
+    btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
 
     syncStepList(combatStepDefs, combat, "Combat")
     syncStepList(sceneryStepDefs, not combat, "Scenery")
