@@ -19,10 +19,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 90,
-        SWEEP_BUDGET = 180,
-        FRAME_TIME_BUDGET = 0.0022,
-        LOW_FPS_BUDGET = 0.0010,
+        BUDGET = 200,
+        SWEEP_BUDGET = 420,
+        FRAME_TIME_BUDGET = 0.0060,
+        LOW_FPS_BUDGET = 0.0030,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -195,9 +195,6 @@ local function applyGrayToSkyObj(sky)
     end
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
-    for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-        pcall(function() sky[face] = "" end)
-    end
 end
 
 local function applyGrayToAtmosphere(atm)
@@ -211,12 +208,12 @@ local function applyGrayToAtmosphere(atm)
         GrayAtmOrig[atm] = t
     end
     pcall(function()
-        atm.Density = 0.78
+        atm.Density = 0.58
         atm.Offset = 0
         atm.Haze = 10
         atm.Glare = 0
-        atm.Color = Color3.fromRGB(78, 82, 88)
-        atm.Decay = Color3.fromRGB(58, 60, 66)
+        atm.Color = Color3.fromRGB(64, 66, 70)
+        atm.Decay = Color3.fromRGB(48, 50, 54)
     end)
 end
 
@@ -242,14 +239,11 @@ local function applyGrayLightingFloor()
         }
     end
     pcall(function()
-        Lighting.ClockTime = 16.5
-        Lighting.Ambient = floorGrayColor(GrayLightOrig.Ambient, 82, 86, 94)
-        Lighting.OutdoorAmbient = floorGrayColor(GrayLightOrig.OutdoorAmbient, 92, 96, 104)
-        Lighting.ColorShift_Top = Color3.fromRGB(112, 116, 122)
-        Lighting.ColorShift_Bottom = Color3.fromRGB(96, 100, 106)
-        Lighting.Brightness = math.clamp(GrayLightOrig.Brightness * 0.72, 0.75, 1.35)
-        Lighting.ExposureCompensation = math.clamp(math.min(GrayLightOrig.ExposureCompensation, -0.15), -0.4, 0)
-        Lighting.FogColor = Color3.fromRGB(124, 128, 134)
+        Lighting.ColorShift_Top = Color3.fromRGB(108, 110, 114)
+        Lighting.ColorShift_Bottom = Color3.fromRGB(92, 94, 98)
+        Lighting.Brightness = math.min(GrayLightOrig.Brightness, 1.0)
+        Lighting.ExposureCompensation = math.min(GrayLightOrig.ExposureCompensation, -0.25)
+        Lighting.FogColor = Color3.fromRGB(118, 120, 124)
         Lighting.FogStart = math.max(GrayLightOrig.FogStart, 100000)
         Lighting.FogEnd = math.max(GrayLightOrig.FogEnd, 100000)
     end)
@@ -268,12 +262,12 @@ local function enforceGraySkyObjects()
             hasAtm = true
             if child == GrayCreatedAtm then
                 pcall(function()
-                    child.Density = 0.78
+                    child.Density = 0.58
                     child.Offset = 0
                     child.Haze = 10
                     child.Glare = 0
-                    child.Color = Color3.fromRGB(78, 82, 88)
-                    child.Decay = Color3.fromRGB(58, 60, 66)
+                    child.Color = Color3.fromRGB(64, 66, 70)
+                    child.Decay = Color3.fromRGB(48, 50, 54)
                 end)
             else
                 applyGrayToAtmosphere(child)
@@ -283,12 +277,12 @@ local function enforceGraySkyObjects()
     if not hasAtm and not GrayCreatedAtm then
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
-        a.Density = 0.78
+        a.Density = 0.58
         a.Offset = 0
         a.Haze = 10
         a.Glare = 0
-        a.Color = Color3.fromRGB(78, 82, 88)
-        a.Decay = Color3.fromRGB(58, 60, 66)
+        a.Color = Color3.fromRGB(64, 66, 70)
+        a.Decay = Color3.fromRGB(48, 50, 54)
         a.Parent = Lighting
         GrayCreatedAtm = a
     end
@@ -760,7 +754,8 @@ local function stepSweep(deadline)
             for i = 1, #children do
                 local ch = children[i]
                 push(ch)
-                if #ch:GetChildren() > 0 then
+                local cls = ch.ClassName
+                if cls == "Model" or cls == "Folder" or cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or cls == "Accessory" or cls == "Tool" or cls == "Configuration" then
                     pushScan(ch)
                 end
             end
