@@ -1202,7 +1202,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
 end
 
 label(422, 20, "chọn ngưỡng cảnh báo", C.dim)
-local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 446, 288, 38, actReset)
+local btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 446, 288, 38, actReset)
 btnResetMain.BackgroundColor3 = C.reset
 
 subFrame = new("Frame", {
@@ -1621,11 +1621,11 @@ refreshUI = function(ram, threshold, extRam)
     end
 
     if State.subOpen then
-        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
+        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
         subBtnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-        subBtnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
+        subBtnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
         subBtnHide.BackgroundColor3 = State.uiHidden and C.sel or C.btn
-        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
+        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
         subBtnRender.BackgroundColor3 = State.render3d and C.on or C.off
         subBtnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
         subBtnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
@@ -1648,12 +1648,21 @@ refreshUI = function(ram, threshold, extRam)
     end
 
     if State.uiHidden then return end
-    info.Text = statsText
+    local hotkeyNotes = table.concat({
+        "",
+        col(YELLOW, "PHÍM TẮT"),
+        ("Hệ thống: %s | Ẩn/Hiện UI: %s"):format(col(BLUE, CONFIG.KEYS.Toggle.Name), col(BLUE, CONFIG.KEYS.HideUI.Name)),
+        ("Render 3D: %s | Bảng phụ: %s | Reset: %s"):format(
+            col(BLUE, CONFIG.KEYS.Render3D.Name), col(BLUE, CONFIG.KEYS.LowGfx.Name), col(BLUE, CONFIG.KEYS.Reset.Name)),
+    }, "
+")
+    info.Text = statsText .. "
+" .. hotkeyNotes
 
-    btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
+    btnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-    btnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
-    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
+    btnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
+    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
     btnRender.BackgroundColor3 = State.render3d and C.on or C.off
     btnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
     btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
