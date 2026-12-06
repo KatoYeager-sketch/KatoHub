@@ -37,6 +37,8 @@ local CONFIG = {
     },
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
+    SCRIPT_FILE = "KatoMonitorPC.lua",
+    AUTO_STOP = false,
 }
 
 local USE_EXTERNAL_RAM = false
@@ -91,6 +93,7 @@ local State = {
     parts = 0,
     pending = 0,
     saveStatusUntil = 0,
+    autoLoad = false,
 }
 
 local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
@@ -711,22 +714,48 @@ do
     end))
 end
 
-pcall(function()
-    track(Players.PlayerRemoving:Connect(function(p)
-        if p == LocalPlayer then onExit() end
-    end))
-end)
+local saveSettings
+local teleportQueued = false
 
-pcall(function()
-    track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
-        if not parent then onExit() end
-    end))
-end)
+local function getQueueOnTeleport()
+    if type(queue_on_teleport) == "function" then return queue_on_teleport end
+    if type(queueonteleport) == "function" then return queueonteleport end
+    if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
+    if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    return nil
+end
+
+local function queueAutoLoad()
+    if not State.autoLoad or teleportQueued then return end
+    local qot = getQueueOnTeleport()
+    if not qot then return end
+    local code = nil
+    if type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
+        code = ENV.BF_Monitor_AutoLoadCode
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, path)
+            if okEx and ex then
+                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
+                break
+            end
+        end
+    end
+    if code then
+        teleportQueued = true
+        pcall(qot, code)
+    end
+end
 
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            onExit()
+            if State.autoLoad then
+                if saveSettings then pcall(saveSettings) end
+                queueAutoLoad()
+            end
+        elseif state == Enum.TeleportState.Failed then
+            teleportQueued = false
         end
     end))
 end)
@@ -735,25 +764,35 @@ pcall(function()
     track(game.Close:Connect(onExit))
 end)
 
-pcall(function()
-    track(GuiService.ErrorMessageChanged:Connect(function(msg)
-        if tostring(msg) ~= "" then onExit() end
-    end))
-end)
-
-pcall(function()
-    track(game:GetService("NetworkClient").ChildRemoved:Connect(onExit))
-end)
-
-task.spawn(function()
+if CONFIG.AUTO_STOP then
     pcall(function()
-        local overlay = CoreGui:WaitForChild("RobloxPromptGui", 5):WaitForChild("promptOverlay", 5)
-        if not alive then return end
-        track(overlay.ChildAdded:Connect(function(child)
-            if child.Name == "ErrorPrompt" then onExit() end
+        track(Players.PlayerRemoving:Connect(function(p)
+            if p == LocalPlayer then onExit() end
         end))
     end)
-end)
+    pcall(function()
+        track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
+            if not parent then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(GuiService.ErrorMessageChanged:Connect(function(msg)
+            if tostring(msg) ~= "" then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(game:GetService("NetworkClient").ChildRemoved:Connect(onExit))
+    end)
+    task.spawn(function()
+        pcall(function()
+            local overlay = CoreGui:WaitForChild("RobloxPromptGui", 5):WaitForChild("promptOverlay", 5)
+            if not alive then return end
+            track(overlay.ChildAdded:Connect(function(child)
+                if child.Name == "ErrorPrompt" then onExit() end
+            end))
+        end)
+    end)
+end
 
 local C = {
     bg = Color3.fromRGB(18, 19, 26), bar = Color3.fromRGB(28, 30, 40),
@@ -968,9 +1007,14 @@ end
 local function actToggle() applyEnabled(not State.enabled) end
 local function actRender() setRender3D(not State.render3d) end
 local function actLow() setLowGfx(not State.lowGfx) end
+local function actAutoLoad()
+    State.autoLoad = not State.autoLoad
+    if saveSettings then pcall(saveSettings) end
+    if refreshUI then pcall(refreshUI) end
+end
 local function actGraySky() setGraySky(not State.graySky) end
 
-local function saveSettings()
+saveSettings = function()
     local payload = {
         enabled = State.enabled,
         render3d = State.render3d,
@@ -982,6 +1026,7 @@ local function saveSettings()
         levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
         subOpen = State.subOpen,
         subExpanded = State.subExpanded,
+        autoLoad = State.autoLoad,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -1048,6 +1093,9 @@ local function loadSavedSettings()
     if type(data.subOpen) == "boolean" then
         State.subOpen = data.subOpen
     end
+    if type(data.autoLoad) == "boolean" then
+        State.autoLoad = data.autoLoad
+    end
 end
 
 local levelBoxes = {}
@@ -1088,9 +1136,10 @@ local btnLow = makeButton("", 146, 42, 142, 38, actLow)
 local btnGraySky = makeButton("", 0, 84, 142, 38, actGraySky)
 local btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
 btnSave.BackgroundColor3 = C.save
-local btnSubPanel = makeButton("", 0, 126, 288, 38, function()
+local btnSubPanel = makeButton("", 0, 126, 142, 38, function()
     setSubOpen(not State.subOpen)
 end)
+local btnAutoLoad = makeButton("", 146, 126, 142, 38, actAutoLoad)
 
 label(170, 20, "CHẾ ĐỘ FPS", C.dim)
 
@@ -1328,7 +1377,8 @@ local subBtnToggle = makeSubBtn("", 6, 6, 114, 28, actToggle)
 local subBtnHide = makeSubBtn("Ẩn UI", 124, 6, 114, 28, function() setHidden(not State.uiHidden) end)
 local subBtnRender = makeSubBtn("", 6, 38, 114, 28, actRender)
 local subBtnLow = makeSubBtn("", 124, 38, 114, 28, actLow)
-local subBtnGraySky = makeSubBtn("", 6, 70, 232, 28, actGraySky)
+local subBtnGraySky = makeSubBtn("", 6, 70, 114, 28, actGraySky)
+local subBtnAutoLoad = makeSubBtn("", 124, 70, 114, 28, actAutoLoad)
 
 local subFpsBtns = {}
 for i, item in ipairs({
@@ -1581,6 +1631,8 @@ refreshUI = function(ram, threshold, extRam)
         subBtnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
         subBtnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
         subBtnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
+        subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+        subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
         subSaveBtn.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
         subSaveBtn.BackgroundColor3 = savedFlash and C.on or C.save
         for mode, b in pairs(subFpsBtns) do
@@ -1607,6 +1659,8 @@ refreshUI = function(ram, threshold, extRam)
     btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
     btnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
     btnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
+    btnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+    btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
     btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
     btnSave.BackgroundColor3 = savedFlash and C.on or C.save
     btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG") .. " (" .. CONFIG.KEYS.LowGfx.Name .. ")"
