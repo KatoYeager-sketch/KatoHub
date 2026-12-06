@@ -158,6 +158,8 @@ local State = {
     gameName = tostring(game.Name),
     saveStatusUntil = 0,
     autoLoad = false,
+    uiScaleMain = 1,
+    uiScaleSub = 1,
 }
 
 task.spawn(function()
@@ -1305,6 +1307,8 @@ saveGraphicsSettings = function()
         future = State.future,
         subPanelOpen = State.subPanelOpen,
         autoLoad = State.autoLoad,
+        uiScaleMain = State.uiScaleMain,
+        uiScaleSub = State.uiScaleSub,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
         Combat = serializeMode(State.Combat),
@@ -1322,6 +1326,7 @@ saveGraphicsSettings = function()
 end
 
 local function loadGraphicsSettings()
+pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -1345,6 +1350,12 @@ local function loadGraphicsSettings()
     if type(data.future) == "boolean" then State.future = data.future end
     if type(data.subPanelOpen) == "boolean" then State.subPanelOpen = data.subPanelOpen end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if tonumber(data.uiScaleMain) then
+        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if tonumber(data.uiScaleSub) then
+        State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then
         applyCustomFps(tonumber(data.customFps), data.fpsCustomActive)
     end
@@ -1366,13 +1377,17 @@ end
 
 local function actToggle() setEnabled(not State.enabled); refreshUI() end
 local function actMode() setMode(State.mode == "Combat" and "Scenery" or "Combat") end
+local fpsHud
+
 local function actHide()
     State.hidden = not State.hidden
     main.Visible = not State.hidden
+    if fpsHud then fpsHud.Visible = State.hidden end
     if not State.hidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
     end
+    if refreshUI then pcall(refreshUI) end
 end
 
 local function actAutoLoad()
@@ -1455,9 +1470,14 @@ local function adjustField(modeName, field, delta, lo, hi, decimals)
     setFieldValue(modeName, field, baseVal + delta, lo, hi, decimals)
 end
 
+local fit
+
 local function actReset()
     local cur = State.mode
     State[cur] = makeModeSettings(cur)
+    State.uiScaleMain = 1
+    State.uiScaleSub = 1
+    if fit then pcall(fit) end
     State.lockVals = nil
     if cur == "Combat" then
         restoreTamed()
@@ -1652,6 +1672,59 @@ for idx, val in ipairs(CONFIG.FPS_PRESETS) do
     b.Visible = false
     fpsPresetButtons[idx] = b
 end
+
+local cardUiSize = makeCard(rightPanel, 2, 102)
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 8),
+    Size = UDim2.fromOffset(230, 20),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 13,
+    TextColor3 = Color3.fromRGB(125, 211, 252),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "KÍCH THƯỚC UI (50% - 140%)",
+}, cardUiSize)
+
+local mainSizeLbl
+local subSizeLbl
+
+local function adjustShaderScale(which, delta)
+    if which == "main" then
+        State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    else
+        State.uiScaleSub = math.clamp(math.floor((State.uiScaleSub + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if fit then pcall(fit) end
+    if refreshUI then pcall(refreshUI) end
+end
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(92, 26),
+    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng chính:",
+}, cardUiSize)
+makeActionButton(cardUiSize, "-", 106, 34, 34, 26, C.btn, function() adjustShaderScale("main", -0.05) end, 16)
+mainSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(144, 34), Size = UDim2.fromOffset(60, 26),
+    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, Text = "100%",
+}, cardUiSize)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
+makeActionButton(cardUiSize, "+", 208, 34, 34, 26, C.btn, function() adjustShaderScale("main", 0.05) end, 16)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 66), Size = UDim2.fromOffset(92, 26),
+    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng phụ:",
+}, cardUiSize)
+makeActionButton(cardUiSize, "-", 106, 66, 34, 26, C.btn, function() adjustShaderScale("sub", -0.05) end, 16)
+subSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(144, 66), Size = UDim2.fromOffset(60, 26),
+    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, Text = "100%",
+}, cardUiSize)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
+makeActionButton(cardUiSize, "+", 208, 66, 34, 26, C.btn, function() adjustShaderScale("sub", 0.05) end, 16)
 
 track(fpsCustomBox.Focused:Connect(function()
     if State.customFps then
@@ -1923,11 +1996,34 @@ do
     end))
 end
 
-local function fit()
+fpsHud = new("TextLabel", {
+    Name = "FpsHud",
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -14, 0, 46),
+    Size = UDim2.fromOffset(96, 26),
+    BackgroundColor3 = Color3.fromRGB(14, 16, 24),
+    BackgroundTransparency = 0.52,
+    BorderSizePixel = 0,
+    Font = FONT_BOLD,
+    TextSize = 14,
+    RichText = true,
+    TextColor3 = C.text,
+    TextTransparency = 0.18,
+    Text = "FPS: 0",
+    Visible = false,
+    Active = false,
+    ZIndex = 25,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsHud)
+new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1, Transparency = 0.58 }, fpsHud)
+
+fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
-    mainScale.Scale = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
-    subScale.Scale = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / SUB_H), 0.48, 1)
+    local baseMain = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
+    local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / SUB_H), 0.48, 1)
+    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
+    subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
     place(subPanel, subPanel.Position.X.Offset, subPanel.Position.Y.Offset)
     place(mini, mini.Position.X.Offset, mini.Position.Y.Offset)
@@ -1998,6 +2094,13 @@ refreshUI = function()
             State.fpsCustomActive and State.customFps and col(GREEN, tostring(State.customFps) .. "(ON)") or col(YELLOW, "OFF"),
             col(BLUE, ("%+.2f"):format(getEffectiveBright(activeCfg())))
         )
+    end
+
+    if fpsHud then
+        fpsHud.Visible = State.hidden
+        if State.hidden then
+            fpsHud.Text = ("FPS: %s"):format(col(fpsColor, ("%.0f"):format(State.fps)))
+        end
     end
 
     if State.hidden then return end
@@ -2100,6 +2203,8 @@ refreshUI = function()
         b.BackgroundColor3 = (State.fpsCustomActive and State.customFps == val) and C.sel or C.btn
     end
     cardStats.Size = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 30) or 172)
+    if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if subSizeLbl then subSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleSub or 1) * 100 + 0.5)) end
 end
 
 task.spawn(function()
