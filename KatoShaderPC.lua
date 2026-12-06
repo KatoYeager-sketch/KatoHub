@@ -24,6 +24,8 @@ local CONFIG = {
     DAY_BRIGHT_DEFAULT = -0.35,
     NIGHT_BRIGHT_DEFAULT = -0.18,
     SAVE_FILE = "KatoShader_Config.json",
+    SCRIPT_FILE = "KatoShaderPC.lua",
+    AUTO_STOP = false,
 }
 
 local PRESETS = {
@@ -120,6 +122,7 @@ local function makeModeSettings(modeName)
                 tame = true,
                 skillLightOn = true,
                 skillDetailOn = true,
+                sunset = true,
             },
         }
     end
@@ -141,6 +144,7 @@ local function makeModeSettings(modeName)
             shadows = true,
             reflect = true,
             aa = true,
+            sunset = true,
         },
     }
 end
@@ -163,6 +167,7 @@ local State = {
     exitReason = nil,
     gameName = tostring(game.Name),
     saveStatusUntil = 0,
+    autoLoad = false,
 }
 
 task.spawn(function()
@@ -383,7 +388,9 @@ end
 
 local function computeSunsetFactor()
     local clock = Lighting.ClockTime % 24
-    return math.clamp(1 - math.abs(clock - 17.8) / 2.4, 0, 1)
+    local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.25, 0, 1)
+    local dawn = math.clamp(1 - math.abs(clock - 6.15) / 1.05, 0, 1) * 0.65
+    return math.clamp(math.max(evening, dawn), 0, 1)
 end
 
 local function getDefaultBrightOffset()
@@ -461,7 +468,7 @@ local function applyAll()
     local combat = State.mode == "Combat"
     local dayFactor, duskFactor, nightFactor = computeTimeProfile()
     local fpFactor, isFirstPerson = getFirstPersonFactor()
-    local sunsetFactor = computeSunsetFactor()
+    local sunsetFactor = f.sunset and computeSunsetFactor() or 0
     local sceneLevel = State.Scenery.scenery
     local sceneSunsetMult = (sceneLevel == 1 and 0.78) or (sceneLevel == 2 and 1.00) or 1.24
 
@@ -626,7 +633,7 @@ local function applyAll()
         end
         Fx.cc.TintColor = tintCol
 
-        Fx.rays.Enabled = f.rays and raysInt > 0.005
+        Fx.rays.Enabled = (f.rays or (f.sunset and sunsetFactor > 0.03)) and raysInt > 0.005
         Fx.rays.Intensity = math.clamp(raysInt, 0, 0.38)
         Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
 
@@ -674,11 +681,15 @@ local function applyAll()
                 put(Fx.atm, "Haze", math.min(p.atmHaze + sunsetFactor * 0.25, 1.35))
                 do
                     local oa = Orig[Fx.atm]
+                    local baseColor = (oa and oa.Color) or Color3.fromRGB(204, 218, 238)
                     local baseDecay = (oa and oa.Decay) or Fx.atm.Decay
+                    local colVal = baseColor
                     local decCol = floorColor(baseDecay, Color3.fromRGB(150, 158, 176))
-                    if combat and sunsetFactor > 0.03 then
-                        decCol = decCol:Lerp(Color3.fromRGB(224, 136, 92), sunsetFactor * 0.48)
+                    if sunsetFactor > 0.03 then
+                        colVal = colVal:Lerp(Color3.fromRGB(255, 176, 108), sunsetFactor * 0.65)
+                        decCol = decCol:Lerp(Color3.fromRGB(224, 128, 86), sunsetFactor * 0.62)
                     end
+                    put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
                 end
                 put(Fx.atm, "Glare", f.rays and ((p.glare or 0.02) + sunsetFactor * 0.08) or 0)
@@ -881,7 +892,7 @@ task.spawn(function()
                     local t = tick()
                     local k = (math.sin(t * 0.35) + 1) / 2
                     local _, _, nightFactor = computeTimeProfile()
-                    local sunsetFactor = computeSunsetFactor()
+                    local sunsetFactor = State.Combat.features.sunset and computeSunsetFactor() or 0
                     if o.ColorShift_Top then
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), k * 0.40)
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), nightFactor * 0.30)
@@ -949,7 +960,7 @@ local C = {
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
 local MAIN_W, MAIN_H = 704, 650
-local SUB_W, SUB_H = 236, 372
+local SUB_W, SUB_H = 236, 408
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -1003,31 +1014,71 @@ local function destroy()
     ENV.Kato_Shader = nil
 end
 
-pcall(function()
-    track(Players.PlayerRemoving:Connect(function(p)
-        if p == LocalPlayer then destroy() end
-    end))
-end)
-pcall(function()
-    track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
-        if not parent then destroy() end
-    end))
-end)
+local saveGraphicsSettings
+local teleportQueued = false
+
+local function getQueueOnTeleport()
+    if type(queue_on_teleport) == "function" then return queue_on_teleport end
+    if type(queueonteleport) == "function" then return queueonteleport end
+    if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
+    if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    return nil
+end
+
+local function queueAutoLoad()
+    if not State.autoLoad or teleportQueued then return end
+    local qot = getQueueOnTeleport()
+    if not qot then return end
+    local code = nil
+    if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
+        code = ENV.Kato_Shader_AutoLoadCode
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, path)
+            if okEx and ex then
+                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
+                break
+            end
+        end
+    end
+    if code then
+        teleportQueued = true
+        pcall(qot, code)
+    end
+end
+
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            destroy()
+            if State.autoLoad then
+                if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+                queueAutoLoad()
+            end
+        elseif state == Enum.TeleportState.Failed then
+            teleportQueued = false
         end
     end))
 end)
 pcall(function()
     track(game.Close:Connect(function() destroy() end))
 end)
-pcall(function()
-    track(GuiService.ErrorMessageChanged:Connect(function(msg)
-        if tostring(msg) ~= "" then destroy() end
-    end))
-end)
+if CONFIG.AUTO_STOP then
+    pcall(function()
+        track(Players.PlayerRemoving:Connect(function(p)
+            if p == LocalPlayer then destroy() end
+        end))
+    end)
+    pcall(function()
+        track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
+            if not parent then destroy() end
+        end))
+    end)
+    pcall(function()
+        track(GuiService.ErrorMessageChanged:Connect(function(msg)
+            if tostring(msg) ~= "" then destroy() end
+        end))
+    end)
+end
 
 local function place(target, x, y)
     local screen = gui.AbsoluteSize
@@ -1247,12 +1298,13 @@ local function applyLoadedMode(target, src)
     end
 end
 
-local function saveGraphicsSettings()
+saveGraphicsSettings = function()
     local payload = {
         enabled = State.enabled,
         mode = State.mode,
         future = State.future,
         subPanelOpen = State.subPanelOpen,
+        autoLoad = State.autoLoad,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
         Combat = serializeMode(State.Combat),
@@ -1292,6 +1344,7 @@ local function loadGraphicsSettings()
     if data.mode == "Combat" or data.mode == "Scenery" then State.mode = data.mode end
     if type(data.future) == "boolean" then State.future = data.future end
     if type(data.subPanelOpen) == "boolean" then State.subPanelOpen = data.subPanelOpen end
+    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then
         applyCustomFps(tonumber(data.customFps), data.fpsCustomActive)
     end
@@ -1314,6 +1367,12 @@ end
 local function actToggle() setEnabled(not State.enabled); refreshUI() end
 local function actMode() setMode(State.mode == "Combat" and "Scenery" or "Combat") end
 local function actHide() State.hidden = not State.hidden; main.Visible = not State.hidden end
+
+local function actAutoLoad()
+    State.autoLoad = not State.autoLoad
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    refreshUI()
+end
 
 local function actSubPanel()
     State.subPanelOpen = not State.subPanelOpen
@@ -1451,7 +1510,7 @@ end
 local cardInfo = makeCard(scroll, 1, 144)
 local lblInfo = makeRichLabel(cardInfo, 12, 10, 380, 124, 16)
 
-local cardCtrl = makeCard(scroll, 2, 194)
+local cardCtrl = makeCard(scroll, 2, 234)
 local btnPower = makeActionButton(cardCtrl, "", 10, 10, 186, 36, C.on, actToggle, 15)
 local btnMode  = makeActionButton(cardCtrl, "", 204, 10, 190, 36, C.sel, actMode, 15)
 
@@ -1466,6 +1525,7 @@ makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266,
 
 local btnSubPanel = makeActionButton(cardCtrl, "", 10, 144, 186, 38, C.sel, actSubPanel, 14)
 local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 204, 144, 190, 38, C.save, saveGraphicsSettings, 14)
+local btnAutoLoad = makeActionButton(cardCtrl, "", 10, 190, 384, 34, C.btn, actAutoLoad, 14)
 
 local combatStepDefs = {
     { field = "bright", name = "Độ sáng", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
@@ -1528,11 +1588,12 @@ local combatToggles = {
     { key = "atmo", name = "Khí quyển", x = 10, y = 72, w = 124 },
     { key = "shadows", name = "Bóng đổ", x = 140, y = 72, w = 124 },
     { key = "tame", name = "Giảm chói", x = 270, y = 72, w = 124 },
-    { key = "skillLightOn", name = "Sáng chiêu", x = 10, y = 110, w = 188 },
-    { key = "skillDetailOn", name = "Chi tiết chiêu", x = 206, y = 110, w = 188 },
+    { key = "skillLightOn", name = "Sáng chiêu", x = 10, y = 110, w = 124 },
+    { key = "skillDetailOn", name = "Chi tiết", x = 140, y = 110, w = 124 },
+    { key = "sunset", name = "Hoàng hôn", x = 270, y = 110, w = 124 },
 }
 for _, d in ipairs(combatToggles) do
-    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Combat", d.key) end, 14)
+    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Combat", d.key) end, 13)
 end
 
 local sceneryToggles = {
@@ -1542,7 +1603,8 @@ local sceneryToggles = {
     { key = "atmo", name = "Sương tự động", x = 10, y = 72, w = 124 },
     { key = "shadows", name = "Đổ bóng", x = 140, y = 72, w = 124 },
     { key = "reflect", name = "Phản chiếu", x = 270, y = 72, w = 124 },
-    { key = "aa", name = "Khử răng cưa 4K", x = 10, y = 110, w = 384 },
+    { key = "aa", name = "Khử răng cưa 4K", x = 10, y = 110, w = 188 },
+    { key = "sunset", name = "Hoàng hôn", x = 206, y = 110, w = 188 },
 }
 for _, d in ipairs(sceneryToggles) do
     d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Scenery", d.key) end, 15)
@@ -1656,7 +1718,7 @@ new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new
 
 local subBtnCard = new("Frame", {
     LayoutOrder = 1,
-    Size = UDim2.new(1, 0, 0, 266),
+    Size = UDim2.new(1, 0, 0, 302),
     BackgroundColor3 = C.card,
     BorderSizePixel = 0,
     ZIndex = 16,
@@ -1688,7 +1750,10 @@ subBtnReset.ZIndex = 17
 local subBtnHide = makeActionButton(subBtnCard, "Ẩn bảng", 6, 186, 204, 30, C.btn, actHide, 13)
 subBtnHide.ZIndex = 17
 
-local subFpsLabel = makeRichLabel(subBtnCard, 6, 220, 204, 42, 12)
+local subBtnAutoLoad = makeActionButton(subBtnCard, "", 6, 220, 204, 30, C.btn, actAutoLoad, 13)
+subBtnAutoLoad.ZIndex = 17
+
+local subFpsLabel = makeRichLabel(subBtnCard, 6, 254, 204, 42, 12)
 subFpsLabel.ZIndex = 17
 
 do
@@ -1943,6 +2008,8 @@ refreshUI = function()
         subBtnSaveGfx.Text = savedFlash and "Đã lưu ✓" or "Lưu đồ họa"
         subBtnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
         subBtnHide.Text = State.hidden and "Hiện bảng" or "Ẩn bảng"
+        subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+        subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
         subFpsLabel.Text = ("FPS: %s | %s\nĐộ sáng: %s"):format(
             col(fpsColor, ("%.0f"):format(State.fps)),
             State.fpsCustomActive and State.customFps and col(GREEN, tostring(State.customFps) .. "(ON)") or col(YELLOW, "OFF"),
@@ -1991,6 +2058,8 @@ refreshUI = function()
     btnSubPanel.BackgroundColor3 = State.subPanelOpen and C.on or C.sel
     btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     btnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
+    btnAutoLoad.Text = "Auto Load Server: " .. (State.autoLoad and "ON" or "OFF")
+    btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
 
     syncStepList(combatStepDefs, combat, "Combat")
     syncStepList(sceneryStepDefs, not combat, "Scenery")
