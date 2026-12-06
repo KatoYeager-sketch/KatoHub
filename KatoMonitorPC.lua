@@ -5,6 +5,13 @@ end
 ENV.BF_Monitor = nil
 
 local CONFIG = {
+    KEYS = {
+        Toggle   = Enum.KeyCode.Insert,
+        HideUI   = Enum.KeyCode.PageUp,
+        Render3D = Enum.KeyCode.Delete,
+        LowGfx   = Enum.KeyCode.M,
+        Reset    = Enum.KeyCode.U,
+    },
     FPS_MODES        = { LOW = 30, SUPER = 15 },
     DEFAULT_FPS_MODE = "DEFAULT",
     DEFAULT_CUSTOM   = 45,
@@ -31,7 +38,7 @@ local CONFIG = {
     },
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
-    SCRIPT_FILE = "KatoMonitorMobile.lua",
+    SCRIPT_FILE = "KatoMonitorPC.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
 }
@@ -93,7 +100,7 @@ local State = {
     uiScaleSub = 1,
 }
 
-local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0, autoHudBase = nil, autoHudFreed = 0 }
+local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
 
 local LowGfx = {
     queue = {}, head = 1, tail = 0, active = false,
@@ -279,7 +286,6 @@ local function applyGrayLightingFloor()
             FogColor = Lighting.FogColor,
             FogStart = Lighting.FogStart,
             FogEnd = Lighting.FogEnd,
-            ClockTime = Lighting.ClockTime,
         }
     end
     pcall(function()
@@ -346,9 +352,14 @@ local function restoreAllGraySky()
     grayUpdating = true
     for sky, props in pairs(GraySkyOrig) do
         if sky and sky.Parent then
+            local origParent = sky.Parent
             for prop, val in pairs(props) do
                 pcall(function() sky[prop] = val end)
             end
+            pcall(function()
+                sky.Parent = nil
+                sky.Parent = origParent
+            end)
         end
     end
     GraySkyOrig = {}
@@ -367,6 +378,11 @@ local function restoreAllGraySky()
     if GrayCreatedAtm then
         pcall(function() GrayCreatedAtm:Destroy() end)
         GrayCreatedAtm = nil
+    end
+    for _, child in ipairs(Lighting:GetChildren()) do
+        if child.Name == "BFM_GraySky" or child.Name == "BFM_GraySky_Atm" then
+            pcall(function() child:Destroy() end)
+        end
     end
     for cl, origEnabled in pairs(GrayCloudsOrig) do
         if cl and cl.Parent then
@@ -981,14 +997,6 @@ do
         if now - last >= CONFIG.FPS_SAMPLE then
             State.fps = frames / (now - last)
             frames, last = 0, now
-            if fpsHud and State.uiHidden then
-                local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
-                local curR = currentRam()
-                local k = State.level
-                local th = State.levels[k]
-                local rc = curR >= th and "#f87171" or "#4ade80"
-                fpsHud.Text = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d</font>'):format(fc, State.fps, k, rc, curR)
-            end
         end
         if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
     end))
@@ -1288,18 +1296,9 @@ local function applySubLayout()
     place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
 end
 
-local fpsHud
-local ramAlertHud
-
 local function setHidden(v)
     State.uiHidden = v and true or false
     main.Visible = not State.uiHidden
-    if fpsHud then fpsHud.Visible = State.uiHidden end
-    if ramAlertHud and not State.uiHidden then
-        ramAlertHud.Visible = false
-        Clean.autoHudBase = nil
-        Clean.autoHudFreed = 0
-    end
     if not State.uiHidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
@@ -1530,7 +1529,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
 end
 
 label(422, 20, "chọn ngưỡng cảnh báo", C.dim)
-local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 446, 288, 38, actReset)
+local btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 446, 288, 38, actReset)
 btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -1915,56 +1914,18 @@ makeDraggable(mini, mini, function()
     setHidden(not State.uiHidden)
 end)
 
-fpsHud = new("TextLabel", {
-    Name = "FpsHud",
-    AnchorPoint = Vector2.new(1, 0),
-    Position = UDim2.new(1, -14, 0, 46),
-    Size = UDim2.fromOffset(0, 26),
-    AutomaticSize = Enum.AutomaticSize.X,
-    BackgroundColor3 = Color3.fromRGB(14, 16, 24),
-    BackgroundTransparency = 0.52,
-    BorderSizePixel = 0,
-    Font = Enum.Font.SourceSansBold,
-    TextSize = 14,
-    RichText = true,
-    TextColor3 = C.text,
-    TextTransparency = 0.16,
-    Text = "FPS: 0 | RAM(L3): 0",
-    Visible = false,
-    Active = false,
-    Selectable = false,
-    ZIndex = 25,
-}, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsHud)
-new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1, Transparency = 0.58 }, fpsHud)
-new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }, fpsHud)
-
-ramAlertHud = new("TextLabel", {
-    Name = "RamAlertHud",
-    AnchorPoint = Vector2.new(1, 1),
-    Position = UDim2.new(1, -14, 1, -14),
-    Size = UDim2.fromOffset(0, 0),
-    AutomaticSize = Enum.AutomaticSize.XY,
-    BackgroundColor3 = Color3.fromRGB(38, 12, 16),
-    BackgroundTransparency = 0.22,
-    BorderSizePixel = 0,
-    Font = Enum.Font.SourceSansBold,
-    TextSize = 14,
-    RichText = true,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Right,
-    Text = "",
-    Visible = false,
-    Active = false,
-    Selectable = false,
-    ZIndex = 24,
-}, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, ramAlertHud)
-new("UIStroke", { Color = Color3.fromRGB(248, 113, 113), Thickness = 1.4, Transparency = 0.15 }, ramAlertHud)
-new("UIPadding", {
-    PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
-    PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
-}, ramAlertHud)
+track(UserInputService.InputBegan:Connect(function(input)
+    if not alive then return end
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+    if UserInputService:GetFocusedTextBox() then return end
+    local k = input.KeyCode
+    if k == CONFIG.KEYS.Toggle then actToggle()
+    elseif k == CONFIG.KEYS.HideUI then setHidden(not State.uiHidden)
+    elseif k == CONFIG.KEYS.Render3D then actRender()
+    elseif k == CONFIG.KEYS.LowGfx then setSubOpen(not State.subOpen)
+    elseif k == CONFIG.KEYS.Reset then actReset()
+    end
+end))
 
 fit = function()
     local screen = gui.AbsoluteSize
@@ -2033,11 +1994,11 @@ refreshUI = function(ram, threshold, extRam)
     end
 
     if State.subOpen then
-        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
+        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
         subBtnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-        subBtnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
+        subBtnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
         subBtnHide.BackgroundColor3 = State.uiHidden and C.sel or C.btn
-        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
+        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
         subBtnRender.BackgroundColor3 = State.render3d and C.on or C.off
         subBtnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
         subBtnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
@@ -2059,33 +2020,20 @@ refreshUI = function(ram, threshold, extRam)
         end
     end
 
-    if fpsHud then
-        fpsHud.Visible = State.uiHidden
-        if State.uiHidden then
-            local fc = State.fps >= 45 and GREEN or (State.fps >= 25 and YELLOW or RED)
-            local rc = r >= th and RED or GREEN
-            fpsHud.Text = ("FPS: %s | RAM(%s): %s"):format(col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d"):format(r)))
-        end
-    end
-    if ramAlertHud then
-        local showAlert = State.uiHidden and (r >= th)
-        ramAlertHud.Visible = showAlert
-        if showAlert then
-            local freedNow = Clean.active and Clean.gain or Clean.autoHudFreed
-            ramAlertHud.Text = ("%s\n%s"):format(
-                col(RED, ("⚠ VƯỢT NGƯỠNG RAM (%s): %d / %d MB"):format(key, r, th)),
-                col(YELLOW, "Đang tự động dọn RAM: ") .. col(GREEN, ("+%.1f MB"):format(math.max(0, freedNow)))
-            )
-        end
-    end
-
     if State.uiHidden then return end
-    info.Text = statsText
+    local hotkeyNotes = table.concat({
+        "",
+        col(YELLOW, "PHÍM TẮT"),
+        ("Hệ thống: %s | Ẩn/Hiện UI: %s"):format(col(BLUE, CONFIG.KEYS.Toggle.Name), col(BLUE, CONFIG.KEYS.HideUI.Name)),
+        ("Render 3D: %s | Bảng phụ: %s | Reset: %s"):format(
+            col(BLUE, CONFIG.KEYS.Render3D.Name), col(BLUE, CONFIG.KEYS.LowGfx.Name), col(BLUE, CONFIG.KEYS.Reset.Name)),
+    }, "\n")
+    info.Text = statsText .. "\n" .. hotkeyNotes
 
-    btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
+    btnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-    btnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
-    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
+    btnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
+    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
     btnRender.BackgroundColor3 = State.render3d and C.on or C.off
     btnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
     btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
@@ -2095,7 +2043,7 @@ refreshUI = function(ram, threshold, extRam)
     btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
     btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
     btnSave.BackgroundColor3 = savedFlash and C.on or C.save
-    btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG")
+    btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG") .. " (" .. CONFIG.KEYS.LowGfx.Name .. ")"
     btnSubPanel.BackgroundColor3 = State.subOpen and C.on or C.sel
     for mode, b in pairs(fpsButtons) do
         b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
@@ -2150,29 +2098,11 @@ local function startMainLoop()
 
         if State.enabled and ram >= threshold then
             State.overSince = State.overSince or tick()
-            if State.uiHidden then
-                if not Clean.autoHudBase then
-                    Clean.autoHudBase = ram
-                    Clean.autoHudFreed = 0
-                else
-                    Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
-                end
-                if type(collectgarbage) == "function" then
-                    pcall(collectgarbage, "step", 200)
-                end
-                if LowGfx.active and not Clean.active then
-                    pcall(startClean, ram)
-                end
-            elseif LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
+            if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
                 pcall(startClean, ram)
             end
         else
             State.overSince = nil
-            Clean.autoHudBase = nil
-            Clean.autoHudFreed = 0
-            if State.uiHidden and Clean.active then
-                Clean.active = false
-            end
         end
 
         if State.graySky then
