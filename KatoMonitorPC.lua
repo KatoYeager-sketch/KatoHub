@@ -1654,10 +1654,8 @@ refreshUI = function(ram, threshold, extRam)
         ("Hệ thống: %s | Ẩn/Hiện UI: %s"):format(col(BLUE, CONFIG.KEYS.Toggle.Name), col(BLUE, CONFIG.KEYS.HideUI.Name)),
         ("Render 3D: %s | Bảng phụ: %s | Reset: %s"):format(
             col(BLUE, CONFIG.KEYS.Render3D.Name), col(BLUE, CONFIG.KEYS.LowGfx.Name), col(BLUE, CONFIG.KEYS.Reset.Name)),
-    }, "
-")
-    info.Text = statsText .. "
-" .. hotkeyNotes
+    }, "\n")
+    info.Text = statsText .. "\n" .. hotkeyNotes
 
     btnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
