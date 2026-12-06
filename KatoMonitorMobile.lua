@@ -92,7 +92,7 @@ local State = {
     uiScaleSub = 1,
 }
 
-local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
+local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0, autoHudBase = nil, autoHudFreed = 0 }
 
 local LowGfx = {
     queue = {}, head = 1, tail = 0, active = false,
@@ -974,7 +974,11 @@ do
             frames, last = 0, now
             if fpsHud and State.uiHidden then
                 local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
-                fpsHud.Text = ('FPS: <font color="%s">%.0f</font>'):format(fc, State.fps)
+                local curR = currentRam()
+                local k = State.level
+                local th = State.levels[k]
+                local rc = curR >= th and "#f87171" or "#4ade80"
+                fpsHud.Text = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d</font>'):format(fc, State.fps, k, rc, curR)
             end
         end
         if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
@@ -1251,11 +1255,17 @@ local function applySubLayout()
 end
 
 local fpsHud
+local ramAlertHud
 
 local function setHidden(v)
     State.uiHidden = v and true or false
     main.Visible = not State.uiHidden
     if fpsHud then fpsHud.Visible = State.uiHidden end
+    if ramAlertHud and not State.uiHidden then
+        ramAlertHud.Visible = false
+        Clean.autoHudBase = nil
+        Clean.autoHudFreed = 0
+    end
     if not State.uiHidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
@@ -1875,21 +1885,52 @@ fpsHud = new("TextLabel", {
     Name = "FpsHud",
     AnchorPoint = Vector2.new(1, 0),
     Position = UDim2.new(1, -14, 0, 46),
-    Size = UDim2.fromOffset(96, 26),
+    Size = UDim2.fromOffset(0, 26),
+    AutomaticSize = Enum.AutomaticSize.X,
     BackgroundColor3 = Color3.fromRGB(14, 16, 24),
     BackgroundTransparency = 0.52,
     BorderSizePixel = 0,
     Font = Enum.Font.SourceSansBold,
-    TextSize = 15,
+    TextSize = 14,
     RichText = true,
     TextColor3 = C.text,
-    TextTransparency = 0.18,
-    Text = "FPS: 0",
+    TextTransparency = 0.16,
+    Text = "FPS: 0 | RAM(L3): 0",
     Visible = false,
+    Active = false,
+    Selectable = false,
     ZIndex = 25,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsHud)
 new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1, Transparency = 0.58 }, fpsHud)
+new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }, fpsHud)
+
+ramAlertHud = new("TextLabel", {
+    Name = "RamAlertHud",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -14, 1, -14),
+    Size = UDim2.fromOffset(0, 0),
+    AutomaticSize = Enum.AutomaticSize.XY,
+    BackgroundColor3 = Color3.fromRGB(38, 12, 16),
+    BackgroundTransparency = 0.22,
+    BorderSizePixel = 0,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 14,
+    RichText = true,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Text = "",
+    Visible = false,
+    Active = false,
+    Selectable = false,
+    ZIndex = 24,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, ramAlertHud)
+new("UIStroke", { Color = Color3.fromRGB(248, 113, 113), Thickness = 1.4, Transparency = 0.15 }, ramAlertHud)
+new("UIPadding", {
+    PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+}, ramAlertHud)
 
 fit = function()
     local screen = gui.AbsoluteSize
@@ -1988,7 +2029,19 @@ refreshUI = function(ram, threshold, extRam)
         fpsHud.Visible = State.uiHidden
         if State.uiHidden then
             local fc = State.fps >= 45 and GREEN or (State.fps >= 25 and YELLOW or RED)
-            fpsHud.Text = ("FPS: %s"):format(col(fc, ("%.0f"):format(State.fps)))
+            local rc = r >= th and RED or GREEN
+            fpsHud.Text = ("FPS: %s | RAM(%s): %s"):format(col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d"):format(r)))
+        end
+    end
+    if ramAlertHud then
+        local showAlert = State.uiHidden and (r >= th)
+        ramAlertHud.Visible = showAlert
+        if showAlert then
+            local freedNow = Clean.active and Clean.gain or Clean.autoHudFreed
+            ramAlertHud.Text = ("%s\n%s"):format(
+                col(RED, ("⚠ VƯỢT NGƯỠNG RAM (%s): %d / %d MB"):format(key, r, th)),
+                col(YELLOW, "Đang tự động dọn RAM: ") .. col(GREEN, ("+%.1f MB"):format(math.max(0, freedNow)))
+            )
         end
     end
 
@@ -2056,11 +2109,29 @@ task.spawn(function()
 
         if State.enabled and ram >= threshold then
             State.overSince = State.overSince or tick()
-            if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
+            if State.uiHidden then
+                if not Clean.autoHudBase then
+                    Clean.autoHudBase = ram
+                    Clean.autoHudFreed = 0
+                else
+                    Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
+                end
+                if type(collectgarbage) == "function" then
+                    pcall(collectgarbage, "collect")
+                end
+                if LowGfx.active and not Clean.active then
+                    pcall(startClean, ram)
+                end
+            elseif LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
                 pcall(startClean, ram)
             end
         else
             State.overSince = nil
+            Clean.autoHudBase = nil
+            Clean.autoHudFreed = 0
+            if State.uiHidden and Clean.active then
+                Clean.active = false
+            end
         end
 
         if State.graySky then
