@@ -5,13 +5,6 @@ end
 ENV.BF_Monitor = nil
 
 local CONFIG = {
-    KEYS = {
-        Toggle   = Enum.KeyCode.Insert,
-        HideUI   = Enum.KeyCode.PageUp,
-        Render3D = Enum.KeyCode.Delete,
-        LowGfx   = Enum.KeyCode.M,
-        Reset    = Enum.KeyCode.U,
-    },
     FPS_MODES        = { LOW = 30, SUPER = 15 },
     DEFAULT_FPS_MODE = "DEFAULT",
     DEFAULT_CUSTOM   = 45,
@@ -38,8 +31,9 @@ local CONFIG = {
     },
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
-    SCRIPT_FILE = "KatoMonitorPC.lua",
+    SCRIPT_FILE = "KatoMonitorMobile.lua",
     AUTO_STOP = false,
+    ANTI_AFK = true,
 }
 
 local USE_EXTERNAL_RAM = false
@@ -95,19 +89,21 @@ local State = {
     pending = 0,
     saveStatusUntil = 0,
     autoLoad = false,
+    uiScaleMain = 1,
+    uiScaleSub = 1,
 }
 
-local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
+local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0, autoHudBase = nil, autoHudFreed = 0 }
 
 local LowGfx = {
     queue = {}, head = 1, tail = 0, active = false,
     scanStack = {}, scanHead = 1, scanTail = 0, sweeping = false,
     restoreQueue = {}, restoreHead = 1, restoreTail = 0, restoring = false,
 }
-local Mods = {}
-local Missing = {}
-local Done = {}
-local Counted = {}
+local Mods = setmetatable({}, { __mode = "k" })
+local Missing = setmetatable({}, { __mode = "k" })
+local Done = setmetatable({}, { __mode = "k" })
+local Counted = setmetatable({}, { __mode = "k" })
 local GraySkyOrig = {}
 local GrayAtmOrig = {}
 local GrayCloudsOrig = {}
@@ -503,7 +499,7 @@ local function restoreAllMods(immediate)
             restoreOneMod(obj, props)
         end
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
-        Mods, Missing, Done, Counted = {}, {}, {}, {}
+        Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
         return
     end
     local rq = {}
@@ -516,7 +512,7 @@ local function restoreAllMods(immediate)
     LowGfx.restoreHead = 1
     LowGfx.restoreTail = t
     LowGfx.restoring = t > 0
-    Mods, Missing, Done, Counted = {}, {}, {}, {}
+    Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
 end
 
 local function processRestoreQueue()
@@ -707,9 +703,8 @@ local function nearPlayer(inst)
 end
 
 local function reduce(inst)
-    if not LowGfx.active or isShaderObject(inst) then return end
+    if not LowGfx.active or Done[inst] or Counted[inst] or isShaderObject(inst) then return end
     local cls = inst.ClassName
-    local isBoss = isSpecialBossObject(inst)
 
     if EFFECT[cls] then
         if Done[inst] then return end
@@ -730,6 +725,7 @@ local function reduce(inst)
     end
     if inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if skipObject(inst) then return end
+        local isBoss = isSpecialBossObject(inst)
         local isWaterFx = (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
         local isWaterSurf = nameHasKeyword(inst.Name, WATER_SURFACE_KEYWORDS)
         if isWaterFx then
@@ -802,7 +798,9 @@ local function stepSweep(deadline)
             local children = parentInst:GetChildren()
             for i = 1, #children do
                 local ch = children[i]
-                push(ch)
+                if not Done[ch] and not Counted[ch] then
+                    push(ch)
+                end
                 local cls = ch.ClassName
                 if cls == "Model" or cls == "Folder" or cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or cls == "Accessory" or cls == "Tool" or cls == "Configuration" then
                     pushScan(ch)
@@ -867,7 +865,13 @@ local function startClean(ram)
     Clean.start = tick()
     State.counts[key] = State.counts[key] + 1
     State.lastClean[key] = os.date("%H:%M:%S")
-    sweep()
+    pcall(pruneMods)
+    if type(collectgarbage) == "function" then
+        pcall(collectgarbage, "step", 250)
+    end
+    if not LowGfx.sweeping and LowGfx.head > LowGfx.tail then
+        sweep()
+    end
 end
 
 local function updateClean(ram)
@@ -977,6 +981,14 @@ do
         if now - last >= CONFIG.FPS_SAMPLE then
             State.fps = frames / (now - last)
             frames, last = 0, now
+            if fpsHud and State.uiHidden then
+                local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
+                local curR = currentRam()
+                local k = State.level
+                local th = State.levels[k]
+                local rc = curR >= th and "#f87171" or "#4ade80"
+                fpsHud.Text = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d</font>'):format(fc, State.fps, k, rc, curR)
+            end
         end
         if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
     end))
@@ -1030,6 +1042,22 @@ end)
 
 pcall(function()
     track(game.Close:Connect(onExit))
+end)
+pcall(function()
+    if type(game.BindToClose) == "function" then
+        game:BindToClose(onExit)
+    end
+end)
+
+pcall(function()
+    local VirtualUser = game:GetService("VirtualUser")
+    track(LocalPlayer.Idled:Connect(function()
+        if not alive or not CONFIG.ANTI_AFK then return end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end))
 end)
 
 if CONFIG.AUTO_STOP then
@@ -1091,7 +1119,8 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-do
+local function mountGui()
+    if not alive or not gui then return end
     pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
     local mounted = false
     if type(gethui) == "function" then
@@ -1100,8 +1129,16 @@ do
     if not mounted then
         mounted = pcall(function() gui.Parent = CoreGui end) and gui.Parent ~= nil
     end
-    if not mounted then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    if not mounted then
+        pcall(function() gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 3) end)
+    end
 end
+mountGui()
+track(gui.AncestryChanged:Connect(function(_, parent)
+    if alive and not parent then
+        task.defer(mountGui)
+    end
+end))
 
 local function isPointer(t)
     return t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1
@@ -1251,9 +1288,18 @@ local function applySubLayout()
     place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
 end
 
+local fpsHud
+local ramAlertHud
+
 local function setHidden(v)
     State.uiHidden = v and true or false
     main.Visible = not State.uiHidden
+    if fpsHud then fpsHud.Visible = State.uiHidden end
+    if ramAlertHud and not State.uiHidden then
+        ramAlertHud.Visible = false
+        Clean.autoHudBase = nil
+        Clean.autoHudFreed = 0
+    end
     if not State.uiHidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
@@ -1298,6 +1344,8 @@ saveSettings = function()
         subOpen = State.subOpen,
         subExpanded = State.subExpanded,
         autoLoad = State.autoLoad,
+        uiScaleMain = State.uiScaleMain,
+        uiScaleSub = State.uiScaleSub,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -1311,6 +1359,7 @@ saveSettings = function()
 end
 
 local function loadSavedSettings()
+pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -1367,6 +1416,12 @@ local function loadSavedSettings()
     if type(data.autoLoad) == "boolean" then
         State.autoLoad = data.autoLoad
     end
+    if tonumber(data.uiScaleMain) then
+        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if tonumber(data.uiScaleSub) then
+        State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
 end
 
 local levelBoxes = {}
@@ -1388,6 +1443,8 @@ local function actReset()
     State.lastClean = {}
     State.stripped, State.faint, State.parts = 0, 0, 0
     State.lowGfx = false
+    State.uiScaleMain = 1
+    State.uiScaleSub = 1
     Clean.nextAllowed = 0
     for key, box in pairs(levelBoxes) do box.Text = tostring(State.levels[key]) end
     for key, box in pairs(subLevelBoxes) do box.Text = tostring(State.levels[key]) end
@@ -1473,8 +1530,52 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
 end
 
 label(422, 20, "chọn ngưỡng cảnh báo", C.dim)
-local btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 446, 288, 38, actReset)
+local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 446, 288, 38, actReset)
 btnResetMain.BackgroundColor3 = C.reset
+
+local fit
+local mainSizeLbl
+local subSizeLbl
+
+local function adjustUiScale(which, delta)
+    if which == "main" then
+        State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    else
+        State.uiScaleSub = math.clamp(math.floor((State.uiScaleSub + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if fit then pcall(fit) end
+    if refreshUI then pcall(refreshUI) end
+end
+
+label(490, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(2, 514), Size = UDim2.fromOffset(116, 32),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
+}, left)
+makeButton("-", 122, 514, 44, 32, function() adjustUiScale("main", -0.05) end)
+mainSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(170, 514), Size = UDim2.fromOffset(68, 32),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, Text = "100%",
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
+makeButton("+", 242, 514, 46, 32, function() adjustUiScale("main", 0.05) end)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(2, 552), Size = UDim2.fromOffset(116, 32),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng phụ:",
+}, left)
+makeButton("-", 122, 552, 44, 32, function() adjustUiScale("sub", -0.05) end)
+subSizeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(170, 552), Size = UDim2.fromOffset(68, 32),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, Text = "100%",
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
+makeButton("+", 242, 552, 46, 32, function() adjustUiScale("sub", 0.05) end)
 
 subFrame = new("Frame", {
     Name = "SubPanel",
@@ -1814,26 +1915,66 @@ makeDraggable(mini, mini, function()
     setHidden(not State.uiHidden)
 end)
 
-track(UserInputService.InputBegan:Connect(function(input)
-    if not alive then return end
-    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-    if UserInputService:GetFocusedTextBox() then return end
-    local k = input.KeyCode
-    if k == CONFIG.KEYS.Toggle then actToggle()
-    elseif k == CONFIG.KEYS.HideUI then setHidden(not State.uiHidden)
-    elseif k == CONFIG.KEYS.Render3D then actRender()
-    elseif k == CONFIG.KEYS.LowGfx then setSubOpen(not State.subOpen)
-    elseif k == CONFIG.KEYS.Reset then actReset()
-    end
-end))
+fpsHud = new("TextLabel", {
+    Name = "FpsHud",
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -14, 0, 46),
+    Size = UDim2.fromOffset(0, 26),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundColor3 = Color3.fromRGB(14, 16, 24),
+    BackgroundTransparency = 0.52,
+    BorderSizePixel = 0,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 14,
+    RichText = true,
+    TextColor3 = C.text,
+    TextTransparency = 0.16,
+    Text = "FPS: 0 | RAM(L3): 0",
+    Visible = false,
+    Active = false,
+    Selectable = false,
+    ZIndex = 25,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsHud)
+new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1, Transparency = 0.58 }, fpsHud)
+new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }, fpsHud)
 
-local function fit()
+ramAlertHud = new("TextLabel", {
+    Name = "RamAlertHud",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -14, 1, -14),
+    Size = UDim2.fromOffset(0, 0),
+    AutomaticSize = Enum.AutomaticSize.XY,
+    BackgroundColor3 = Color3.fromRGB(38, 12, 16),
+    BackgroundTransparency = 0.22,
+    BorderSizePixel = 0,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 14,
+    RichText = true,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Text = "",
+    Visible = false,
+    Active = false,
+    Selectable = false,
+    ZIndex = 24,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, ramAlertHud)
+new("UIStroke", { Color = Color3.fromRGB(248, 113, 113), Thickness = 1.4, Transparency = 0.15 }, ramAlertHud)
+new("UIPadding", {
+    PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+}, ramAlertHud)
+
+fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
-    mainScale.Scale = math.clamp(math.min((screen.X - 72) / PANEL_W, (screen.Y - 16) / PANEL_H), 0.4, 1)
+    local baseMain = math.clamp(math.min((screen.X - 72) / PANEL_W, (screen.Y - 16) / PANEL_H), 0.4, 1)
+    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
     if subScale then
         local targetH = State.subExpanded and SUB_H_EXPANDED or SUB_H_COLLAPSED
-        subScale.Scale = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / targetH), 0.45, 1)
+        local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / targetH), 0.45, 1)
+        subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
     end
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
     place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
@@ -1892,11 +2033,11 @@ refreshUI = function(ram, threshold, extRam)
     end
 
     if State.subOpen then
-        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
+        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
         subBtnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-        subBtnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
+        subBtnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
         subBtnHide.BackgroundColor3 = State.uiHidden and C.sel or C.btn
-        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
+        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
         subBtnRender.BackgroundColor3 = State.render3d and C.on or C.off
         subBtnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
         subBtnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
@@ -1918,20 +2059,33 @@ refreshUI = function(ram, threshold, extRam)
         end
     end
 
-    if State.uiHidden then return end
-    local hotkeyNotes = table.concat({
-        "",
-        col(YELLOW, "PHÍM TẮT"),
-        ("Hệ thống: %s | Ẩn/Hiện UI: %s"):format(col(BLUE, CONFIG.KEYS.Toggle.Name), col(BLUE, CONFIG.KEYS.HideUI.Name)),
-        ("Render 3D: %s | Bảng phụ: %s | Reset: %s"):format(
-            col(BLUE, CONFIG.KEYS.Render3D.Name), col(BLUE, CONFIG.KEYS.LowGfx.Name), col(BLUE, CONFIG.KEYS.Reset.Name)),
-    }, "\n")
-    info.Text = statsText .. "\n" .. hotkeyNotes
+    if fpsHud then
+        fpsHud.Visible = State.uiHidden
+        if State.uiHidden then
+            local fc = State.fps >= 45 and GREEN or (State.fps >= 25 and YELLOW or RED)
+            local rc = r >= th and RED or GREEN
+            fpsHud.Text = ("FPS: %s | RAM(%s): %s"):format(col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d"):format(r)))
+        end
+    end
+    if ramAlertHud then
+        local showAlert = State.uiHidden and (r >= th)
+        ramAlertHud.Visible = showAlert
+        if showAlert then
+            local freedNow = Clean.active and Clean.gain or Clean.autoHudFreed
+            ramAlertHud.Text = ("%s\n%s"):format(
+                col(RED, ("⚠ VƯỢT NGƯỠNG RAM (%s): %d / %d MB"):format(key, r, th)),
+                col(YELLOW, "Đang tự động dọn RAM: ") .. col(GREEN, ("+%.1f MB"):format(math.max(0, freedNow)))
+            )
+        end
+    end
 
-    btnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
+    if State.uiHidden then return end
+    info.Text = statsText
+
+    btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-    btnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
-    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
+    btnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
+    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
     btnRender.BackgroundColor3 = State.render3d and C.on or C.off
     btnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
     btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
@@ -1941,7 +2095,7 @@ refreshUI = function(ram, threshold, extRam)
     btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
     btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
     btnSave.BackgroundColor3 = savedFlash and C.on or C.save
-    btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG") .. " (" .. CONFIG.KEYS.LowGfx.Name .. ")"
+    btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG")
     btnSubPanel.BackgroundColor3 = State.subOpen and C.on or C.sel
     for mode, b in pairs(fpsButtons) do
         b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
@@ -1953,6 +2107,8 @@ refreshUI = function(ram, threshold, extRam)
     for k, b in pairs(levelBoxes) do
         if not b:IsFocused() then b.Text = tostring(State.levels[k]) end
     end
+    if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if subSizeLbl then subSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleSub or 1) * 100 + 0.5)) end
 end
 
 loadSavedSettings()
@@ -1962,9 +2118,16 @@ applyEnabled(State.enabled)
 setSubOpen(State.subOpen)
 pcall(refreshUI)
 
-task.spawn(function()
-    local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
-    while alive do
+local lastLoopBeat = os.clock()
+local loopToken = 0
+local function startMainLoop()
+    loopToken = loopToken + 1
+    local myToken = loopToken
+    task.spawn(function()
+        local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
+        while alive and myToken == loopToken do
+            lastLoopBeat = os.clock()
+        pcall(function()
         local threshold = State.levels[State.level]
         local ram, extRam = currentRam()
 
@@ -1987,11 +2150,29 @@ task.spawn(function()
 
         if State.enabled and ram >= threshold then
             State.overSince = State.overSince or tick()
-            if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
+            if State.uiHidden then
+                if not Clean.autoHudBase then
+                    Clean.autoHudBase = ram
+                    Clean.autoHudFreed = 0
+                else
+                    Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
+                end
+                if type(collectgarbage) == "function" then
+                    pcall(collectgarbage, "step", 200)
+                end
+                if LowGfx.active and not Clean.active then
+                    pcall(startClean, ram)
+                end
+            elseif LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
                 pcall(startClean, ram)
             end
         else
             State.overSince = nil
+            Clean.autoHudBase = nil
+            Clean.autoHudFreed = 0
+            if State.uiHidden and Clean.active then
+                Clean.active = false
+            end
         end
 
         if State.graySky then
@@ -1999,6 +2180,26 @@ task.spawn(function()
         end
 
         pcall(refreshUI, ram, threshold, extRam)
+        end)
+        lastLoopBeat = os.clock()
         task.wait(0.5)
     end
 end)
+end
+startMainLoop()
+
+do
+    local lastWatch = 0
+    track(RunService.Heartbeat:Connect(function()
+        if not alive then return end
+        local now = os.clock()
+        if now - lastWatch < 3 then return end
+        lastWatch = now
+        if gui and not gui.Parent then pcall(mountGui) end
+        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
+        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
+        if now - lastLoopBeat > 6 then
+            pcall(startMainLoop)
+        end
+    end))
+end
