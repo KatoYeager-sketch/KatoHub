@@ -108,6 +108,41 @@ local GrayCreatedSky = nil
 local GrayCreatedAtm = nil
 local GrayLightOrig = nil
 local grayUpdating = false
+local graySkyAssetUrl = nil
+local GRAY_SKY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGOMiU9hIAUwkaR6VMOohiGlAQCg5wE/MpQzQAAAAABJRU5ErkJggg=="
+
+local function getGraySkyAsset()
+    if graySkyAssetUrl ~= nil then return graySkyAssetUrl end
+    local assetFn = (type(getcustomasset) == "function" and getcustomasset) or (type(getsynasset) == "function" and getsynasset)
+    if assetFn and type(writefile) == "function" then
+        local fileName = "KatoGraySky16.png"
+        local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        local data = string.gsub(GRAY_SKY_PNG_B64, "[^" .. b .. "=]", "")
+        local decoded = (data:gsub(".", function(x)
+            if x == "=" then return "" end
+            local r, f = "", (b:find(x, 1, true) - 1)
+            for i = 6, 1, -1 do
+                r = r .. (f % 2 ^ i - f % 2 ^ (i - 1) > 0 and "1" or "0")
+            end
+            return r
+        end):gsub("%d%d%d?%d?%d?%d?%d?%d?", function(x)
+            if #x ~= 8 then return "" end
+            local c = 0
+            for i = 1, 8 do
+                c = c + (x:sub(i, i) == "1" and 2 ^ (8 - i) or 0)
+            end
+            return string.char(c)
+        end))
+        pcall(writefile, fileName, decoded)
+        local okAsset, url = pcall(assetFn, fileName)
+        if okAsset and type(url) == "string" and #url > 0 then
+            graySkyAssetUrl = url
+            return graySkyAssetUrl
+        end
+    end
+    graySkyAssetUrl = ""
+    return ""
+end
 
 local EFFECT = {
     ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true,
@@ -195,6 +230,12 @@ local function applyGrayToSkyObj(sky)
     end
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
+    local tex = getGraySkyAsset()
+    if tex ~= "" then
+        for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+            pcall(function() sky[face] = tex end)
+        end
+    end
 end
 
 local function applyGrayToAtmosphere(atm)
@@ -243,9 +284,9 @@ local function applyGrayLightingFloor()
         Lighting.ColorShift_Bottom = Color3.fromRGB(92, 94, 98)
         Lighting.Brightness = math.min(GrayLightOrig.Brightness, 1.0)
         Lighting.ExposureCompensation = math.min(GrayLightOrig.ExposureCompensation, -0.25)
-        Lighting.FogColor = Color3.fromRGB(118, 120, 124)
-        Lighting.FogStart = math.max(GrayLightOrig.FogStart, 100000)
-        Lighting.FogEnd = math.max(GrayLightOrig.FogEnd, 100000)
+        Lighting.FogColor = Color3.fromRGB(108, 110, 114)
+        Lighting.FogStart = math.min(GrayLightOrig.FogStart, 750)
+        Lighting.FogEnd = math.min(GrayLightOrig.FogEnd, 2400)
     end)
     grayUpdating = false
 end
@@ -344,9 +385,7 @@ end
 
 local function setGraySky(on)
     State.graySky = on and true or false
-    if type(setfflag) == "function" then
-        pcall(setfflag, "FFlagDebugSkyGray", State.graySky and "True" or "False")
-    end
+
     if State.graySky then
         local hasSky = false
         for _, child in ipairs(Lighting:GetChildren()) do
@@ -360,8 +399,11 @@ local function setGraySky(on)
             s.Name = "BFM_GraySky"
             s.CelestialBodiesShown = false
             s.StarCount = 0
-            for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-                pcall(function() s[face] = "" end)
+            local tex = getGraySkyAsset()
+            if tex ~= "" then
+                for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                    pcall(function() s[face] = tex end)
+                end
             end
             s.Parent = Lighting
             GrayCreatedSky = s
