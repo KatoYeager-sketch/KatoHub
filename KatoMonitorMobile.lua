@@ -19,8 +19,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 220,
-        SWEEP_BUDGET = 450,
+        BUDGET = 90,
+        SWEEP_BUDGET = 180,
+        FRAME_TIME_BUDGET = 0.0022,
+        LOW_FPS_BUDGET = 0.0010,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -89,14 +91,20 @@ local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, sta
 
 local LowGfx = {
     queue = {}, head = 1, tail = 0, active = false,
-    sweepList = nil, sweepIdx = 1, sweeping = false,
+    scanStack = {}, scanHead = 1, scanTail = 0, sweeping = false,
+    restoreQueue = {}, restoreHead = 1, restoreTail = 0, restoring = false,
 }
 local Mods = {}
 local Missing = {}
 local Done = {}
 local Counted = {}
 local GraySkyOrig = {}
+local GrayAtmOrig = {}
+local GrayCloudsOrig = {}
+local GrayCreatedSky = nil
+local GrayCreatedAtm = nil
 local GrayLightOrig = nil
+local graySkyAssetUrl = nil
 
 local EFFECT = {
     ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true,
@@ -135,7 +143,8 @@ local function isShaderObject(inst)
     local p = inst
     for _ = 1, 3 do
         if not p then return false end
-        if p.Name:sub(1, 4) == "BFS_" then return true end
+        local n = p.Name
+        if n:sub(1, 4) == "BFS_" or n:sub(1, 5) == "KATO_" or n:sub(1, 4) == "BFM_" then return true end
         p = p.Parent
     end
     return false
@@ -165,10 +174,58 @@ local function setRender3D(v)
     pcall(function() RunService:Set3dRenderingEnabled(State.render3d) end)
 end
 
-local SKY_GRAY_PROPS = { "CelestialBodiesShown", "StarCount" }
+local SKY_GRAY_PROPS = {
+    "CelestialBodiesShown", "StarCount",
+    "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp",
+}
+local ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
+local GRAY_SKY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP4/+/fPzRMcgAEAC5ZBw0kY6c0AAAAAElFTkSuQmCC"
+
+local function b64DecodeSimple(data)
+    local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    data = string.gsub(data, "[^" .. b .. "=]", "")
+    return (data:gsub(".", function(x)
+        if x == "=" then return "" end
+        local r, f = "", (b:find(x, 1, true) - 1)
+        for i = 6, 1, -1 do
+            r = r .. (f % 2 ^ i - f % 2 ^ (i - 1) > 0 and "1" or "0")
+        end
+        return r
+    end):gsub("%d%d%d?%d?%d?%d?%d?%d?", function(x)
+        if #x ~= 8 then return "" end
+        local c = 0
+        for i = 1, 8 do
+            c = c + (x:sub(i, i) == "1" and 2 ^ (8 - i) or 0)
+        end
+        return string.char(c)
+    end))
+end
+
+local function getGraySkyAsset()
+    if graySkyAssetUrl ~= nil then return graySkyAssetUrl end
+    local assetFn = (type(getcustomasset) == "function" and getcustomasset) or (type(getsynasset) == "function" and getsynasset)
+    if assetFn and type(writefile) == "function" then
+        local fileName = "KatoGraySky.png"
+        local needWrite = true
+        if type(isfile) == "function" then
+            local okEx, ex = pcall(isfile, fileName)
+            if okEx and ex then needWrite = false end
+        end
+        if needWrite then
+            pcall(writefile, fileName, b64DecodeSimple(GRAY_SKY_PNG_B64))
+        end
+        local okAsset, url = pcall(assetFn, fileName)
+        if okAsset and type(url) == "string" and #url > 0 then
+            graySkyAssetUrl = url
+            return graySkyAssetUrl
+        end
+    end
+    graySkyAssetUrl = ""
+    return ""
+end
 
 local function applyGrayToSkyObj(sky)
-    if not sky or not sky:IsA("Sky") then return end
+    if not sky or not sky:IsA("Sky") or sky == GrayCreatedSky then return end
     if not GraySkyOrig[sky] then
         local t = {}
         for _, prop in ipairs(SKY_GRAY_PROPS) do
@@ -177,8 +234,42 @@ local function applyGrayToSkyObj(sky)
         end
         GraySkyOrig[sky] = t
     end
+    local tex = getGraySkyAsset()
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
+    for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+        pcall(function() sky[face] = tex end)
+    end
+end
+
+local function applyGrayToAtmosphere(atm)
+    if not atm or not atm:IsA("Atmosphere") or atm == GrayCreatedAtm then return end
+    if not GrayAtmOrig[atm] then
+        local t = {}
+        for _, prop in ipairs(ATM_GRAY_PROPS) do
+            local ok, val = pcall(function() return atm[prop] end)
+            if ok then t[prop] = val end
+        end
+        GrayAtmOrig[atm] = t
+    end
+    local tex = getGraySkyAsset()
+    if tex ~= "" then
+        -- Let the pure gray skybox show 24/7 without night darkening
+        pcall(function()
+            atm.Density = 0
+            atm.Haze = 0
+            atm.Glare = 0
+        end)
+    else
+        pcall(function()
+            atm.Density = 0.42
+            atm.Offset = 0
+            atm.Haze = 10
+            atm.Glare = 0
+            atm.Color = Color3.fromRGB(168, 172, 178)
+            atm.Decay = Color3.fromRGB(150, 154, 160)
+        end)
+    end
 end
 
 local function floorGrayColor(c, minR, minG, minB)
@@ -203,11 +294,15 @@ local function applyGrayLightingFloor()
         Lighting.OutdoorAmbient = floorGrayColor(GrayLightOrig.OutdoorAmbient, 108, 112, 124)
         Lighting.Brightness = math.clamp(math.max(GrayLightOrig.Brightness * 0.88, 1.15), 1.15, 2.2)
         Lighting.ExposureCompensation = math.clamp(math.max(GrayLightOrig.ExposureCompensation, -0.15), -0.15, 0.35)
-        Lighting.FogColor = Color3.fromRGB(180, 184, 192)
-        Lighting.FogStart = math.max(GrayLightOrig.FogStart, 100000)
-        Lighting.FogEnd = math.max(GrayLightOrig.FogEnd, 100000)
+        Lighting.FogColor = Color3.fromRGB(168, 172, 178)
+        if getGraySkyAsset() == "" then
+            Lighting.FogStart = math.min(GrayLightOrig.FogStart, 850)
+            Lighting.FogEnd = math.min(GrayLightOrig.FogEnd, 2800)
+        end
     end)
 end
+
+local applyLowEnv
 
 local function restoreAllGraySky()
     for sky, props in pairs(GraySkyOrig) do
@@ -218,11 +313,36 @@ local function restoreAllGraySky()
         end
     end
     GraySkyOrig = {}
+    if GrayCreatedSky then
+        pcall(function() GrayCreatedSky:Destroy() end)
+        GrayCreatedSky = nil
+    end
+    for atm, props in pairs(GrayAtmOrig) do
+        if atm and atm.Parent then
+            for prop, val in pairs(props) do
+                pcall(function() atm[prop] = val end)
+            end
+        end
+    end
+    GrayAtmOrig = {}
+    if GrayCreatedAtm then
+        pcall(function() GrayCreatedAtm:Destroy() end)
+        GrayCreatedAtm = nil
+    end
+    for cl, origEnabled in pairs(GrayCloudsOrig) do
+        if cl and cl.Parent then
+            pcall(function() cl.Enabled = origEnabled end)
+        end
+    end
+    GrayCloudsOrig = {}
     if GrayLightOrig then
         for prop, val in pairs(GrayLightOrig) do
             pcall(function() Lighting[prop] = val end)
         end
         GrayLightOrig = nil
+    end
+    if LowGfx.active and applyLowEnv then
+        pcall(applyLowEnv)
     end
 end
 
@@ -232,9 +352,47 @@ local function setGraySky(on)
         pcall(setfflag, "FFlagDebugSkyGray", State.graySky and "True" or "False")
     end
     if State.graySky then
+        local hasSky, hasAtm = false, false
         for _, child in ipairs(Lighting:GetChildren()) do
-            if child:IsA("Sky") then
+            if child:IsA("Sky") and child ~= GrayCreatedSky then
+                hasSky = true
                 applyGrayToSkyObj(child)
+            elseif child:IsA("Atmosphere") and child ~= GrayCreatedAtm then
+                hasAtm = true
+                applyGrayToAtmosphere(child)
+            end
+        end
+        if not hasSky then
+            local s = Instance.new("Sky")
+            s.Name = "BFM_GraySky"
+            local tex = getGraySkyAsset()
+            s.CelestialBodiesShown = false
+            s.StarCount = 0
+            for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                pcall(function() s[face] = tex end)
+            end
+            s.Parent = Lighting
+            GrayCreatedSky = s
+        end
+        if not hasAtm and getGraySkyAsset() == "" then
+            local a = Instance.new("Atmosphere")
+            a.Name = "BFM_GraySky_Atm"
+            a.Density = 0.42
+            a.Offset = 0
+            a.Haze = 10
+            a.Glare = 0
+            a.Color = Color3.fromRGB(168, 172, 178)
+            a.Decay = Color3.fromRGB(150, 154, 160)
+            a.Parent = Lighting
+            GrayCreatedAtm = a
+        end
+        local terrain = workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            for _, c in ipairs(terrain:GetChildren()) do
+                if c:IsA("Clouds") then
+                    if GrayCloudsOrig[c] == nil then GrayCloudsOrig[c] = c.Enabled end
+                    pcall(function() c.Enabled = false end)
+                end
             end
         end
         applyGrayLightingFloor()
@@ -285,37 +443,81 @@ local function same(a, b)
 end
 
 local function setProp(obj, name, value)
+    local props = Mods[obj]
+    local rec = props and props[name]
+    if rec and same(rec.set, value) then return end
     local ok, current, hidden = readProp(obj, name)
     if not ok then return end
-    local props = Mods[obj]
     if not props then
         props = {}
         Mods[obj] = props
     end
-    local rec = props[name]
     if not rec then
         rec = { orig = current, hidden = hidden }
         props[name] = rec
     elseif not same(current, rec.set) then
         rec.orig = current
     end
+    if same(current, value) then
+        rec.set = current
+        return
+    end
     writeProp(obj, name, value, rec.hidden)
-    local okAfter, after = readProp(obj, name)
-    if okAfter then rec.set = after else rec.set = value end
+    rec.set = value
 end
 
-local function restoreAllMods()
-    for obj, props in pairs(Mods) do
-        for name, rec in pairs(props) do
-            local ok, current = readProp(obj, name)
-            if ok and same(current, rec.set) then
-                if name ~= "Parent" or (rec.orig and rec.orig:IsDescendantOf(game)) then
-                    writeProp(obj, name, rec.orig, rec.hidden)
-                end
+local function restoreOneMod(obj, props)
+    for name, rec in pairs(props) do
+        local ok, current = readProp(obj, name)
+        if ok and same(current, rec.set) then
+            if name ~= "Parent" or (rec.orig and rec.orig:IsDescendantOf(game)) then
+                writeProp(obj, name, rec.orig, rec.hidden)
             end
         end
     end
+end
+
+local function restoreAllMods(immediate)
+    if immediate then
+        for obj, props in pairs(Mods) do
+            restoreOneMod(obj, props)
+        end
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+        Mods, Missing, Done, Counted = {}, {}, {}, {}
+        return
+    end
+    local rq = {}
+    local t = 0
+    for obj, props in pairs(Mods) do
+        t = t + 1
+        rq[t] = { obj, props }
+    end
+    LowGfx.restoreQueue = rq
+    LowGfx.restoreHead = 1
+    LowGfx.restoreTail = t
+    LowGfx.restoring = t > 0
     Mods, Missing, Done, Counted = {}, {}, {}, {}
+end
+
+local function processRestoreQueue()
+    if not LowGfx.restoring then return end
+    local rq = LowGfx.restoreQueue
+    local budgetTime = (State.fps > 0 and State.fps < 22) and CONFIG.LOW.LOW_FPS_BUDGET or CONFIG.LOW.FRAME_TIME_BUDGET
+    local t0 = os.clock()
+    local n = 0
+    while LowGfx.restoreHead <= LowGfx.restoreTail do
+        local item = rq[LowGfx.restoreHead]
+        rq[LowGfx.restoreHead] = nil
+        LowGfx.restoreHead = LowGfx.restoreHead + 1
+        if item then
+            pcall(restoreOneMod, item[1], item[2])
+        end
+        n = n + 1
+        if n >= 120 or (os.clock() - t0) >= budgetTime then break end
+    end
+    if LowGfx.restoreHead > LowGfx.restoreTail then
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+    end
 end
 
 local function pruneMods()
@@ -343,13 +545,14 @@ local function muteLightingChild(e)
     if e:IsA("PostEffect") then
         setProp(e, "Enabled", false)
     elseif e:IsA("Atmosphere") then
+        if State.graySky then return end
         setProp(e, "Density", 0)
         setProp(e, "Haze", 0)
         setProp(e, "Glare", 0)
     end
 end
 
-local function applyLowEnv()
+applyLowEnv = function()
     setProp(Lighting, "GlobalShadows", false)
     setProp(Lighting, "EnvironmentDiffuseScale", 0)
     setProp(Lighting, "EnvironmentSpecularScale", 0)
@@ -363,7 +566,13 @@ local function applyLowEnv()
         setProp(terrain, "WaterWaveSize", 0)
         setProp(terrain, "WaterWaveSpeed", 0)
         setProp(terrain, "WaterReflectance", 0)
+        setProp(terrain, "WaterTransparency", 0)
         setProp(terrain, "Decoration", false)
+        for _, c in ipairs(terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                setProp(c, "Enabled", false)
+            end
+        end
     end
 
     local rs = renderingSettings()
@@ -382,9 +591,21 @@ local function charModel(inst)
     return nil
 end
 
+local cachedChar = nil
+local WATER_FX_KEYWORDS = { "splash", "foam", "ripple", "wake", "bubble", "spray", "mist", "waterfall", "surf", "droplet" }
+local WATER_SURFACE_KEYWORDS = { "water", "sea", "ocean", "river", "lake", "pond", "pool", "wave" }
+
+local function nameHasKeyword(name, list)
+    local lo = string.lower(name)
+    for _, kw in ipairs(list) do
+        if string.find(lo, kw, 1, true) then return true end
+    end
+    return false
+end
+
 local function skipObject(inst)
     if not CONFIG.LOW.INCLUDE_SELF then
-        local c = LocalPlayer.Character
+        local c = cachedChar or LocalPlayer.Character
         if c and inst:IsDescendantOf(c) then return true end
     end
     if not CONFIG.LOW.INCLUDE_PLAYERS then
@@ -489,7 +710,18 @@ local function reduce(inst)
     end
     if inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if skipObject(inst) then return end
-        if isBoss then
+        local isWaterFx = (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
+        local isWaterSurf = nameHasKeyword(inst.Name, WATER_SURFACE_KEYWORDS)
+        if isWaterFx then
+            if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+        elseif isWaterSurf then
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+        elseif isBoss then
             if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
@@ -516,40 +748,61 @@ end
 
 local function clearQueue()
     LowGfx.queue, LowGfx.head, LowGfx.tail = {}, 1, 0
-    LowGfx.sweepList, LowGfx.sweepIdx, LowGfx.sweeping = nil, 1, false
+    LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
+    LowGfx.sweeping = false
     State.pending = 0
+end
+
+local function pushScan(inst)
+    LowGfx.scanTail = LowGfx.scanTail + 1
+    LowGfx.scanStack[LowGfx.scanTail] = inst
 end
 
 local function sweep()
     clearQueue()
-    LowGfx.sweepList = workspace:GetDescendants()
-    LowGfx.sweepIdx = 1
     LowGfx.sweeping = true
-    State.pending = #LowGfx.sweepList
+    for _, ch in ipairs(workspace:GetChildren()) do
+        push(ch)
+        pushScan(ch)
+    end
+    State.pending = LowGfx.tail - LowGfx.head + 1
 end
 
-local function stepSweep()
-    if not LowGfx.sweeping or not LowGfx.sweepList then return end
-    local list = LowGfx.sweepList
+local function stepSweep(deadline)
+    if not LowGfx.sweeping then return end
+    local st = LowGfx.scanStack
     local n = 0
-    while n < CONFIG.LOW.SWEEP_BUDGET and LowGfx.sweepIdx <= #list do
-        local inst = list[LowGfx.sweepIdx]
-        list[LowGfx.sweepIdx] = nil
-        LowGfx.sweepIdx = LowGfx.sweepIdx + 1
+    while n < CONFIG.LOW.SWEEP_BUDGET and LowGfx.scanHead <= LowGfx.scanTail do
+        if os.clock() >= deadline then break end
+        local parentInst = st[LowGfx.scanHead]
+        st[LowGfx.scanHead] = nil
+        LowGfx.scanHead = LowGfx.scanHead + 1
         n = n + 1
-        if inst and inst.Parent then push(inst) end
+        if parentInst and parentInst.Parent and not isShaderObject(parentInst) then
+            local children = parentInst:GetChildren()
+            for i = 1, #children do
+                local ch = children[i]
+                push(ch)
+                if #ch:GetChildren() > 0 then
+                    pushScan(ch)
+                end
+            end
+        end
     end
-    if LowGfx.sweepIdx > #list then
-        LowGfx.sweepList = nil
+    if LowGfx.scanHead > LowGfx.scanTail then
+        LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
         LowGfx.sweeping = false
     end
-    State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + (#list - LowGfx.sweepIdx + 1))
 end
 
 local function processQueue()
-    if LowGfx.sweeping then stepSweep() end
+    cachedChar = LocalPlayer.Character
+    local budgetTime = (State.fps > 0 and State.fps < 22) and CONFIG.LOW.LOW_FPS_BUDGET or CONFIG.LOW.FRAME_TIME_BUDGET
+    local deadline = os.clock() + budgetTime
+    if LowGfx.sweeping then stepSweep(deadline) end
     local q, n = LowGfx.queue, 0
     while n < CONFIG.LOW.BUDGET and LowGfx.head <= LowGfx.tail do
+        if os.clock() >= deadline then break end
         local inst = q[LowGfx.head]
         q[LowGfx.head] = nil
         LowGfx.head = LowGfx.head + 1
@@ -559,8 +812,8 @@ local function processQueue()
     if LowGfx.head > LowGfx.tail then
         LowGfx.head, LowGfx.tail = 1, 0
     end
-    local remSweep = (LowGfx.sweeping and LowGfx.sweepList) and (#LowGfx.sweepList - LowGfx.sweepIdx + 1) or 0
-    State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remSweep)
+    local remScan = LowGfx.sweeping and math.max(0, LowGfx.scanTail - LowGfx.scanHead + 1) or 0
+    State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remScan)
 end
 
 local function onAdded(inst)
@@ -609,15 +862,18 @@ end
 
 local function startLow()
     if LowGfx.active then return end
+    if LowGfx.restoring then
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+    end
     LowGfx.active = true
     applyLowEnv()
     sweep()
 end
 
-local function stopLow()
+local function stopLow(immediate)
     LowGfx.active = false
     clearQueue()
-    restoreAllMods()
+    restoreAllMods(immediate)
     State.stripped, State.faint, State.parts = 0, 0, 0
 end
 
@@ -653,7 +909,7 @@ local function destroy()
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     table.clear(connections)
     Clean.active = false
-    pcall(stopLow)
+    pcall(stopLow, true)
     pcall(setGraySky, false)
     setRender3D(true)
     setFpsCap(ENV.BF_OrigFps)
@@ -677,9 +933,11 @@ track(Lighting.ChildAdded:Connect(function(e)
             if LowGfx.active then pcall(muteLightingChild, e) end
         end)
     end
-    if State.graySky and e:IsA("Sky") then
+    if State.graySky and (e:IsA("Sky") or e:IsA("Atmosphere")) then
         task.defer(function()
-            if State.graySky then pcall(applyGrayToSkyObj, e) end
+            if not State.graySky then return end
+            if e:IsA("Sky") then pcall(applyGrayToSkyObj, e)
+            elseif e:IsA("Atmosphere") then pcall(applyGrayToAtmosphere, e) end
         end)
     end
 end))
@@ -699,7 +957,7 @@ do
             State.fps = frames / (now - last)
             frames, last = 0, now
         end
-        if LowGfx.active then processQueue() end
+        if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
     end))
 end
 
