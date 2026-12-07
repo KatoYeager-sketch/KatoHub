@@ -90,6 +90,10 @@ local State = {
     subOpen = false,
     subExpanded = false,
     mode = "Combat",
+    modeSettings = {
+        Combat = { lowGfx = false, graySky = false },
+        Scenery = { lowGfx = false, graySky = false },
+    },
     gfxLevel = "AUTO",
     fps = 0,
     overSince = nil,
@@ -407,6 +411,9 @@ end
 
 local function setGraySky(on)
     State.graySky = on and true or false
+    if State.modeSettings and State.modeSettings[State.mode] then
+        State.modeSettings[State.mode].graySky = State.graySky
+    end
 
     if State.graySky then
         local hasSky = false
@@ -996,12 +1003,19 @@ end
 
 local function setLowGfx(on)
     State.lowGfx = on and true or false
+    if State.modeSettings and State.modeSettings[State.mode] then
+        State.modeSettings[State.mode].lowGfx = State.lowGfx
+    end
     if State.lowGfx and State.enabled then
+        if LowGfx.restoring then
+            stopLow(true)
+        end
         startLow()
     else
         Clean.active = false
-        stopLow()
+        stopLow(true)
     end
+    if refreshUI then pcall(refreshUI) end
 end
 
 local function applyEnabled(on)
@@ -1514,7 +1528,30 @@ local function startModeScan()
 end
 
 local function actMode()
-    State.mode = (State.mode == "Combat") and "Scenery" or "Combat"
+    local oldMode = State.mode
+    local newMode = (oldMode == "Combat") and "Scenery" or "Combat"
+    if State.modeSettings then
+        State.modeSettings[oldMode] = {
+            lowGfx = State.lowGfx and true or false,
+            graySky = State.graySky and true or false,
+        }
+    end
+    Clean.active = false
+    pcall(stopLow, true)
+    pcall(setGraySky, false)
+    State.mode = newMode
+    local nextCfg = State.modeSettings and State.modeSettings[newMode] or { lowGfx = false, graySky = false }
+    if nextCfg.graySky then
+        pcall(setGraySky, true)
+    else
+        State.graySky = false
+    end
+    if nextCfg.lowGfx and State.enabled then
+        State.lowGfx = true
+        pcall(startLow)
+    else
+        State.lowGfx = nextCfg.lowGfx and true or false
+    end
     if refreshUI then pcall(refreshUI) end
 end
 
@@ -1573,6 +1610,10 @@ saveSettings = function()
         uiScaleMain = State.uiScaleMain,
         uiScaleSub = State.uiScaleSub,
         mode = State.mode,
+        modeSettings = {
+            Combat = { lowGfx = State.modeSettings.Combat.lowGfx, graySky = State.modeSettings.Combat.graySky },
+            Scenery = { lowGfx = State.modeSettings.Scenery.lowGfx, graySky = State.modeSettings.Scenery.graySky },
+        },
         gfxLevel = State.gfxLevel,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
@@ -1641,8 +1682,25 @@ pcall(fit)
     if type(data.subOpen) == "boolean" then
         State.subOpen = data.subOpen
     end
+    if type(data.modeSettings) == "table" then
+        for _, m in ipairs({ "Combat", "Scenery" }) do
+            if type(data.modeSettings[m]) == "table" then
+                State.modeSettings[m].lowGfx = data.modeSettings[m].lowGfx == true
+                State.modeSettings[m].graySky = data.modeSettings[m].graySky == true
+            end
+        end
+    end
     if data.mode == "Combat" or data.mode == "Scenery" then
         State.mode = data.mode
+    end
+    if State.modeSettings and State.modeSettings[State.mode] then
+        if type(data.modeSettings) == "table" then
+            State.lowGfx = State.modeSettings[State.mode].lowGfx
+            State.graySky = State.modeSettings[State.mode].graySky
+        else
+            State.modeSettings[State.mode].lowGfx = State.lowGfx
+            State.modeSettings[State.mode].graySky = State.graySky
+        end
     end
     if data.gfxLevel == "AUTO" or (tonumber(data.gfxLevel) and tonumber(data.gfxLevel) >= 1 and tonumber(data.gfxLevel) <= 10) then
         State.gfxLevel = (data.gfxLevel == "AUTO") and "AUTO" or math.floor(tonumber(data.gfxLevel))
@@ -1680,6 +1738,10 @@ local function actReset()
     State.uiScaleMain = 1
     State.uiScaleSub = 1
     State.mode = "Combat"
+    State.modeSettings = {
+        Combat = { lowGfx = false, graySky = false },
+        Scenery = { lowGfx = false, graySky = false },
+    }
     restoreRobloxGfxLevel()
     State.gfxLevel = "AUTO"
     if gfxDropdown then gfxDropdown.Visible = false end
