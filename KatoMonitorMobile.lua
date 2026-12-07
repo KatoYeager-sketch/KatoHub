@@ -28,6 +28,7 @@ local CONFIG = {
         INCLUDE_PLAYERS = true,
         INCLUDE_SELF = false,
         ENFORCE_SECONDS = 15,
+        STEALTH = true,
     },
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
@@ -81,6 +82,8 @@ local State = {
     uiHidden = false,
     subOpen = false,
     subExpanded = false,
+    mode = "Combat",
+    gfxLevel = "AUTO",
     fps = 0,
     overSince = nil,
     stripped = 0,
@@ -556,6 +559,85 @@ local function renderingSettings()
     return nil
 end
 
+local OrigSavedQuality = nil
+local OrigRenderQuality = nil
+
+local SAVED_QUALITY_MAP = {
+    AUTO = Enum.SavedQualitySetting.Automatic,
+    [1] = Enum.SavedQualitySetting.QualityLevel1,
+    [2] = Enum.SavedQualitySetting.QualityLevel2,
+    [3] = Enum.SavedQualitySetting.QualityLevel3,
+    [4] = Enum.SavedQualitySetting.QualityLevel4,
+    [5] = Enum.SavedQualitySetting.QualityLevel5,
+    [6] = Enum.SavedQualitySetting.QualityLevel6,
+    [7] = Enum.SavedQualitySetting.QualityLevel7,
+    [8] = Enum.SavedQualitySetting.QualityLevel8,
+    [9] = Enum.SavedQualitySetting.QualityLevel9,
+    [10] = Enum.SavedQualitySetting.QualityLevel10,
+}
+
+local RENDER_QUALITY_MAP = {
+    AUTO = Enum.QualityLevel.Automatic,
+    [1] = Enum.QualityLevel.Level01,
+    [2] = Enum.QualityLevel.Level02,
+    [3] = Enum.QualityLevel.Level04,
+    [4] = Enum.QualityLevel.Level06,
+    [5] = Enum.QualityLevel.Level08,
+    [6] = Enum.QualityLevel.Level10,
+    [7] = Enum.QualityLevel.Level12,
+    [8] = Enum.QualityLevel.Level15,
+    [9] = Enum.QualityLevel.Level18,
+    [10] = Enum.QualityLevel.Level21,
+}
+
+local function captureOrigGfxQuality()
+    if OrigSavedQuality == nil then
+        pcall(function()
+            local ugs = UserSettings():GetService("UserGameSettings")
+            if ugs then OrigSavedQuality = ugs.SavedQualityLevel end
+        end)
+    end
+    if OrigRenderQuality == nil then
+        local rs = renderingSettings()
+        if rs then
+            pcall(function() OrigRenderQuality = rs.QualityLevel end)
+        end
+    end
+end
+
+local function applyRobloxGfxLevel(lvl)
+    captureOrigGfxQuality()
+    local savedEnum = SAVED_QUALITY_MAP[lvl]
+    local renderEnum = RENDER_QUALITY_MAP[lvl]
+    if savedEnum then
+        pcall(function()
+            local ugs = UserSettings():GetService("UserGameSettings")
+            if ugs then ugs.SavedQualityLevel = savedEnum end
+        end)
+    end
+    if renderEnum then
+        local rs = renderingSettings()
+        if rs then
+            pcall(function() rs.QualityLevel = renderEnum end)
+        end
+    end
+end
+
+local function restoreRobloxGfxLevel()
+    if OrigSavedQuality ~= nil then
+        pcall(function()
+            local ugs = UserSettings():GetService("UserGameSettings")
+            if ugs then ugs.SavedQualityLevel = OrigSavedQuality end
+        end)
+    end
+    if OrigRenderQuality ~= nil then
+        local rs = renderingSettings()
+        if rs then
+            pcall(function() rs.QualityLevel = OrigRenderQuality end)
+        end
+    end
+end
+
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
     if e:IsA("PostEffect") then
@@ -591,10 +673,12 @@ applyLowEnv = function()
         end
     end
 
-    local rs = renderingSettings()
-    if rs then
-        setProp(rs, "QualityLevel", Enum.QualityLevel.Level01)
-        setProp(rs, "MeshPartDetailLevel", Enum.MeshPartDetailLevel.Level04)
+    if State.gfxLevel == "AUTO" then
+        local rs = renderingSettings()
+        if rs then
+            setProp(rs, "QualityLevel", Enum.QualityLevel.Level01)
+            setProp(rs, "MeshPartDetailLevel", Enum.MeshPartDetailLevel.Level04)
+        end
     end
 end
 
@@ -645,10 +729,8 @@ local function fade(inst)
     if cls == "ParticleEmitter" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
         setProp(inst, "Rate", inst.Rate * k)
-        setProp(inst, "LightEmission", 0)
     elseif cls == "Beam" or cls == "Trail" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
-        setProp(inst, "LightEmission", 0)
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", inst.Opacity * k)
     elseif cls == "Fire" then
@@ -666,16 +748,10 @@ end
 
 local function hideEffect(inst)
     local cls = inst.ClassName
-    if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Transparency", NumberSequence.new(1))
-    elseif cls == "Smoke" then
-        setProp(inst, "Opacity", 0)
-    elseif cls == "Fire" or cls == "Sparkles" then
+    if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" or cls == "Highlight" then
         setProp(inst, "Enabled", false)
-    elseif cls == "Highlight" then
-        setProp(inst, "FillTransparency", 1)
-        setProp(inst, "OutlineTransparency", 1)
     else
+        setProp(inst, "Enabled", false)
         setProp(inst, "Brightness", 0)
     end
 end
@@ -745,7 +821,7 @@ local function reduce(inst)
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" and (inst.CanCollide or inst.Transparency == 0) then setProp(inst, "TextureID", "") end
             if inst.Transparency < 1 and inst:FindFirstAncestorOfClass("Accessory") and charModel(inst) then
                 setProp(inst, "Transparency", 1)
             end
@@ -938,6 +1014,7 @@ local function destroy()
     pcall(setGraySky, false)
     setRender3D(true)
     setFpsCap(ENV.BF_OrigFps)
+    pcall(restoreRobloxGfxLevel)
     if gui then pcall(function() gui:Destroy() end) end
     ENV.BF_Monitor = nil
 end
@@ -1100,7 +1177,7 @@ local C = {
 }
 local FONT = Enum.Font.SourceSansSemibold
 local PANEL_W, PANEL_H = 590, 360
-local SUB_W, SUB_H_COLLAPSED, SUB_H_EXPANDED = 264, 236, 470
+local SUB_W, SUB_H_COLLAPSED, SUB_H_EXPANDED = 264, 236, 502
 local START_POS = UDim2.fromOffset(60, 40)
 local SUB_START_POS = UDim2.fromOffset(666, 40)
 local MINI_POS = UDim2.fromOffset(8, 64)
@@ -1229,8 +1306,8 @@ local function label(y, h, text, color)
 end
 
 local info = new("TextLabel", {
-    Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundTransparency = 1, Font = FONT, TextSize = 15, RichText = true, TextWrapped = true,
+    Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14, RichText = true, TextWrapped = true,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 }, right)
@@ -1293,6 +1370,7 @@ local ramAlertHud
 
 local function setHidden(v)
     State.uiHidden = v and true or false
+    if State.uiHidden and gfxDropdown then gfxDropdown.Visible = false end
     main.Visible = not State.uiHidden
     if fpsHud then fpsHud.Visible = State.uiHidden end
     if ramAlertHud and not State.uiHidden then
@@ -1331,6 +1409,155 @@ local function actGraySky()
     if refreshUI then pcall(refreshUI) end
 end
 
+local ModeScan = {
+    scanning = false,
+    done = false,
+    elapsed = 0,
+    duration = 15,
+    recommended = nil,
+    reason = "",
+    token = 0,
+    lastClock = nil,
+    clockDelta = 0,
+    sunDelta = 0,
+    lastSunY = nil,
+    fxCount = 0,
+    toolCount = 0,
+}
+
+local function startModeScan()
+    ModeScan.token = ModeScan.token + 1
+    local myToken = ModeScan.token
+    ModeScan.scanning = true
+    ModeScan.done = false
+    ModeScan.elapsed = 0
+    ModeScan.recommended = nil
+    ModeScan.reason = ""
+    ModeScan.clockDelta = 0
+    ModeScan.sunDelta = 0
+    ModeScan.fxCount = 0
+    ModeScan.toolCount = 0
+    pcall(function()
+        ModeScan.lastClock = Lighting.ClockTime
+        ModeScan.lastSunY = Lighting:GetSunDirection().Y
+    end)
+    if refreshUI then pcall(refreshUI) end
+
+    task.spawn(function()
+        local startT = tick()
+        while alive and ModeScan.scanning and ModeScan.token == myToken do
+            local dt = tick() - startT
+            ModeScan.elapsed = math.min(ModeScan.duration, dt)
+
+            pcall(function()
+                local curClock = Lighting.ClockTime
+                if ModeScan.lastClock ~= nil then
+                    local d = math.abs(curClock - ModeScan.lastClock)
+                    if d > 12 then d = 24 - d end
+                    ModeScan.clockDelta = ModeScan.clockDelta + d
+                end
+                ModeScan.lastClock = curClock
+
+                local sunY = Lighting:GetSunDirection().Y
+                if ModeScan.lastSunY ~= nil then
+                    ModeScan.sunDelta = ModeScan.sunDelta + math.abs(sunY - ModeScan.lastSunY)
+                end
+                ModeScan.lastSunY = sunY
+            end)
+
+            local fx, tools = 0, 0
+            pcall(function()
+                local desc = workspace:GetDescendants()
+                local step = math.max(1, math.floor(#desc / 220))
+                for i = 1, #desc, step do
+                    local o = desc[i]
+                    local cls = o.ClassName
+                    if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" then
+                        fx = fx + 1
+                    end
+                end
+                local lp = Players.LocalPlayer
+                if lp then
+                    local bp = lp:FindFirstChildOfClass("Backpack")
+                    if bp then tools = tools + #bp:GetChildren() end
+                    if lp.Character then
+                        for _, ch in ipairs(lp.Character:GetChildren()) do
+                            if ch:IsA("Tool") then tools = tools + 1 end
+                        end
+                    end
+                end
+            end)
+            ModeScan.fxCount = math.max(ModeScan.fxCount, fx)
+            ModeScan.toolCount = math.max(ModeScan.toolCount, tools)
+
+            if dt >= ModeScan.duration then
+                ModeScan.scanning = false
+                ModeScan.done = true
+                local hasDayNight = (ModeScan.clockDelta > 0.01) or (ModeScan.sunDelta > 0.005)
+                if ModeScan.toolCount >= 2 or ModeScan.fxCount >= 18 then
+                    ModeScan.recommended = "Combat"
+                    ModeScan.reason = hasDayNight and "Nhiều chiêu thức + có ngày/đêm" or "Nhiều chiêu thức/hiệu ứng"
+                elseif hasDayNight then
+                    ModeScan.recommended = "Scenery"
+                    ModeScan.reason = "Ít chiêu thức, có chu kỳ ngày/đêm"
+                else
+                    ModeScan.recommended = "Scenery"
+                    ModeScan.reason = "Ít chiêu thức, ưu tiên giảm toàn map"
+                end
+                if refreshUI then pcall(refreshUI) end
+                break
+            end
+
+            if refreshUI then pcall(refreshUI) end
+            task.wait(1)
+        end
+    end)
+end
+
+local function actMode()
+    State.mode = (State.mode == "Combat") and "Scenery" or "Combat"
+    if refreshUI then pcall(refreshUI) end
+end
+
+local gfxDropdown
+local gfxOptionBtns = {}
+
+local GFX_LEVEL_OPTIONS = {
+    { value = "AUTO", label = "Tự động (Auto)" },
+    { value = 1, label = "Mức 1 (Thấp nhất)" },
+    { value = 2, label = "Mức 2" },
+    { value = 3, label = "Mức 3" },
+    { value = 4, label = "Mức 4" },
+    { value = 5, label = "Mức 5 (Trung bình)" },
+    { value = 6, label = "Mức 6" },
+    { value = 7, label = "Mức 7" },
+    { value = 8, label = "Mức 8" },
+    { value = 9, label = "Mức 9" },
+    { value = 10, label = "Mức 10 (Cao nhất)" },
+}
+
+local function setGfxLevel(lvl)
+    State.gfxLevel = lvl
+    if lvl == "AUTO" then
+        restoreRobloxGfxLevel()
+    else
+        applyRobloxGfxLevel(lvl)
+    end
+    if gfxDropdown then gfxDropdown.Visible = false end
+    if refreshUI then pcall(refreshUI) end
+end
+
+local function toggleGfxDropdown()
+    if not gfxDropdown then return end
+    local nextState = not gfxDropdown.Visible
+    if nextState then
+        local yPos = math.clamp(82 - left.CanvasPosition.Y, 42, PANEL_H - 220)
+        gfxDropdown.Position = UDim2.fromOffset(154, yPos)
+    end
+    gfxDropdown.Visible = nextState
+    if refreshUI then pcall(refreshUI) end
+end
+
 saveSettings = function()
     local payload = {
         enabled = State.enabled,
@@ -1346,6 +1573,8 @@ saveSettings = function()
         autoLoad = State.autoLoad,
         uiScaleMain = State.uiScaleMain,
         uiScaleSub = State.uiScaleSub,
+        mode = State.mode,
+        gfxLevel = State.gfxLevel,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -1413,6 +1642,12 @@ pcall(fit)
     if type(data.subOpen) == "boolean" then
         State.subOpen = data.subOpen
     end
+    if data.mode == "Combat" or data.mode == "Scenery" then
+        State.mode = data.mode
+    end
+    if data.gfxLevel == "AUTO" or (tonumber(data.gfxLevel) and tonumber(data.gfxLevel) >= 1 and tonumber(data.gfxLevel) <= 10) then
+        State.gfxLevel = (data.gfxLevel == "AUTO") and "AUTO" or math.floor(tonumber(data.gfxLevel))
+    end
     if type(data.autoLoad) == "boolean" then
         State.autoLoad = data.autoLoad
     end
@@ -1445,6 +1680,10 @@ local function actReset()
     State.lowGfx = false
     State.uiScaleMain = 1
     State.uiScaleSub = 1
+    State.mode = "Combat"
+    restoreRobloxGfxLevel()
+    State.gfxLevel = "AUTO"
+    if gfxDropdown then gfxDropdown.Visible = false end
     Clean.nextAllowed = 0
     for key, box in pairs(levelBoxes) do box.Text = tostring(State.levels[key]) end
     for key, box in pairs(subLevelBoxes) do box.Text = tostring(State.levels[key]) end
@@ -1458,7 +1697,7 @@ local function actReset()
 end
 
 local btnToggle = makeButton("", 0, 0, 142, 38, actToggle)
-local btnHide = makeButton("Ẩn UI", 146, 0, 142, 38, function() setHidden(not State.uiHidden) end)
+local btnGfxLevel = makeButton("", 146, 0, 142, 38, toggleGfxDropdown)
 local btnRender = makeButton("", 0, 42, 142, 38, actRender)
 local btnLow = makeButton("", 146, 42, 142, 38, actLow)
 local btnGraySky = makeButton("", 0, 84, 142, 38, actGraySky)
@@ -1468,8 +1707,11 @@ local btnSubPanel = makeButton("", 0, 126, 142, 38, function()
     setSubOpen(not State.subOpen)
 end)
 local btnAutoLoad = makeButton("", 146, 126, 142, 38, actAutoLoad)
+local btnMode = makeButton("", 0, 168, 142, 38, actMode)
+local btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, startModeScan)
+local btnHide = makeButton("Ẩn UI", 0, 210, 288, 38, function() setHidden(not State.uiHidden) end)
 
-label(170, 20, "CHẾ ĐỘ FPS", C.dim)
+label(254, 20, "CHẾ ĐỘ FPS", C.dim)
 
 local fpsButtons = {}
 for i, item in ipairs({
@@ -1479,13 +1721,13 @@ for i, item in ipairs({
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 192 + math.floor((i - 1) / 2) * 42, 142, 38,
+    fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 276 + math.floor((i - 1) / 2) * 42, 142, 38,
         function() setFpsMode(mode) end)
 end
 
-label(280, 34, "FPS tùy chỉnh (gõ số):", C.dim)
+label(364, 34, "FPS tùy chỉnh (gõ số):", C.dim)
 fpsBox = new("TextBox", {
-    Position = UDim2.fromOffset(198, 280), Size = UDim2.fromOffset(90, 34),
+    Position = UDim2.fromOffset(198, 364), Size = UDim2.fromOffset(90, 34),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
@@ -1501,19 +1743,19 @@ track(fpsBox.FocusLost:Connect(function(enterPressed)
     fpsBox.Text = tostring(State.customFps)
 end))
 
-label(320, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
+label(404, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
 
 local levelButtons = {}
 for i, key in ipairs({ "L1", "L2", "L3" }) do
     local x = (i - 1) * 97
-    levelButtons[key] = makeButton(key, x, 342, 94, 38, function()
+    levelButtons[key] = makeButton(key, x, 426, 94, 38, function()
         if State.level == key then return end
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
     end)
     local box = new("TextBox", {
-        Position = UDim2.fromOffset(x, 384), Size = UDim2.fromOffset(94, 34),
+        Position = UDim2.fromOffset(x, 468), Size = UDim2.fromOffset(94, 34),
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
@@ -1529,8 +1771,8 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     levelBoxes[key] = box
 end
 
-label(422, 20, "chọn ngưỡng cảnh báo", C.dim)
-local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 446, 288, 38, actReset)
+label(506, 20, "chọn ngưỡng cảnh báo", C.dim)
+local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 530, 288, 38, actReset)
 btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -1547,35 +1789,129 @@ local function adjustUiScale(which, delta)
     if refreshUI then pcall(refreshUI) end
 end
 
-label(490, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
+label(574, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 514), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 598), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
-makeButton("-", 122, 514, 44, 32, function() adjustUiScale("main", -0.05) end)
+makeButton("-", 122, 598, 44, 32, function() adjustUiScale("main", -0.05) end)
 mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 514), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 598), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
-makeButton("+", 242, 514, 46, 32, function() adjustUiScale("main", 0.05) end)
+makeButton("+", 242, 598, 46, 32, function() adjustUiScale("main", 0.05) end)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 552), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 636), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng phụ:",
 }, left)
-makeButton("-", 122, 552, 44, 32, function() adjustUiScale("sub", -0.05) end)
+makeButton("-", 122, 636, 44, 32, function() adjustUiScale("sub", -0.05) end)
 subSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 552), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 636), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
-makeButton("+", 242, 552, 46, 32, function() adjustUiScale("sub", 0.05) end)
+makeButton("+", 242, 636, 46, 32, function() adjustUiScale("sub", 0.05) end)
+gfxDropdown = new("Frame", {
+    Name = "GfxDropdown",
+    Position = UDim2.fromOffset(154, 82),
+    Size = UDim2.fromOffset(152, 214),
+    BackgroundColor3 = Color3.fromRGB(22, 26, 38),
+    BorderSizePixel = 0,
+    Active = true,
+    Visible = false,
+    ZIndex = 60,
+    ClipsDescendants = true,
+}, main)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, gfxDropdown)
+new("UIStroke", { Color = Color3.fromRGB(108, 126, 178), Thickness = 1.4 }, gfxDropdown)
+
+new("TextButton", {
+    Name = "TouchShield",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = "",
+    Active = true,
+    Modal = true,
+    AutoButtonColor = false,
+    ZIndex = 60,
+}, gfxDropdown)
+
+local gfxScroll = new("ScrollingFrame", {
+    Name = "GfxScroll",
+    Position = UDim2.fromOffset(4, 4),
+    Size = UDim2.new(1, -8, 1, -8),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Active = true,
+    ScrollingEnabled = true,
+    ScrollBarThickness = 5,
+    ScrollBarImageColor3 = Color3.fromRGB(130, 146, 196),
+    CanvasSize = UDim2.fromOffset(0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ZIndex = 61,
+}, gfxDropdown)
+new("UIListLayout", {
+    Padding = UDim.new(0, 4),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, gfxScroll)
+
+for idx, item in ipairs(GFX_LEVEL_OPTIONS) do
+    local val = item.value
+    local optBtn = new("TextButton", {
+        Name = "GfxOpt_" .. tostring(val),
+        Size = UDim2.new(1, -6, 0, 28),
+        BackgroundColor3 = C.btn,
+        BorderSizePixel = 0,
+        Font = FONT,
+        TextSize = 13,
+        TextColor3 = C.text,
+        AutoButtonColor = false,
+        Active = true,
+        Modal = true,
+        ZIndex = 62,
+        LayoutOrder = idx,
+        Text = item.label,
+    }, gfxScroll)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, optBtn)
+    onClick(optBtn, nil, function()
+        setGfxLevel(val)
+    end)
+    gfxOptionBtns[val] = optBtn
+end
+
+local function isPosInGfxDropdown(pos)
+    if not gfxDropdown or not gfxDropdown.Visible then return false end
+    local ap = gfxDropdown.AbsolutePosition
+    local as = gfxDropdown.AbsoluteSize
+    return pos.X >= ap.X and pos.X <= (ap.X + as.X) and pos.Y >= ap.Y and pos.Y <= (ap.Y + as.Y)
+end
+
+local activeGfxLockInputs = {}
+track(UserInputService.InputBegan:Connect(function(input)
+    if (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) and isPosInGfxDropdown(input.Position) then
+        activeGfxLockInputs[input] = true
+        left.ScrollingEnabled = false
+        right.ScrollingEnabled = false
+    end
+end))
+track(UserInputService.InputEnded:Connect(function(input)
+    if activeGfxLockInputs[input] then
+        activeGfxLockInputs[input] = nil
+        if next(activeGfxLockInputs) == nil then
+            left.ScrollingEnabled = true
+            right.ScrollingEnabled = true
+        end
+    end
+end))
+
 
 subFrame = new("Frame", {
     Name = "SubPanel",
@@ -1724,7 +2060,7 @@ new("UICorner", { CornerRadius = UDim.new(0, 6) }, subExpandBtn)
 
 subExtraHolder = new("Frame", {
     LayoutOrder = 3,
-    Size = UDim2.new(1, 0, 0, 268),
+    Size = UDim2.new(1, 0, 0, 300),
     BackgroundColor3 = C.card,
     BorderSizePixel = 0,
     Visible = false,
@@ -1751,6 +2087,7 @@ local subBtnRender = makeSubBtn("", 6, 38, 114, 28, actRender)
 local subBtnLow = makeSubBtn("", 124, 38, 114, 28, actLow)
 local subBtnGraySky = makeSubBtn("", 6, 70, 114, 28, actGraySky)
 local subBtnAutoLoad = makeSubBtn("", 124, 70, 114, 28, actAutoLoad)
+local subBtnMode = makeSubBtn("", 6, 102, 232, 28, actMode)
 
 local subFpsBtns = {}
 for i, item in ipairs({
@@ -1760,18 +2097,18 @@ for i, item in ipairs({
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    subFpsBtns[mode] = makeSubBtn(item[2], 6 + ((i - 1) % 2) * 118, 104 + math.floor((i - 1) / 2) * 32, 114, 28,
+    subFpsBtns[mode] = makeSubBtn(item[2], 6 + ((i - 1) % 2) * 118, 136 + math.floor((i - 1) / 2) * 32, 114, 28,
         function() setFpsMode(mode) end)
 end
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(6, 170), Size = UDim2.fromOffset(114, 26),
+    Position = UDim2.fromOffset(6, 202), Size = UDim2.fromOffset(114, 26),
     BackgroundTransparency = 1, Font = FONT, TextSize = 12, TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left, Text = "FPS tùy chỉnh:", ZIndex = 23,
 }, subExtraHolder)
 
 subFpsBox = new("TextBox", {
-    Position = UDim2.fromOffset(124, 170), Size = UDim2.fromOffset(114, 26),
+    Position = UDim2.fromOffset(124, 202), Size = UDim2.fromOffset(114, 26),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 12,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
     ZIndex = 23,
@@ -1792,14 +2129,14 @@ end))
 local subLevelBtns = {}
 for i, key in ipairs({ "L1", "L2", "L3" }) do
     local x = 6 + (i - 1) * 78
-    subLevelBtns[key] = makeSubBtn(key, x, 202, 74, 28, function()
+    subLevelBtns[key] = makeSubBtn(key, x, 234, 74, 28, function()
         if State.level == key then return end
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
     end)
     local b = new("TextBox", {
-        Position = UDim2.fromOffset(x, 234), Size = UDim2.fromOffset(74, 26),
+        Position = UDim2.fromOffset(x, 266), Size = UDim2.fromOffset(74, 26),
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 12,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
         ZIndex = 23,
@@ -2020,7 +2357,7 @@ refreshUI = function(ram, threshold, extRam)
         "Cảnh báo: " .. holdLine,
         ("Đã dọn (%s): %s MB | %s lần | %s"):format(
             key, col(GREEN, ("%.1f"):format(State.freed[key])), col(BLUE, State.counts[key]), State.lastClean[key] or "--:--:--"),
-        "Giảm ĐH: " .. (lowOn and col(GREEN, "ON") or col(RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(GREEN, "ON") or col(GRAY, "OFF")),
+        "Chế độ: " .. col(BLUE, State.mode) .. " | Giảm ĐH: " .. (lowOn and col(GREEN, "ON") or col(RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(GREEN, "ON") or col(GRAY, "OFF")),
         ("Chờ: %s | Ẩn: %s | Nhạt: %s | Part: %s"):format(
             col(State.pending > 0 and YELLOW or GREEN, State.pending),
             col(BLUE, State.stripped), col(BLUE, State.faint), col(BLUE, State.parts)),
@@ -2044,6 +2381,8 @@ refreshUI = function(ram, threshold, extRam)
         subBtnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
         subBtnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
         subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+        subBtnMode.Text = "Chế độ: " .. State.mode
+        subBtnMode.BackgroundColor3 = C.sel
         subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
         subSaveBtn.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
         subSaveBtn.BackgroundColor3 = savedFlash and C.on or C.save
@@ -2080,7 +2419,25 @@ refreshUI = function(ram, threshold, extRam)
     end
 
     if State.uiHidden then return end
-    info.Text = statsText
+    local scanLine
+    if ModeScan.scanning then
+        scanLine = "Khuyến khích: " .. col(YELLOW, ("Đang quét game (%d/%ds)..."):format(math.min(ModeScan.duration, math.floor(ModeScan.elapsed + 0.5)), ModeScan.duration))
+    elseif ModeScan.done and ModeScan.recommended then
+        scanLine = "Khuyến khích: " .. col(GREEN, ModeScan.recommended) .. " (" .. ModeScan.reason .. ")"
+    else
+        scanLine = "Khuyến khích: " .. col(GRAY, "Chưa quét")
+    end
+
+    local guideNotes = table.concat({
+        "",
+        col(YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
+        col(GREEN, "- Chỉnh sửa:") .. " Giữ nguyên giảm hiệu ứng & bầu trời xám gốc; thêm Mức ĐH chọn trực tiếp (khóa cảm ứng trong bảng), chế độ Combat/Scenery chống quét, quét game 15s & ghi chú UI.",
+        col(BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết để thấy, cắt bỏ toàn bộ hiệu ứng, chống quét.",
+        col(BLUE, "• Scenery:") .. " Giảm toàn diện map (bầu trời xám, nước, sương mù/Lighting, đổ bóng, texture vật thể, hiệu ứng dư), chống quét, khuyến khích người chơi ĐIỆN THOẠI (MOBILE) sử dụng.",
+        col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
+    }, "\n")
+
+    info.Text = statsText .. "\n" .. scanLine .. "\n" .. guideNotes
 
     btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
@@ -2097,6 +2454,16 @@ refreshUI = function(ram, threshold, extRam)
     btnSave.BackgroundColor3 = savedFlash and C.on or C.save
     btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG")
     btnSubPanel.BackgroundColor3 = State.subOpen and C.on or C.sel
+    local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
+    btnGfxLevel.Text = "Mức ĐH: " .. gfxStr .. (gfxDropdown and gfxDropdown.Visible and " ▲" or " ▼")
+    btnGfxLevel.BackgroundColor3 = (State.gfxLevel == "AUTO") and C.btn or C.sel
+    for val, ob in pairs(gfxOptionBtns) do
+        ob.BackgroundColor3 = (State.gfxLevel == val) and C.sel or C.btn
+    end
+    btnMode.Text = "Chế độ: " .. State.mode
+    btnMode.BackgroundColor3 = C.sel
+    btnScanMode.Text = ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)"
+    btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
     for mode, b in pairs(fpsButtons) do
         b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
     end
@@ -2112,6 +2479,8 @@ refreshUI = function(ram, threshold, extRam)
 end
 
 loadSavedSettings()
+if State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end
+startModeScan()
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
