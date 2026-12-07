@@ -19,10 +19,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 200,
-        SWEEP_BUDGET = 420,
-        FRAME_TIME_BUDGET = 0.0060,
-        LOW_FPS_BUDGET = 0.0030,
+        BUDGET = 90,
+        SWEEP_BUDGET = 160,
+        FRAME_TIME_BUDGET = 0.0025,
+        LOW_FPS_BUDGET = 0.0012,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -316,8 +316,10 @@ local function applyGrayLightingFloor()
     pcall(function()
         Lighting.ColorShift_Top = Color3.fromRGB(108, 110, 114)
         Lighting.ColorShift_Bottom = Color3.fromRGB(92, 94, 98)
-        Lighting.Brightness = math.min(GrayLightOrig.Brightness, 1.0)
-        Lighting.ExposureCompensation = math.min(GrayLightOrig.ExposureCompensation, -0.25)
+        Lighting.Ambient = Color3.fromRGB(134, 136, 140)
+        Lighting.OutdoorAmbient = Color3.fromRGB(160, 162, 166)
+        Lighting.Brightness = math.clamp(GrayLightOrig.Brightness, 1.05, 1.35)
+        Lighting.ExposureCompensation = math.clamp(GrayLightOrig.ExposureCompensation, 0.05, 0.25)
         Lighting.FogColor = Color3.fromRGB(108, 110, 114)
         Lighting.FogStart = 900
         Lighting.FogEnd = 3000
@@ -457,35 +459,37 @@ local function setGraySky(on)
                 if enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
             end
         end)
+        local cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
         RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
             if not alive or not State.graySky or myGrayToken ~= grayLoopToken or grayUpdating then return end
             grayUpdating = true
             pcall(function()
-                if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end
-                if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end
-                if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
-                if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
-                if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
-                if not colorClose(Lighting.OutdoorAmbient, gTop) then Lighting.OutdoorAmbient = gTop end
-                if not colorClose(Lighting.Ambient, gBot) then Lighting.Ambient = gBot end
-                if GrayLightOrig then
-                    local mb = math.min(GrayLightOrig.Brightness, 1.0)
-                    local me = math.min(GrayLightOrig.ExposureCompensation, -0.25)
-                    if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
-                    if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
-                end
-                local tex = getGraySkyAsset()
-                local targetDens = (tex ~= "") and 0 or 0.45
-                local targetHaze = (tex ~= "") and 0 or 2.2
-                local terrain = workspace:FindFirstChildOfClass("Terrain")
-                if terrain then
-                    for _, tc in ipairs(terrain:GetChildren()) do
+                if cachedTerrain and cachedTerrain.Parent then
+                    for _, tc in ipairs(cachedTerrain:GetChildren()) do
                         if tc:IsA("Clouds") and tc.Enabled then
                             if GrayCloudsOrig[tc] == nil then GrayCloudsOrig[tc] = tc.Enabled end
                             tc.Enabled = false
                         end
                     end
                 end
+                if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end
+                if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end
+                if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
+                if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
+                if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
+                local gAmb = Color3.fromRGB(134, 136, 140)
+                local gOutAmb = Color3.fromRGB(160, 162, 166)
+                if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
+                if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
+                if GrayLightOrig then
+                    local mb = math.clamp(GrayLightOrig.Brightness, 1.05, 1.35)
+                    local me = math.clamp(GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+                    if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
+                    if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
+                end
+                local tex = getGraySkyAsset()
+                local targetDens = (tex ~= "") and 0 or 0.45
+                local targetHaze = (tex ~= "") and 0 or 2.2
                 for _, ch in ipairs(Lighting:GetChildren()) do
                     if ch:IsA("Atmosphere") then
                         if not GrayAtmOrig[ch] and ch ~= GrayCreatedAtm then
@@ -591,10 +595,11 @@ local function setProp(obj, name, value)
 end
 
 local function restoreOneMod(obj, props)
-    if not obj then return end
+    if not obj or type(props) ~= "table" then return end
     local pRec = props.Parent
     if pRec then
-        if pRec.orig and pRec.orig:IsDescendantOf(game) then
+        local okDesc, inGame = pcall(function() return pRec.orig and pRec.orig:IsDescendantOf(game) end)
+        if okDesc and inGame then
             writeProp(obj, "Parent", pRec.orig, pRec.hidden)
         end
         DetachedMods[obj] = nil
@@ -609,7 +614,7 @@ end
 local function restoreAllMods(immediate)
     if immediate then
         for obj, props in pairs(Mods) do
-            restoreOneMod(obj, props)
+            pcall(restoreOneMod, obj, props)
         end
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
         DetachedMods = {}
@@ -902,6 +907,14 @@ local SAFE_SKIP_CLASSES = {
     Script = true, LocalScript = true, ModuleScript = true,
     RemoteEvent = true, RemoteFunction = true, BindableEvent = true, BindableFunction = true,
     Humanoid = true, Animator = true, Sound = true,
+    Attachment = true, Weld = true, WeldConstraint = true, Motor6D = true, Snap = true,
+    Glue = true, ManualWeld = true, BodyVelocity = true, BodyPosition = true, BodyGyro = true,
+    BodyForce = true, BodyThrust = true, LinearVelocity = true, AngularVelocity = true,
+    AlignPosition = true, AlignOrientation = true, VectorForce = true, Torque = true,
+    BoolValue = true, IntValue = true, NumberValue = true, StringValue = true,
+    ObjectValue = true, CFrameValue = true, Vector3Value = true, Color3Value = true,
+    BrickColorValue = true, RayValue = true, Configuration = true, PackageLink = true,
+    ProximityPrompt = true, ClickDetector = true, TouchTransmitter = true,
 }
 
 local function reduce(inst)
@@ -1077,9 +1090,18 @@ local function processQueue()
     State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remScan)
 end
 
+local addedBurstFrame = 0
+local addedBurstCount = 0
+
 local function onAdded(inst)
-    if not LowGfx.active or isShaderObject(inst) then return end
-    if EFFECT[inst.ClassName] then
+    if not LowGfx.active or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    local nowClock = os.clock()
+    if nowClock - addedBurstFrame > 0.016 then
+        addedBurstFrame = nowClock
+        addedBurstCount = 0
+    end
+    addedBurstCount = addedBurstCount + 1
+    if EFFECT[inst.ClassName] and addedBurstCount <= 8 then
         if Done[inst] then return end
         Done[inst] = true
         if isSpecialBossObject(inst) then
@@ -1111,7 +1133,7 @@ local function startClean(ram)
     if type(collectgarbage) == "function" then
         pcall(collectgarbage, "step", 250)
     end
-    if not LowGfx.sweeping and LowGfx.head > LowGfx.tail then
+    if not LowGfx.sweeping and LowGfx.head > LowGfx.tail and not (DeepScan and DeepScan.done) then
         sweep()
     end
 end
@@ -1627,29 +1649,35 @@ local function saveDeepScanCache()
     }
 end
 
+local deepApplyToken = 0
+
 local function applyDeepScanResults()
     if not (LowGfx.active and State.enabled) then return end
     local targets = (DeepScan.savedCache and DeepScan.savedCache.targets) or DeepScan.targets
     local n = #targets
     if n == 0 then return end
+    deepApplyToken = deepApplyToken + 1
+    local myApplyToken = deepApplyToken
     task.spawn(function()
         local i = 1
-        while alive and LowGfx.active and State.enabled and i <= n do
-            local deadline = os.clock() + CONFIG.LOW.FRAME_TIME_BUDGET
-            while i <= n and os.clock() < deadline do
+        while alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken and i <= n do
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016)
+            local step = 0
+            while i <= n and step < 60 and os.clock() < deadline do
                 local inst = targets[i]
                 i = i + 1
+                step = step + 1
                 if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
                     if inst.Parent == Lighting then
                         pcall(muteLightingChild, inst)
                     elseif not Done[inst] and not Counted[inst] then
-                        pcall(reduce, inst)
+                        reduce(inst)
                     end
                 end
             end
             task.wait()
         end
-        if alive and LowGfx.active and State.enabled then
+        if alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken then
             pcall(applyLowEnv)
         end
     end)
@@ -1669,39 +1697,38 @@ local function startDeepScan()
     if refreshUI then pcall(refreshUI) end
 
     task.spawn(function()
-        local allItems = {}
-        local function collectFrom(root)
+        local bfs = {}
+        local head, tail = 1, 0
+        local function pushChildren(root)
             if not root then return end
-            local ok, desc = pcall(function() return root:GetDescendants() end)
-            if ok and type(desc) == "table" then
-                for i = 1, #desc do
-                    allItems[#allItems + 1] = desc[i]
+            local ok, ch = pcall(function() return root:GetChildren() end)
+            if ok and type(ch) == "table" then
+                for i = 1, #ch do
+                    tail = tail + 1
+                    bfs[tail] = ch[i]
                 end
             end
         end
-        collectFrom(workspace)
-        collectFrom(Lighting)
-        local cam = workspace.CurrentCamera
-        if cam then collectFrom(cam) end
+        pushChildren(workspace)
+        pushChildren(Lighting)
+        pushChildren(workspace.CurrentCamera)
 
-        local totalCount = #allItems
-        local idx = 1
         local startT = tick()
         local lastUiT = 0
 
         while alive and DeepScan.scanning and DeepScan.token == myToken do
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
-            local frac = math.clamp((dt * 2.5) / DeepScan.duration, 0, 1)
-            local targetIdx = (dt >= DeepScan.duration or frac >= 1) and totalCount or math.min(totalCount, math.floor(totalCount * frac))
-            if targetIdx < idx and idx <= totalCount then
-                targetIdx = math.min(totalCount, idx + 70)
-            end
+            local budgetDeadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0012 or 0.0022)
+            local processed = 0
+            local maxBatch = (dt >= DeepScan.duration) and 220 or 95
 
-            while idx <= targetIdx do
-                local inst = allItems[idx]
-                allItems[idx] = nil
-                idx = idx + 1
+            while head <= tail and processed < maxBatch do
+                if dt < DeepScan.duration and os.clock() >= budgetDeadline then break end
+                local inst = bfs[head]
+                bfs[head] = nil
+                head = head + 1
+                processed = processed + 1
                 if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
                     DeepScan.total = DeepScan.total + 1
                     DeepScan.targets[#DeepScan.targets + 1] = inst
@@ -1713,6 +1740,15 @@ local function startDeepScan()
                     elseif STRIP[cls] or inst:IsA("DataModelMesh") then
                         DeepScan.tex = DeepScan.tex + 1
                     end
+                    if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] then
+                        local okC, children = pcall(function() return inst:GetChildren() end)
+                        if okC and type(children) == "table" then
+                            for j = 1, #children do
+                                tail = tail + 1
+                                bfs[tail] = children[j]
+                            end
+                        end
+                    end
                     if LowGfx.active and State.enabled then
                         if inst.Parent == Lighting then
                             pcall(muteLightingChild, inst)
@@ -1723,11 +1759,7 @@ local function startDeepScan()
                 end
             end
 
-            if LowGfx.active and State.enabled and (dt - lastUiT >= 1.5 or idx > totalCount) then
-                pcall(applyLowEnv)
-            end
-
-            if idx > totalCount and dt >= DeepScan.duration then
+            if head > tail and dt >= DeepScan.duration then
                 DeepScan.scanning = false
                 DeepScan.done = true
                 saveDeepScanCache()
@@ -1735,7 +1767,6 @@ local function startDeepScan()
                     if not State.lowGfx and setLowGfx then
                         pcall(setLowGfx, true)
                     elseif LowGfx.active then
-                        pcall(applyDeepScanResults)
                         pcall(applyLowEnv)
                     end
                 end
@@ -1743,7 +1774,7 @@ local function startDeepScan()
                 break
             end
 
-            if dt - lastUiT >= 0.5 then
+            if dt - lastUiT >= 0.6 then
                 lastUiT = dt
                 if #DeepScan.targets > 0 then saveDeepScanCache() end
                 if refreshUI then pcall(refreshUI) end
@@ -1811,13 +1842,21 @@ local function startModeScan()
 
             local fx, tools = 0, 0
             pcall(function()
-                local desc = workspace:GetDescendants()
-                local step = math.max(1, math.floor(#desc / 220))
-                for i = 1, #desc, step do
-                    local o = desc[i]
+                local top = workspace:GetChildren()
+                local lim = math.min(#top, 120)
+                for i = 1, lim do
+                    local o = top[i]
                     local cls = o.ClassName
                     if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" then
                         fx = fx + 1
+                    elseif cls == "Folder" or cls == "Model" then
+                        local sub = o:GetChildren()
+                        for j = 1, math.min(#sub, 16) do
+                            local scls = sub[j].ClassName
+                            if scls == "ParticleEmitter" or scls == "Beam" or scls == "Trail" or scls == "Highlight" then
+                                fx = fx + 1
+                            end
+                        end
                     end
                 end
                 local lp = Players.LocalPlayer
@@ -2716,7 +2755,9 @@ fit()
 local function col(hex, text) return ('<font color="%s">%s</font>'):format(hex, text) end
 local GREEN, RED, YELLOW, GRAY, BLUE = "#4ade80", "#f87171", "#fbbf24", "#9ca3af", "#93c5fd"
 
+local lastInfoRendered = ""
 refreshUI = function(ram, threshold, extRam)
+    if State.uiHidden then return end
     local r = ram or currentRam()
     local key = State.level
     local th = threshold or State.levels[key]
@@ -2839,7 +2880,11 @@ refreshUI = function(ram, threshold, extRam)
         col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
     }, "\n")
 
-    info.Text = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. "\n" .. guideNotes
+    local nextInfoTxt = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. "\n" .. guideNotes
+    if nextInfoTxt ~= lastInfoRendered then
+        lastInfoRendered = nextInfoTxt
+        info.Text = nextInfoTxt
+    end
 
     btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
@@ -2953,10 +2998,12 @@ local function startMainLoop()
             pcall(enforceGraySkyObjects)
         end
 
-        pcall(refreshUI, ram, threshold, extRam)
+        if not State.uiHidden then
+            pcall(refreshUI, ram, threshold, extRam)
+        end
         end)
         lastLoopBeat = os.clock()
-        task.wait(0.5)
+        task.wait(1.0)
     end
 end)
 end
