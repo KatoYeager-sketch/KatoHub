@@ -1,896 +1,907 @@
 local ENV = (getgenv and getgenv()) or shared
-if ENV.Kato_Shader and type(ENV.Kato_Shader.Destroy) == "function" then
-    pcall(ENV.Kato_Shader.Destroy)
+if ENV.BF_Monitor and type(ENV.BF_Monitor.Destroy) == "function" then
+    pcall(ENV.BF_Monitor.Destroy)
 end
-ENV.Kato_Shader = nil
+ENV.BF_Monitor = nil
 
 local CONFIG = {
     KEYS = {
-        Toggle  = Enum.KeyCode.Insert,
-        Mode    = Enum.KeyCode.P,
-        Hide    = Enum.KeyCode.PageDown,
-        SubPanel = Enum.KeyCode.PageUp,
-        Scenery = Enum.KeyCode.K,
-        Lock    = Enum.KeyCode.L,
-        Future  = Enum.KeyCode.M,
-        Reset   = Enum.KeyCode.U,
+        Toggle   = Enum.KeyCode.Insert,
+        HideUI   = Enum.KeyCode.PageUp,
+        Render3D = Enum.KeyCode.Delete,
+        LowGfx   = Enum.KeyCode.M,
+        Reset    = Enum.KeyCode.U,
     },
-    SKILL_RADIUS = 85,
-    LIGHT_CAP = 0.65,
-    LAMP_CAP = 2.6,
-    FPS_PRESETS = { 60, 120, 144, 160, 165, 180, 200, 240 },
-    FPS_MIN = 5,
-    FPS_MAX = 240,
-    DAY_BRIGHT_DEFAULT = -0.35,
-    NIGHT_BRIGHT_DEFAULT = -0.18,
-    SAVE_FILE = "KatoShader_Config.json",
-    SCRIPT_FILE = "KatoShaderPC.lua",
+    FPS_MODES        = { LOW = 30, SUPER = 15 },
+    DEFAULT_FPS_MODE = "DEFAULT",
+    DEFAULT_CUSTOM   = 45,
+    CUSTOM_MIN       = 5,
+    CUSTOM_MAX       = 240,
+    RESTORE_FPS      = 60,
+    FPS_SAMPLE       = 0.5,
+
+    RAM_LEVELS    = { L1 = 1800, L2 = 2400, L3 = 3200 },
+    DEFAULT_LEVEL = "L3",
+
+    CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
+
+    LOW = {
+        BUDGET = 90,
+        SWEEP_BUDGET = 160,
+        FRAME_TIME_BUDGET = 0.0025,
+        LOW_FPS_BUDGET = 0.0012,
+        FAINT = 0.3,
+        FAINT_RADIUS = 150,
+        INCLUDE_PLAYERS = true,
+        INCLUDE_SELF = false,
+        ENFORCE_SECONDS = 15,
+        STEALTH = true,
+    },
+
+    SAVE_FILE = "KatoMonitorAFK_Config.json",
+    SCRIPT_FILE = "KatoMonitorPC.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
 }
 
-local PRESETS = {
-    Combat = {
-        bright = 1.94, exposure = 0.02, sat = 0.25, contrast = 0.12,
-        bloom = 0.16, bloomSize = 20, bloomThr = 1.50, rays = 0.04, raysSpread = 0.68,
-        tint = Color3.fromRGB(255, 251, 245), warm = Color3.fromRGB(255, 237, 210), warmMix = 0.16,
-        sunGold = Color3.fromRGB(255, 214, 132), sunMix = 0.16, glare = 0.035,
-        ambient = Color3.fromRGB(126, 132, 148), ambMix = 0.18,
-        atmDensity = 0.16, atmOffset = 0.14, atmHaze = 0.76, shadowSoft = 0.22,
-        envDiff = 0.36, envSpec = 0.28, dof = false, autoFog = false,
-    },
-    [1] = {
-        bright = 2.24, exposure = 0.02, sat = 0.16, contrast = 0.10,
-        bloom = 0.14, bloomSize = 18, bloomThr = 1.52, rays = 0.08, raysSpread = 0.72,
-        tint = Color3.fromRGB(255, 250, 240), warm = Color3.fromRGB(255, 236, 194), warmMix = 0.20,
-        sunGold = Color3.fromRGB(255, 220, 120), sunMix = 0.20, glare = 0.05,
-        ambient = Color3.fromRGB(122, 126, 138), ambMix = 0.20,
-        atmDensity = 0.20, atmOffset = 0.16, atmHaze = 1.05, shadowSoft = 0.28,
-        envDiff = 0.38, envSpec = 0.34, dof = false, autoFog = true,
-    },
-    [2] = {
-        bright = 2.40, exposure = 0.06, sat = 0.24, contrast = 0.15,
-        bloom = 0.19, bloomSize = 22, bloomThr = 1.46, rays = 0.13, raysSpread = 0.78,
-        tint = Color3.fromRGB(255, 249, 236), warm = Color3.fromRGB(255, 230, 174), warmMix = 0.25,
-        sunGold = Color3.fromRGB(255, 214, 102), sunMix = 0.26, glare = 0.09,
-        ambient = Color3.fromRGB(128, 134, 148), ambMix = 0.22,
-        atmDensity = 0.24, atmOffset = 0.18, atmHaze = 1.25, shadowSoft = 0.20,
-        envDiff = 0.48, envSpec = 0.44, dof = true, autoFog = true,
-    },
-    [3] = {
-        bright = 2.60, exposure = 0.10, sat = 0.32, contrast = 0.20,
-        bloom = 0.24, bloomSize = 26, bloomThr = 1.40, rays = 0.18, raysSpread = 0.86,
-        tint = Color3.fromRGB(255, 249, 234), warm = Color3.fromRGB(255, 226, 160), warmMix = 0.30,
-        sunGold = Color3.fromRGB(255, 210, 88), sunMix = 0.32, glare = 0.14,
-        ambient = Color3.fromRGB(134, 140, 156), ambMix = 0.24,
-        atmDensity = 0.28, atmOffset = 0.20, atmHaze = 1.42, shadowSoft = 0.12,
-        envDiff = 0.58, envSpec = 0.54, dof = true, autoFog = true,
-    },
-}
+local USE_EXTERNAL_RAM = false
 
-local SCENERY_NAMES = {
-    "Cấp 1 • Thanh Nhẹ",
-    "Cấp 2 • Chân Thực",
-    "Cấp 3 • Tuyệt Đỉnh 4K",
-}
-
-local Players            = game:GetService("Players")
-local Lighting           = game:GetService("Lighting")
-local RunService         = game:GetService("RunService")
-local Stats              = game:GetService("Stats")
-local HttpService        = game:GetService("HttpService")
-local UserInputService   = game:GetService("UserInputService")
-local GuiService         = game:GetService("GuiService")
-local CoreGui            = game:GetService("CoreGui")
-local MarketplaceService = game:GetService("MarketplaceService")
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local Stats            = game:GetService("Stats")
+local HttpService      = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local GuiService       = game:GetService("GuiService")
+local Lighting         = game:GetService("Lighting")
+local CoreGui          = game:GetService("CoreGui")
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 local LocalPlayer = Players.LocalPlayer
 while not LocalPlayer do task.wait(0.2); LocalPlayer = Players.LocalPlayer end
 
 local alive = true
-local startClock = os.clock()
 local connections = {}
 local function track(c) connections[#connections + 1] = c; return c end
 
 local HAS_FPSCAP = (typeof(setfpscap) == "function")
-if not ENV.Kato_OrigFps then
+
+if not ENV.BF_OrigFps then
     local ok, v = pcall(function() return getfpscap() end)
-    ENV.Kato_OrigFps = (ok and tonumber(v) and tonumber(v) > 0) and tonumber(v) or 60
+    ENV.BF_OrigFps = (ok and tonumber(v) and tonumber(v) > 0) and tonumber(v) or CONFIG.RESTORE_FPS
 end
 
-local function makeModeSettings(modeName)
-    if modeName == "Combat" then
-        return {
-            bright = CONFIG.DAY_BRIGHT_DEFAULT,
-            brightAuto = true,
-            contrast = 0.04,
-            vibrance = 0.06,
-            skillLight = 1.15,
-            skillDetail = 1.18,
-            skillRadius = CONFIG.SKILL_RADIUS,
-            lightCap = CONFIG.LIGHT_CAP,
-            lampCap = CONFIG.LAMP_CAP,
-            shadowSoft = PRESETS.Combat.shadowSoft,
-            atmDensity = PRESETS.Combat.atmDensity,
-            lock = false,
-            features = {
-                bloom = true,
-                rays = true,
-                color = true,
-                atmo = true,
-                shadows = true,
-                tame = true,
-                skillLightOn = true,
-                skillDetailOn = true,
-                sunset = true,
-                warmSunFixed = false,
-                blueMoonFixed = false,
-                nightVision = true,
-            },
-        }
-    end
-    return {
-        bright = CONFIG.DAY_BRIGHT_DEFAULT,
-        brightAuto = true,
-        contrast = 0,
-        vibrance = 0,
-        scenery = 1,
-        shadowSoft = PRESETS[1].shadowSoft,
-        atmDensity = PRESETS[1].atmDensity,
-        envReflect = 0.45,
-        dofFar = 0.08,
-        features = {
-            bloom = true,
-            rays = true,
-            color = true,
-            atmo = true,
-            shadows = true,
-            reflect = true,
-            aa = true,
-            sunset = true,
-            warmSunFixed = false,
-            blueMoonFixed = false,
-            nightVision = true,
-        },
-    }
+local function copyLevels()
+    return { L1 = CONFIG.RAM_LEVELS.L1, L2 = CONFIG.RAM_LEVELS.L2, L3 = CONFIG.RAM_LEVELS.L3 }
 end
 
 local State = {
-    enabled = false,
-    desiredEnabled = true,
+    enabled = true,
+    render3d = true,
+    lowGfx = false,
+    graySky = false,
+    level = CONFIG.DEFAULT_LEVEL,
+    fpsMode = CONFIG.DEFAULT_FPS_MODE,
+    customFps = CONFIG.DEFAULT_CUSTOM,
+    levels = copyLevels(),
+    counts = { L1 = 0, L2 = 0, L3 = 0 },
+    freed = { L1 = 0, L2 = 0, L3 = 0 },
+    lastClean = {},
+    uiHidden = false,
+    subOpen = false,
+    subExpanded = false,
     mode = "Combat",
-    hidden = false,
-    subPanelOpen = false,
-    future = false,
-    lockVals = nil,
-    Combat = makeModeSettings("Combat"),
-    Scenery = makeModeSettings("Scenery"),
+    modeSettings = {
+        Combat = { lowGfx = false, graySky = false },
+        Scenery = { lowGfx = false, graySky = false },
+    },
+    gfxLevel = "AUTO",
     fps = 0,
-    ram = 0,
-    skills = 0,
-    fpsCustomActive = false,
-    customFps = nil,
-    exitReason = nil,
-    gameName = tostring(game.Name),
+    overSince = nil,
+    stripped = 0,
+    faint = 0,
+    parts = 0,
+    pending = 0,
     saveStatusUntil = 0,
     autoLoad = false,
     uiScaleMain = 1,
     uiScaleSub = 1,
 }
 
-task.spawn(function()
-    local ok, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
-    if ok and type(info) == "table" and info.Name then State.gameName = info.Name end
-end)
+local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0 }
 
-local LIGHT_PROPS = {
-    "Brightness", "Ambient", "OutdoorAmbient", "ColorShift_Top", "ColorShift_Bottom",
-    "ExposureCompensation", "GlobalShadows", "ShadowSoftness",
-    "EnvironmentDiffuseScale", "EnvironmentSpecularScale",
-    "FogStart", "FogEnd", "FogColor",
+local LowGfx = {
+    queue = {}, head = 1, tail = 0, active = false,
+    scanStack = {}, scanHead = 1, scanTail = 0, sweeping = false,
+    restoreQueue = {}, restoreHead = 1, restoreTail = 0, restoring = false,
 }
-local SKY_PROPS = { "StarCount", "CelestialBodiesShown" }
-local ATM_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
-local TERRAIN_PROPS = { "WaterWaveSize", "WaterWaveSpeed", "WaterReflectance", "WaterTransparency", "Decoration" }
+local Mods = setmetatable({}, { __mode = "k" })
+local DetachedMods = {}
+local Missing = setmetatable({}, { __mode = "k" })
+local Done = setmetatable({}, { __mode = "k" })
+local Counted = setmetatable({}, { __mode = "k" })
+local GraySkyOrig = {}
+local GrayAtmOrig = {}
+local GrayCloudsOrig = {}
+local GrayCreatedSky = nil
+local GrayCreatedAtm = nil
+local GrayLightOrig = nil
+local grayUpdating = false
+local graySkyAssetUrl = nil
+local GRAY_SKY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGOMiU9hIAUwkaR6VMOohiGlAQCg5wE/MpQzQAAAAABJRU5ErkJggg=="
 
-local Orig = setmetatable({}, { __mode = "k" })
-local Count = { changed = 0, up = 0, down = 0 }
-local Fx = { muted = {}, atmOwn = false, terrainBacked = false, techOn = false, techOrig = nil }
-
-local function setFpsTarget(fpsVal)
-    if not HAS_FPSCAP then return end
-    if fpsVal and tonumber(fpsVal) then
-        pcall(setfpscap, math.clamp(math.floor(tonumber(fpsVal)), CONFIG.FPS_MIN, CONFIG.FPS_MAX))
-    else
-        pcall(setfpscap, ENV.Kato_OrigFps)
-    end
-end
-
-local function applyCustomFps(fpsVal, enableCustom)
-    if enableCustom and tonumber(fpsVal) then
-        local v = math.clamp(math.floor(tonumber(fpsVal)), CONFIG.FPS_MIN, CONFIG.FPS_MAX)
-        State.customFps = v
-        State.fpsCustomActive = true
-        setFpsTarget(v)
-    else
-        State.fpsCustomActive = false
-        setFpsTarget(nil)
-    end
-end
-
-local function floorColor(c, fl)
-    return Color3.new(math.max(c.R, fl.R), math.max(c.G, fl.G), math.max(c.B, fl.B))
-end
-
-local function softenTransparency(inst, props, amount)
-    local ok, seq = pcall(function() return inst.Transparency end)
-    if not ok or typeof(seq) ~= "NumberSequence" then return end
-    props.Transparency = seq
-    local kps = {}
-    for idx, kp in ipairs(seq.Keypoints) do
-        local v = math.clamp(kp.Value + (1 - kp.Value) * amount, 0, 1)
-        kps[idx] = NumberSequenceKeypoint.new(kp.Time, v, 0)
-    end
-    pcall(function() inst.Transparency = NumberSequence.new(kps) end)
-end
-
-local function backup(obj, names)
-    if not obj or Orig[obj] then return end
-    local t = {}
-    for _, n in ipairs(names) do
-        local ok, v = pcall(function() return obj[n] end)
-        if ok then t[n] = v end
-    end
-    Orig[obj] = t
-end
-
-local function restoreObj(obj)
-    if not obj then return end
-    local t = Orig[obj]
-    if not t then return end
-    for n, v in pairs(t) do
-        pcall(function() obj[n] = v end)
-    end
-end
-
-local function put(obj, name, value)
-    if not obj then return end
-    local o = Orig[obj]
-    local old = o and o[name]
-    pcall(function() obj[name] = value end)
-    if old ~= nil then
-        if typeof(value) == "number" and typeof(old) == "number" then
-            if value > old + 0.0001 then
-                Count.up = Count.up + 1
-                Count.changed = Count.changed + 1
-            elseif value < old - 0.0001 then
-                Count.down = Count.down + 1
-                Count.changed = Count.changed + 1
+local function getGraySkyAsset()
+    if graySkyAssetUrl ~= nil then return graySkyAssetUrl end
+    local assetFn = (type(getcustomasset) == "function" and getcustomasset) or (type(getsynasset) == "function" and getsynasset)
+    if assetFn and type(writefile) == "function" then
+        local fileName = "KatoGraySky16.png"
+        local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        local data = string.gsub(GRAY_SKY_PNG_B64, "[^" .. b .. "=]", "")
+        local decoded = (data:gsub(".", function(x)
+            if x == "=" then return "" end
+            local r, f = "", (b:find(x, 1, true) - 1)
+            for i = 6, 1, -1 do
+                r = r .. (f % 2 ^ i - f % 2 ^ (i - 1) > 0 and "1" or "0")
             end
-        elseif value ~= old then
-            Count.changed = Count.changed + 1
-        end
-    end
-end
-
-local function ensure(key, class, name)
-    local o = Fx[key]
-    if o and o.Parent then return o end
-    o = Instance.new(class)
-    o.Name = name
-    o.Parent = Lighting
-    Fx[key] = o
-    return o
-end
-
-local function ensureAtmosphere()
-    if Fx.atm and Fx.atm.Parent then return end
-    local existing = Lighting:FindFirstChildOfClass("Atmosphere")
-    if existing then
-        Fx.atm = existing
-        Fx.atmOwn = existing.Name == "KATO_Atmosphere"
-        if not Fx.atmOwn then backup(existing, ATM_PROPS) end
-    else
-        local a = Instance.new("Atmosphere")
-        a.Name = "KATO_Atmosphere"
-        a.Color = Color3.fromRGB(204, 218, 238)
-        a.Decay = Color3.fromRGB(112, 118, 134)
-        a.Parent = Lighting
-        Fx.atm = a
-        Fx.atmOwn = true
-    end
-end
-
-local function makeFx()
-    ensure("bloom", "BloomEffect", "KATO_Bloom")
-    ensure("cc", "ColorCorrectionEffect", "KATO_Color")
-    ensure("rays", "SunRaysEffect", "KATO_Rays")
-    ensure("dof", "DepthOfFieldEffect", "KATO_AA_DOF")
-    ensureAtmosphere()
-end
-
-local function destroyFx()
-    for _, k in ipairs({ "bloom", "cc", "rays", "dof" }) do
-        if Fx[k] then pcall(function() Fx[k]:Destroy() end) end
-        Fx[k] = nil
-    end
-    if Fx.atm then
-        if Fx.atmOwn then
-            pcall(function() Fx.atm:Destroy() end)
-        else
-            restoreObj(Fx.atm)
-        end
-    end
-    Fx.atm = nil
-    Fx.atmOwn = false
-end
-
-local function muteBlur()
-    for _, e in ipairs(Lighting:GetChildren()) do
-        if (e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF" then
-            if not Orig[e] then
-                backup(e, { "Enabled" })
-                Fx.muted[#Fx.muted + 1] = e
+            return r
+        end):gsub("%d%d%d?%d?%d?%d?%d?%d?", function(x)
+            if #x ~= 8 then return "" end
+            local c = 0
+            for i = 1, 8 do
+                c = c + (x:sub(i, i) == "1" and 2 ^ (8 - i) or 0)
             end
-            put(e, "Enabled", false)
+            return string.char(c)
+        end))
+        pcall(writefile, fileName, decoded)
+        local okAsset, url = pcall(assetFn, fileName)
+        if okAsset and type(url) == "string" and #url > 0 then
+            graySkyAssetUrl = url
+            return graySkyAssetUrl
         end
     end
+    graySkyAssetUrl = ""
+    return ""
 end
 
-local function forceFutureTechnology()
-    local applied = false
-    if type(sethiddenproperty) == "function" then
-        local ok = pcall(function() sethiddenproperty(Lighting, "Technology", Enum.Technology.Future) end)
-        if ok then applied = true end
-    end
-    if not applied and type(setfflag) == "function" then
-        pcall(function() setfflag("DebugForceFutureIsBrightPhase3", "True") end)
-        pcall(function() setfflag("RenderFIntDebugForceFutureIsBrightPhase", "3") end)
-        applied = true
-    end
-    return applied
-end
-
-local function restoreTech()
-    if Fx.techOn and Fx.techOrig ~= nil and type(sethiddenproperty) == "function" then
-        pcall(function() sethiddenproperty(Lighting, "Technology", Fx.techOrig) end)
-    end
-    if Fx.techOn and type(setfflag) == "function" then
-        pcall(function() setfflag("DebugForceFutureIsBrightPhase3", "False") end)
-    end
-    Fx.techOn = false
-    Fx.techOrig = nil
-end
-
-local function applyTech()
-    if State.future then
-        if Fx.techOrig == nil and type(gethiddenproperty) == "function" then
-            local ok, v = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
-            if ok and v ~= nil then Fx.techOrig = v end
-        end
-        if forceFutureTechnology() then
-            Fx.techOn = true
-        end
-    else
-        restoreTech()
-    end
-end
-
-local function activeCfg()
-    return State.mode == "Combat" and State.Combat or State.Scenery
-end
-
-local function currentPreset()
-    if State.mode == "Combat" then return PRESETS.Combat end
-    return PRESETS[State.Scenery.scenery]
-end
-
-local function computeTimeProfile()
-    local clock = Lighting.ClockTime % 24
-    local dayFactor = math.clamp(math.sin(math.clamp((clock - 5.5) / 13, 0, 1) * math.pi), 0, 1)
-    local duskFactor = math.clamp(1 - math.abs(clock - 18.2) / 2.2, 0, 1) + math.clamp(1 - math.abs(clock - 5.8) / 2.0, 0, 1)
-    duskFactor = math.clamp(duskFactor, 0, 1)
-    local nightFactor = math.clamp(1 - dayFactor - duskFactor * 0.45, 0, 1)
-    return dayFactor, duskFactor, nightFactor
-end
-
-local SunsetScan = {
-    scanning = false,
-    done = false,
-    tier = 0,
-    startTime = 0,
-    elapsed = 0,
-    duration = 11,
-    token = 0,
-    lastClock = nil,
-    lastSunY = nil,
-    clockDelta = 0,
-    sunDelta = 0,
+local EFFECT = {
+    ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true,
+    Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true, Explosion = true,
+}
+local STRIP = {
+    Decal = { "Transparency", 1 },
+    Texture = { "Transparency", 1 },
+    Shirt = { "ShirtTemplate", "" },
+    Pants = { "PantsTemplate", "" },
+    ShirtGraphic = { "Graphic", "" },
+    SurfaceAppearance = { "Parent", nil },
+    MaterialVariant = { "Parent", nil },
 }
 
-local function startSunsetScan()
-    SunsetScan.token = SunsetScan.token + 1
-    local myToken = SunsetScan.token
-    SunsetScan.scanning = true
-    SunsetScan.done = false
-    SunsetScan.tier = 0
-    SunsetScan.startTime = tick()
-    SunsetScan.elapsed = 0
-    SunsetScan.clockDelta = 0
-    SunsetScan.sunDelta = 0
-    SunsetScan.lastClock = Lighting.ClockTime % 24
-    local okS0, s0 = pcall(function() return Lighting:GetSunDirection() end)
-    SunsetScan.lastSunY = (okS0 and typeof(s0) == "Vector3") and s0.Y or nil
+local BOSS_NAMES = {
+    "leviathan", "seabeast", "sea beast", "terror shark", "terrorshark",
+    "piranha", "ship", "ghost ship", "kracken", "kraken", "boss",
+}
 
-    task.spawn(function()
-        while alive and myToken == SunsetScan.token and SunsetScan.scanning do
-            task.wait(0.5)
-            if not alive or myToken ~= SunsetScan.token or not SunsetScan.scanning then break end
-            local curClock = Lighting.ClockTime % 24
-            if SunsetScan.lastClock ~= nil then
-                local d = math.abs(curClock - SunsetScan.lastClock)
-                if d > 12 then d = 24 - d end
-                SunsetScan.clockDelta = SunsetScan.clockDelta + d
-            end
-            SunsetScan.lastClock = curClock
-
-            local okS, sd = pcall(function() return Lighting:GetSunDirection() end)
-            if okS and typeof(sd) == "Vector3" then
-                if SunsetScan.lastSunY ~= nil then
-                    SunsetScan.sunDelta = SunsetScan.sunDelta + math.abs(sd.Y - SunsetScan.lastSunY)
-                end
-                SunsetScan.lastSunY = sd.Y
-            end
-
-            SunsetScan.elapsed = tick() - SunsetScan.startTime
-            if SunsetScan.elapsed >= SunsetScan.duration then
-                SunsetScan.scanning = false
-                SunsetScan.done = true
-                local sky = Lighting:FindFirstChildOfClass("Sky")
-                local hasCelestial = (not sky) or sky.CelestialBodiesShown
-                if SunsetScan.clockDelta >= 0.005 or SunsetScan.sunDelta >= 0.002 then
-                    SunsetScan.tier = 2
-                else
-                    local inHorizonClock = (curClock >= 5.0 and curClock <= 8.0) or (curClock >= 15.2 and curClock <= 20.0)
-                    local inHorizonSun = SunsetScan.lastSunY ~= nil and math.abs(SunsetScan.lastSunY - 0.08) <= 0.42
-                    if hasCelestial and (inHorizonClock or inHorizonSun) then
-                        SunsetScan.tier = 1
-                    else
-                        SunsetScan.tier = 3
-                    end
-                end
-                if State.enabled then pcall(applyAll) end
-                if refreshUI then pcall(refreshUI) end
-                break
+local function isSpecialBossObject(inst)
+    local cur = inst
+    for _ = 1, 6 do
+        if not cur or cur == workspace then break end
+        local n = string.lower(cur.Name)
+        for _, kw in ipairs(BOSS_NAMES) do
+            if string.find(n, kw, 1, true) then
+                return true
             end
         end
+        cur = cur.Parent
+    end
+    return false
+end
+
+local function isShaderObject(inst)
+    local p = inst
+    for _ = 1, 3 do
+        if not p then return false end
+        local n = p.Name
+        if n:sub(1, 4) == "BFS_" or n:sub(1, 5) == "KATO_" or n:sub(1, 4) == "BFM_" then return true end
+        p = p.Parent
+    end
+    return false
+end
+
+local function setFpsCap(n)
+    if HAS_FPSCAP then pcall(setfpscap, n) end
+end
+
+local function targetFps()
+    if State.fpsMode == "DEFAULT" then return ENV.BF_OrigFps end
+    if State.fpsMode == "CUSTOM" then return State.customFps end
+    return CONFIG.FPS_MODES[State.fpsMode]
+end
+
+local function applyFps()
+    setFpsCap(State.enabled and targetFps() or ENV.BF_OrigFps)
+end
+
+local function setFpsMode(mode)
+    State.fpsMode = mode
+    applyFps()
+end
+
+local function setRender3D(v)
+    State.render3d = v and true or false
+    pcall(function() RunService:Set3dRenderingEnabled(State.render3d) end)
+end
+
+local SKY_GRAY_PROPS = {
+    "CelestialBodiesShown", "StarCount",
+    "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp",
+}
+local ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
+
+local GrayConns = {}
+local grayLoopToken = 0
+local GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
+
+local function colorClose(a, b)
+    return math.abs(a.R - b.R) < 0.015 and math.abs(a.G - b.G) < 0.015 and math.abs(a.B - b.B) < 0.015
+end
+
+local function clearGrayConns()
+    grayLoopToken = grayLoopToken + 1
+    GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
+    pcall(function() RunService:UnbindFromRenderStep("KatoGraySkyLock") end)
+    for _, c in ipairs(GrayConns) do
+        pcall(function() c:Disconnect() end)
+    end
+    GrayConns = {}
+end
+
+local enforceGraySkyObjects
+
+local function applyGrayToSkyObj(sky)
+    if not sky or not sky:IsA("Sky") or sky == GrayCreatedSky then return end
+    if not GraySkyOrig[sky] then
+        local t = {}
+        for _, prop in ipairs(SKY_GRAY_PROPS) do
+            local ok, val = pcall(function() return sky[prop] end)
+            if ok then t[prop] = val end
+        end
+        GraySkyOrig[sky] = t
+    end
+    pcall(function() sky.CelestialBodiesShown = false end)
+    pcall(function() sky.StarCount = 0 end)
+    local tex = getGraySkyAsset()
+    if tex ~= "" then
+        for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+            pcall(function() sky[face] = tex end)
+        end
+    end
+    pcall(function() GraySkyAppliedTex[sky] = sky.SkyboxBk end)
+end
+
+local function applyGrayToAtmosphere(atm)
+    if not atm or not atm:IsA("Atmosphere") or atm == GrayCreatedAtm then return end
+    if not GrayAtmOrig[atm] then
+        local t = {}
+        for _, prop in ipairs(ATM_GRAY_PROPS) do
+            local ok, val = pcall(function() return atm[prop] end)
+            if ok then t[prop] = val end
+        end
+        GrayAtmOrig[atm] = t
+    end
+    local hasTex = getGraySkyAsset() ~= ""
+    pcall(function()
+        atm.Density = hasTex and 0 or 0.45
+        atm.Offset = 0
+        atm.Haze = hasTex and 0 or 2.2
+        atm.Glare = 0
+        atm.Color = Color3.fromRGB(108, 110, 114)
+        atm.Decay = Color3.fromRGB(92, 94, 98)
     end)
 end
 
-local function computeSunsetFactor()
-    local clock = Lighting.ClockTime % 24
-    local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.15, 0, 1)
-    local dawn = math.clamp(1 - math.abs(clock - 6.10) / 1.25, 0, 1) * 0.78
-    local timeFactor = math.max(evening, dawn)
-    local okSun, sunDir = pcall(function() return Lighting:GetSunDirection() end)
-    if okSun and typeof(sunDir) == "Vector3" then
-        local isHorizonWindow = (clock >= 4.8 and clock <= 8.0) or (clock >= 15.2 and clock <= 20.2)
-        if isHorizonWindow then
-            local elev = math.clamp(1 - math.abs(sunDir.Y - 0.08) / 0.42, 0, 1)
-            timeFactor = math.clamp(timeFactor * 0.65 + elev * 0.55, 0, 1)
-        end
-    end
-    local isSunrise = dawn > evening
-    return math.clamp(timeFactor, 0, 1), isSunrise
+local function floorGrayColor(c, minR, minG, minB)
+    return Color3.new(math.max(c.R, minR / 255), math.max(c.G, minG / 255), math.max(c.B, minB / 255))
 end
 
-local function getDefaultBrightOffset()
-    local dayFactor, _, nightFactor = computeTimeProfile()
-    local total = dayFactor + nightFactor
-    if total <= 0.001 then
-        return (CONFIG.DAY_BRIGHT_DEFAULT + CONFIG.NIGHT_BRIGHT_DEFAULT) * 0.5
+local function applyGrayLightingFloor()
+    if not State.graySky or grayUpdating then return end
+    grayUpdating = true
+    if not GrayLightOrig then
+        GrayLightOrig = {
+            Ambient = Lighting.Ambient,
+            OutdoorAmbient = Lighting.OutdoorAmbient,
+            ColorShift_Top = Lighting.ColorShift_Top,
+            ColorShift_Bottom = Lighting.ColorShift_Bottom,
+            Brightness = Lighting.Brightness,
+            ExposureCompensation = Lighting.ExposureCompensation,
+            FogColor = Lighting.FogColor,
+            FogStart = Lighting.FogStart,
+            FogEnd = Lighting.FogEnd,
+        }
     end
-    local val = (CONFIG.DAY_BRIGHT_DEFAULT * dayFactor + CONFIG.NIGHT_BRIGHT_DEFAULT * nightFactor) / total
-    return math.floor(val * 100 + 0.5) / 100
+    pcall(function()
+        Lighting.ColorShift_Top = Color3.fromRGB(108, 110, 114)
+        Lighting.ColorShift_Bottom = Color3.fromRGB(92, 94, 98)
+        Lighting.Ambient = Color3.fromRGB(134, 136, 140)
+        Lighting.OutdoorAmbient = Color3.fromRGB(160, 162, 166)
+        Lighting.Brightness = math.clamp(GrayLightOrig.Brightness, 1.05, 1.35)
+        Lighting.ExposureCompensation = math.clamp(GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+        Lighting.FogColor = Color3.fromRGB(108, 110, 114)
+        Lighting.FogStart = 900
+        Lighting.FogEnd = 3000
+    end)
+    grayUpdating = false
 end
 
-local function getEffectiveBright(cfg)
-    if cfg.brightAuto then
-        local autoVal = getDefaultBrightOffset()
-        cfg.bright = autoVal
-        return autoVal
-    end
-    return cfg.bright
-end
+local applyLowEnv
 
-local function getFirstPersonFactor()
-    local cam = workspace.CurrentCamera
-    local char = LocalPlayer.Character
-    local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
-    if not cam or not head then return 0, false, 18 end
-    local dist = (cam.CFrame.Position - head.Position).Magnitude
-    if State.mode ~= "Scenery" then return 0, false, dist end
-    local isFirstPerson = dist <= 1.85
-    local level = State.Scenery.scenery
-    local realism = (level == 1 and 0.85) or (level == 2 and 0.96) or 1.12
-    if isFirstPerson then
-        return realism, true, dist
-    end
-    local blend = (1 - math.clamp((dist - 1.85) / 4.8, 0, 1)) * 0.42
-    return realism * blend, false, dist
-end
-
-local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel)
-    local dayFactor, duskFactor, nightFactor = computeTimeProfile()
-    local levelWeight = 0.72 + (sceneLevel or 1) * 0.18
-    local cam = workspace.CurrentCamera
-    local camY = (cam and cam.CFrame) and cam.CFrame.Position.Y or 25
-    local altFactor = 1 - math.clamp((camY - 15) / 180, 0, 0.35)
-    local density = math.clamp((baseDensity + nightFactor * 0.04 + duskFactor * 0.03 + sunsetFactor * 0.025) * altFactor, 0.02, 0.85)
-    local haze = math.clamp((p.atmHaze + nightFactor * 0.30 + duskFactor * 0.25 + sunsetFactor * 0.22 * levelWeight) * altFactor, 0.2, 4.0)
-    local fogColor = Color3.fromRGB(54, 68, 102)
-        :Lerp(Color3.fromRGB(228, 224, 210), dayFactor)
-        :Lerp(p.sunGold or Color3.fromRGB(255, 214, 130), dayFactor * (p.sunMix or 0.2))
-        :Lerp(Color3.fromRGB(255, 214, 104), math.clamp(sunsetFactor * 0.74 * levelWeight, 0, 0.88))
-        :Lerp(Color3.fromRGB(62, 78, 114), nightFactor * 0.50)
-    fogColor = floorColor(fogColor, Color3.fromRGB(108, 118, 144))
-    local decayColor = Color3.fromRGB(48, 60, 92)
-        :Lerp(Color3.fromRGB(156, 148, 128), dayFactor)
-        :Lerp(Color3.fromRGB(234, 174, 82), math.clamp(sunsetFactor * 0.68 * levelWeight, 0, 0.84))
-        :Lerp(Color3.fromRGB(32, 42, 68), nightFactor * 0.6)
-    decayColor = floorColor(decayColor, Color3.fromRGB(104, 110, 128))
-    if fpFactor and fpFactor > 0 then
-        fogColor = fogColor:Lerp(Color3.fromRGB(206, 226, 250), 0.12 * fpFactor)
-        decayColor = decayColor:Lerp(Color3.fromRGB(118, 134, 156), 0.14 * fpFactor)
-        haze = haze * (1 + 0.12 * fpFactor)
-    end
-    density = math.min(density, 0.30)
-    haze = math.min(haze, 1.75)
-    return density, haze, fogColor, decayColor
-end
-
-local function applyAll()
-    if not State.enabled or not alive then return end
-    Count.changed, Count.up, Count.down = 0, 0, 0
-
-    local cfg = activeCfg()
-    local p = currentPreset()
-    local f = cfg.features
-    local combat = State.mode == "Combat"
-    local dayFactor, duskFactor, nightFactor = computeTimeProfile()
-    local fpFactor, isFirstPerson, camDist = getFirstPersonFactor()
-    local rawSunset, isSunrise = computeSunsetFactor()
-    local tier3Custom = f.sunset and SunsetScan.done and SunsetScan.tier == 3
-    local warmSunFixed = tier3Custom and f.warmSunFixed
-    local blueMoonFixed = tier3Custom and f.blueMoonFixed
-    local sunsetAllowed = f.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
-    local sunsetFactor = warmSunFixed and 0.88 or (sunsetAllowed and rawSunset or 0)
-    local blueMoonFactor = blueMoonFixed and 0.90 or 0
-    local sceneLevel = State.Scenery.scenery
-    local sceneSunsetMult = (sceneLevel == 1 and 0.78) or (sceneLevel == 2 and 1.00) or 1.24
-    local futureBoost = 0
-    if State.future then
-        futureBoost = combat and 0.25 or ((sceneLevel == 1 and 0.35) or (sceneLevel == 2 and 0.425) or 0.50)
-    end
-    local futureMult = 1 + futureBoost
-
-    local effBright = getEffectiveBright(cfg)
-    local b = p.bright + effBright
-    local e = p.exposure + effBright * 0.5
-    local contrastVal = p.contrast + cfg.contrast
-    local satVal = p.sat + cfg.vibrance
-    local bloomInt = p.bloom
-    local bloomThrVal = p.bloomThr
-    local raysInt = p.rays
-    local ambMixVal = p.ambMix
-    local warmMixVal = p.warmMix
-
-    local nightClear = f.nightVision and nightFactor or 0
-    if combat then
-        b = b + dayFactor * 0.04 - nightFactor * (f.nightVision and 0.02 or 0.10) - duskFactor * 0.02 + sunsetFactor * 0.06
-        e = e + dayFactor * 0.01 + nightClear * 0.08 - (f.nightVision and 0 or nightFactor * 0.02) + sunsetFactor * 0.02
-        contrastVal = contrastVal + nightFactor * 0.04 + sunsetFactor * 0.03
-        satVal = satVal + dayFactor * 0.03 + nightFactor * 0.05 + sunsetFactor * 0.09
-        bloomInt = math.clamp(bloomInt + nightFactor * 0.02 + sunsetFactor * 0.04, 0.08, 0.30)
-        bloomThrVal = math.max(1.42, bloomThrVal - nightFactor * 0.06 - sunsetFactor * 0.05)
-        raysInt = math.max(raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1), sunsetFactor * 0.11)
-        ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.26 or 0.06) + sunsetFactor * 0.10, 0, 0.62)
-        warmMixVal = math.clamp(warmMixVal + sunsetFactor * 0.28, 0, 0.68)
-    else
-        b = b - nightFactor * (f.nightVision and 0.05 or 0.24) - duskFactor * 0.04 + sunsetFactor * 0.08 * sceneSunsetMult
-        e = e + nightClear * 0.08 - (f.nightVision and 0 or nightFactor * 0.08) - duskFactor * 0.01 + sunsetFactor * 0.03 * sceneSunsetMult
-        contrastVal = contrastVal + nightFactor * 0.04 + duskFactor * 0.02 + sunsetFactor * 0.03 * sceneSunsetMult + fpFactor * 0.05
-        satVal = satVal + duskFactor * 0.04 + nightFactor * 0.04 + sunsetFactor * 0.11 * sceneSunsetMult + fpFactor * 0.07
-        bloomInt = math.clamp(bloomInt + nightFactor * 0.03 + sunsetFactor * 0.05 * sceneSunsetMult + fpFactor * 0.02, 0.08, 0.34)
-        bloomThrVal = math.max(1.36, bloomThrVal - nightFactor * 0.08 - sunsetFactor * 0.06 * sceneSunsetMult)
-        raysInt = math.max(
-            raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1) * (1 + fpFactor * 0.18),
-            sunsetFactor * (0.09 + 0.05 * sceneLevel)
-        )
-        ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.28 or 0.05) + sunsetFactor * 0.14 * sceneSunsetMult, 0, 0.68)
-        warmMixVal = math.clamp(warmMixVal + duskFactor * 0.10 + sunsetFactor * 0.34 * sceneSunsetMult + fpFactor * 0.05, 0, 0.80)
-    end
-
-    if futureBoost > 0 then
-        b = b * (1 + futureBoost * 0.22) + futureBoost * 0.35
-        e = e + futureBoost * 0.14
-        contrastVal = contrastVal * futureMult + futureBoost * 0.03
-        satVal = satVal * futureMult + futureBoost * 0.04
-        bloomInt = math.clamp(bloomInt * futureMult, 0.08, 0.55)
-        bloomThrVal = math.max(1.22, bloomThrVal - futureBoost * 0.12)
-        raysInt = raysInt * futureMult
-        ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.85)
-        warmMixVal = math.clamp(warmMixVal * futureMult, 0, 0.90)
-    end
-
-    if combat and cfg.lock then
-        if not State.lockVals then
-            State.lockVals = { b = b, e = e, clock = Lighting.ClockTime }
-        end
-        b, e = State.lockVals.b, State.lockVals.e
-    end
-
-    makeFx()
-    applyTech()
-
-    local nightFloorB = f.nightVision and (combat and 1.38 or 1.30) or 0.25
-    local targetB = math.max(b, nightFloorB * nightFactor)
-    put(Lighting, "Brightness", math.clamp(targetB, 0.25, 5.0))
-    local nightFloorE = f.nightVision and -0.05 or -2.5
-    put(Lighting, "ExposureCompensation", math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5))
-
-    local o = Orig[Lighting]
-    if o then
-        local nightAmb = f.nightVision
-            and (combat and Color3.fromRGB(128, 142, 178) or Color3.fromRGB(118, 132, 168))
-            or (combat and Color3.fromRGB(98, 118, 164) or Color3.fromRGB(78, 92, 128))
-        local sunsetAmb = isSunrise and Color3.fromRGB(246, 214, 146) or Color3.fromRGB(242, 204, 114)
-        local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
-        local targetAmb = dayAmb:Lerp(nightAmb, nightFactor * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
-        if sunsetFactor > 0.03 then
-            local ambSunsetWeight = combat and (sunsetFactor * 0.26) or math.clamp(sunsetFactor * 0.42 * sceneSunsetMult, 0, 0.65)
-            targetAmb = targetAmb:Lerp(sunsetAmb, ambSunsetWeight)
-        elseif blueMoonFactor > 0.03 then
-            targetAmb = targetAmb:Lerp(Color3.fromRGB(118, 168, 242), blueMoonFactor * (combat and 0.34 or 0.54))
-        end
-        local ambFloor = f.nightVision
-            and (combat
-                and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(118, 128, 154), nightFactor)
-                or Color3.fromRGB(102, 108, 122):Lerp(Color3.fromRGB(114, 124, 150), nightFactor))
-            or (combat
-                and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(86, 102, 140), nightFactor)
-                or Color3.fromRGB(96, 100, 112):Lerp(Color3.fromRGB(76, 84, 106), nightFactor))
-        if o.Ambient then put(Lighting, "Ambient", floorColor(o.Ambient:Lerp(targetAmb, ambMixVal), ambFloor)) end
-        if o.OutdoorAmbient then put(Lighting, "OutdoorAmbient", floorColor(o.OutdoorAmbient:Lerp(targetAmb, ambMixVal), ambFloor)) end
-        if o.ColorShift_Top then
-            local nightShift = combat and Color3.fromRGB(126, 158, 224) or Color3.fromRGB(118, 144, 198)
-            local sunsetShift = isSunrise and Color3.fromRGB(255, 224, 124) or Color3.fromRGB(255, 212, 84)
-            local sunShift = p.warm
-                :Lerp(p.sunGold or p.warm, (not combat and f.rays) and (0.42 * math.clamp(dayFactor + duskFactor, 0, 1)) or 0.14)
-                :Lerp(nightShift, (not combat) and (nightFactor * 0.45) or (nightFactor * 0.34))
-            if sunsetFactor > 0.03 then
-                local topWeight = combat and (sunsetFactor * 0.55) or math.clamp(sunsetFactor * (0.58 + 0.14 * sceneLevel), 0, 0.92)
-                sunShift = sunShift:Lerp(sunsetShift, topWeight)
-            elseif blueMoonFactor > 0.03 then
-                sunShift = sunShift:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * (combat and 0.62 or 0.85))
+enforceGraySkyObjects = function()
+    if not State.graySky then return end
+    local hasAtm = false
+    for _, child in ipairs(Lighting:GetChildren()) do
+        if child:IsA("Sky") and child ~= GrayCreatedSky then
+            applyGrayToSkyObj(child)
+        elseif child:IsA("Atmosphere") then
+            hasAtm = true
+            if child == GrayCreatedAtm then
+                local hasTex = getGraySkyAsset() ~= ""
+                pcall(function()
+                    child.Density = hasTex and 0 or 0.45
+                    child.Offset = 0
+                    child.Haze = hasTex and 0 or 2.2
+                    child.Glare = 0
+                    child.Color = Color3.fromRGB(108, 110, 114)
+                    child.Decay = Color3.fromRGB(92, 94, 98)
+                end)
+            else
+                applyGrayToAtmosphere(child)
             end
-            local shiftMix = sunsetFactor > 0.03 and math.max(warmMixVal, combat and (sunsetFactor * 0.42) or (sunsetFactor * 0.68)) or warmMixVal
-            put(Lighting, "ColorShift_Top", sunsetFactor > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.88)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal))
-        end
-        if o.ColorShift_Bottom then
-            local botSunset = Color3.fromRGB(244, 196, 94)
-            local botTarget = combat
-                and Color3.fromRGB(116, 142, 192):Lerp(botSunset, sunsetFactor * 0.34)
-                or p.warm:Lerp(Color3.fromRGB(160, 180, 214), fpFactor * 0.25):Lerp(botSunset, math.clamp(sunsetFactor * 0.48 * sceneSunsetMult, 0, 0.72))
-            local botMix = combat and (0.18 + sunsetFactor * 0.20) or (0.12 * fpFactor + sunsetFactor * 0.32 * sceneSunsetMult)
-            put(Lighting, "ColorShift_Bottom", o.ColorShift_Bottom:Lerp(botTarget, math.clamp(botMix, 0, 0.62)))
         end
     end
+    if not hasAtm and not GrayCreatedAtm then
+        local a = Instance.new("Atmosphere")
+        a.Name = "BFM_GraySky_Atm"
+        local hasTex = getGraySkyAsset() ~= ""
+        a.Density = hasTex and 0 or 0.45
+        a.Offset = 0
+        a.Haze = hasTex and 0 or 2.2
+        a.Glare = 0
+        a.Color = Color3.fromRGB(108, 110, 114)
+        a.Decay = Color3.fromRGB(92, 94, 98)
+        a.Parent = Lighting
+        GrayCreatedAtm = a
+    end
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        for _, c in ipairs(terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                if GrayCloudsOrig[c] == nil then GrayCloudsOrig[c] = c.Enabled end
+                pcall(function() c.Enabled = false end)
+            end
+        end
+    end
+    applyGrayLightingFloor()
+end
 
-    if f.shadows then
-        put(Lighting, "GlobalShadows", true)
-        local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22), 0, 1)
-        put(Lighting, "ShadowSoftness", softVal)
-    elseif o then
+local function restoreAllGraySky()
+    grayUpdating = true
+    clearGrayConns()
+    for sky, props in pairs(GraySkyOrig) do
+        if sky and sky.Parent then
+            local origParent = sky.Parent
+            for prop, val in pairs(props) do
+                pcall(function() sky[prop] = val end)
+            end
+            pcall(function()
+                sky.Parent = nil
+                sky.Parent = origParent
+            end)
+        end
+    end
+    GraySkyOrig = {}
+    if GrayCreatedSky then
+        pcall(function() GrayCreatedSky:Destroy() end)
+        GrayCreatedSky = nil
+    end
+    for atm, props in pairs(GrayAtmOrig) do
+        if atm and atm.Parent then
+            for prop, val in pairs(props) do
+                pcall(function() atm[prop] = val end)
+            end
+        end
+    end
+    GrayAtmOrig = {}
+    if GrayCreatedAtm then
+        pcall(function() GrayCreatedAtm:Destroy() end)
+        GrayCreatedAtm = nil
+    end
+    for _, child in ipairs(Lighting:GetChildren()) do
+        if child.Name == "BFM_GraySky" or child.Name == "BFM_GraySky_Atm" then
+            pcall(function() child:Destroy() end)
+        end
+    end
+    for cl, origEnabled in pairs(GrayCloudsOrig) do
+        if cl and cl.Parent then
+            pcall(function() cl.Enabled = origEnabled end)
+        end
+    end
+    GrayCloudsOrig = {}
+    if GrayLightOrig then
+        for prop, val in pairs(GrayLightOrig) do
+            pcall(function() Lighting[prop] = val end)
+        end
+        GrayLightOrig = nil
+    end
+    grayUpdating = false
+    if LowGfx.active and applyLowEnv then
+        pcall(applyLowEnv)
+    end
+end
+
+local function setGraySky(on)
+    State.graySky = on and true or false
+    if State.modeSettings and State.modeSettings[State.mode] then
+        State.modeSettings[State.mode].graySky = State.graySky
+    end
+
+    if State.graySky then
+        local hasSky = false
+        for _, child in ipairs(Lighting:GetChildren()) do
+            if child:IsA("Sky") and child ~= GrayCreatedSky then
+                hasSky = true
+                break
+            end
+        end
+        if not hasSky and not GrayCreatedSky then
+            local s = Instance.new("Sky")
+            s.Name = "BFM_GraySky"
+            s.CelestialBodiesShown = false
+            s.StarCount = 0
+            local tex = getGraySkyAsset()
+            if tex ~= "" then
+                for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                    pcall(function() s[face] = tex end)
+                end
+            end
+            s.Parent = Lighting
+            GrayCreatedSky = s
+        end
+        clearGrayConns()
+        local myGrayToken = grayLoopToken
+        local gTop = Color3.fromRGB(108, 110, 114)
+        local gBot = Color3.fromRGB(92, 94, 98)
+        GrayConns[#GrayConns + 1] = Lighting.ChildAdded:Connect(function(ch)
+            if State.graySky and myGrayToken == grayLoopToken and (ch:IsA("Sky") or ch:IsA("Atmosphere") or ch:IsA("Clouds")) then
+                if enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
+            end
+        end)
+        local cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
+        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
+            if not alive or not State.graySky or myGrayToken ~= grayLoopToken or grayUpdating then return end
+            grayUpdating = true
+            pcall(function()
+                if cachedTerrain and cachedTerrain.Parent then
+                    for _, tc in ipairs(cachedTerrain:GetChildren()) do
+                        if tc:IsA("Clouds") and tc.Enabled then
+                            if GrayCloudsOrig[tc] == nil then GrayCloudsOrig[tc] = tc.Enabled end
+                            tc.Enabled = false
+                        end
+                    end
+                end
+                if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end
+                if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end
+                if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
+                if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
+                if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
+                local gAmb = Color3.fromRGB(134, 136, 140)
+                local gOutAmb = Color3.fromRGB(160, 162, 166)
+                if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
+                if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
+                if GrayLightOrig then
+                    local mb = math.clamp(GrayLightOrig.Brightness, 1.05, 1.35)
+                    local me = math.clamp(GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+                    if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
+                    if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
+                end
+                local tex = getGraySkyAsset()
+                local targetDens = (tex ~= "") and 0 or 0.45
+                local targetHaze = (tex ~= "") and 0 or 2.2
+                for _, ch in ipairs(Lighting:GetChildren()) do
+                    if ch:IsA("Atmosphere") then
+                        if not GrayAtmOrig[ch] and ch ~= GrayCreatedAtm then
+                            applyGrayToAtmosphere(ch)
+                        else
+                            if not colorClose(ch.Color, gTop) then ch.Color = gTop end
+                            if not colorClose(ch.Decay, gBot) then ch.Decay = gBot end
+                            if math.abs(ch.Density - targetDens) > 0.02 then ch.Density = targetDens end
+                            if math.abs(ch.Haze - targetHaze) > 0.08 then ch.Haze = targetHaze end
+                            if math.abs(ch.Glare) > 0.02 then ch.Glare = 0 end
+                            if math.abs(ch.Offset) > 0.02 then ch.Offset = 0 end
+                        end
+                    elseif ch:IsA("Sky") and ch ~= GrayCreatedSky then
+                        if not GraySkyOrig[ch] then
+                            applyGrayToSkyObj(ch)
+                        else
+                            if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
+                            if ch.StarCount ~= 0 then ch.StarCount = 0 end
+                            if tex ~= "" and GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
+                                for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                                    ch[face] = tex
+                                end
+                                GraySkyAppliedTex[ch] = ch.SkyboxBk
+                            end
+                        end
+                    end
+                end
+            end)
+            grayUpdating = false
+        end)
+        enforceGraySkyObjects()
+    else
+        restoreAllGraySky()
+    end
+end
+
+local function readStatsRam()
+    local ok, v = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
+    return ok and tonumber(v) or 0
+end
+
+local function readExternalRam()
+    local f = ENV.BF_ProcessRamReader
+    if type(f) ~= "function" then return nil end
+    local ok, v = pcall(f)
+    return ok and tonumber(v) or nil
+end
+
+local function currentRam()
+    local statsRam = readStatsRam()
+    local extRam = readExternalRam()
+    return (USE_EXTERNAL_RAM and extRam) or statsRam, extRam
+end
+
+local function readProp(obj, name)
+    local ok, v = pcall(function() return obj[name] end)
+    if ok then return true, v, false end
+    if type(gethiddenproperty) == "function" then
+        local ok2, v2 = pcall(gethiddenproperty, obj, name)
+        if ok2 then return true, v2, true end
+    end
+    return false
+end
+
+local function writeProp(obj, name, value, hidden)
+    if hidden then
+        if type(sethiddenproperty) == "function" then pcall(sethiddenproperty, obj, name, value) end
+    elseif not pcall(function() obj[name] = value end) and type(sethiddenproperty) == "function" then
+        pcall(sethiddenproperty, obj, name, value)
+    end
+end
+
+local function same(a, b)
+    if a == b then return true end
+    return typeof(a) == "NumberSequence" and typeof(b) == "NumberSequence" and tostring(a) == tostring(b)
+end
+
+local function setProp(obj, name, value)
+    local props = Mods[obj]
+    local rec = props and props[name]
+    if rec and same(rec.set, value) then return end
+    local ok, current, hidden = readProp(obj, name)
+    if not ok then return end
+    if not props then
+        props = {}
+        Mods[obj] = props
+    end
+    if not rec then
+        rec = { orig = current, hidden = hidden }
+        props[name] = rec
+    elseif not same(current, rec.set) then
+        rec.orig = current
+    end
+    if same(current, value) then
+        rec.set = current
+        return
+    end
+    if name == "Parent" and value == nil then
+        DetachedMods[obj] = true
+    end
+    writeProp(obj, name, value, rec.hidden)
+    rec.set = value
+end
+
+local function restoreOneMod(obj, props)
+    if not obj or type(props) ~= "table" then return end
+    local pRec = props.Parent
+    if pRec then
+        local okDesc, inGame = pcall(function() return pRec.orig and pRec.orig:IsDescendantOf(game) end)
+        if okDesc and inGame then
+            writeProp(obj, "Parent", pRec.orig, pRec.hidden)
+        end
+        DetachedMods[obj] = nil
+    end
+    for name, rec in pairs(props) do
+        if name ~= "Parent" then
+            writeProp(obj, name, rec.orig, rec.hidden)
+        end
+    end
+end
+
+local function restoreAllMods(immediate)
+    if immediate then
+        for obj, props in pairs(Mods) do
+            pcall(restoreOneMod, obj, props)
+        end
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+        DetachedMods = {}
+        Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
+        return
+    end
+    local rq = {}
+    local t = 0
+    for obj, props in pairs(Mods) do
+        t = t + 1
+        rq[t] = { obj, props }
+    end
+    LowGfx.restoreQueue = rq
+    LowGfx.restoreHead = 1
+    LowGfx.restoreTail = t
+    LowGfx.restoring = t > 0
+    DetachedMods = {}
+    Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
+end
+
+local function processRestoreQueue()
+    if not LowGfx.restoring then return end
+    local rq = LowGfx.restoreQueue
+    local budgetTime = (State.fps > 0 and State.fps < 22) and CONFIG.LOW.LOW_FPS_BUDGET or CONFIG.LOW.FRAME_TIME_BUDGET
+    local t0 = os.clock()
+    local n = 0
+    while LowGfx.restoreHead <= LowGfx.restoreTail do
+        local item = rq[LowGfx.restoreHead]
+        rq[LowGfx.restoreHead] = nil
+        LowGfx.restoreHead = LowGfx.restoreHead + 1
+        if item then
+            pcall(restoreOneMod, item[1], item[2])
+        end
+        n = n + 1
+        if n >= 120 or (os.clock() - t0) >= budgetTime then break end
+    end
+    if LowGfx.restoreHead > LowGfx.restoreTail then
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+    end
+end
+
+local function pruneMods()
+    local nextMissing = {}
+    for obj, props in pairs(Mods) do
+        if typeof(obj) == "Instance" and obj ~= game and not obj.Parent and not props.Parent then
+            if Missing[obj] then
+                Mods[obj], Done[obj], Counted[obj] = nil, nil, nil
+            else
+                nextMissing[obj] = true
+            end
+        end
+    end
+    Missing = nextMissing
+end
+
+local function renderingSettings()
+    local ok, s = pcall(function() return settings().Rendering end)
+    if ok then return s end
+    return nil
+end
+
+local OrigSavedQuality = nil
+local OrigRenderQuality = nil
+local OrigRenderDetail = nil
+
+local SAVED_QUALITY_MAP = {
+    AUTO = Enum.SavedQualitySetting.Automatic,
+    [1] = Enum.SavedQualitySetting.QualityLevel1,
+    [2] = Enum.SavedQualitySetting.QualityLevel2,
+    [3] = Enum.SavedQualitySetting.QualityLevel3,
+    [4] = Enum.SavedQualitySetting.QualityLevel4,
+    [5] = Enum.SavedQualitySetting.QualityLevel5,
+    [6] = Enum.SavedQualitySetting.QualityLevel6,
+    [7] = Enum.SavedQualitySetting.QualityLevel7,
+    [8] = Enum.SavedQualitySetting.QualityLevel8,
+    [9] = Enum.SavedQualitySetting.QualityLevel9,
+    [10] = Enum.SavedQualitySetting.QualityLevel10,
+}
+
+local RENDER_QUALITY_MAP = {
+    AUTO = Enum.QualityLevel.Automatic,
+    [1] = Enum.QualityLevel.Level01,
+    [2] = Enum.QualityLevel.Level02,
+    [3] = Enum.QualityLevel.Level04,
+    [4] = Enum.QualityLevel.Level06,
+    [5] = Enum.QualityLevel.Level08,
+    [6] = Enum.QualityLevel.Level10,
+    [7] = Enum.QualityLevel.Level12,
+    [8] = Enum.QualityLevel.Level15,
+    [9] = Enum.QualityLevel.Level18,
+    [10] = Enum.QualityLevel.Level21,
+}
+
+local function captureOrigGfxQuality()
+    if OrigSavedQuality == nil then
         pcall(function()
-            if o.GlobalShadows ~= nil then Lighting.GlobalShadows = o.GlobalShadows end
-            if o.ShadowSoftness ~= nil then Lighting.ShadowSoftness = o.ShadowSoftness end
+            local ugs = UserSettings():GetService("UserGameSettings")
+            if ugs then OrigSavedQuality = ugs.SavedQualityLevel end
+        end)
+    end
+    if OrigRenderQuality == nil then
+        local rs = renderingSettings()
+        if rs then
+            pcall(function() OrigRenderQuality = rs.QualityLevel end)
+            pcall(function() OrigRenderDetail = rs.MeshPartDetailLevel end)
+        end
+    end
+end
+
+local function applyRobloxGfxLevel(lvl)
+    captureOrigGfxQuality()
+    local savedEnum = SAVED_QUALITY_MAP[lvl]
+    local renderEnum = RENDER_QUALITY_MAP[lvl]
+    if savedEnum then
+        pcall(function()
+            local ugs = UserSettings():GetService("UserGameSettings")
+            if ugs then ugs.SavedQualityLevel = savedEnum end
+        end)
+    end
+    if renderEnum then
+        local rs = renderingSettings()
+        if rs then
+            pcall(function() rs.QualityLevel = renderEnum end)
+        end
+    end
+end
+
+local function restoreRobloxGfxLevel()
+    if OrigSavedQuality ~= nil then
+        pcall(function()
+            local ugs = UserSettings():GetService("UserGameSettings")
+            if ugs then ugs.SavedQualityLevel = OrigSavedQuality end
+        end)
+    end
+    if OrigRenderQuality ~= nil then
+        local rs = renderingSettings()
+        if rs then
+            pcall(function() rs.QualityLevel = OrigRenderQuality end)
+            if OrigRenderDetail ~= nil then
+                pcall(function() rs.MeshPartDetailLevel = OrigRenderDetail end)
+            end
+        end
+    end
+end
+
+local function muteLightingChild(e)
+    if isShaderObject(e) then return end
+    if e:IsA("PostEffect") then
+        setProp(e, "Enabled", false)
+    elseif e:IsA("Atmosphere") then
+        if State.graySky then return end
+        setProp(e, "Density", 0)
+        setProp(e, "Haze", 0)
+        setProp(e, "Glare", 0)
+    end
+end
+
+applyLowEnv = function()
+    setProp(Lighting, "GlobalShadows", false)
+    setProp(Lighting, "EnvironmentDiffuseScale", 0)
+    setProp(Lighting, "EnvironmentSpecularScale", 0)
+    if not State.graySky then
+        pcall(function()
+            if Lighting.Brightness > 1.15 then setProp(Lighting, "Brightness", 1.15) end
+            if Lighting.ExposureCompensation > -0.1 then setProp(Lighting, "ExposureCompensation", -0.1) end
         end)
     end
 
-    if combat then
-        local nvC = f.nightVision and (nightFactor * 0.06) or 0
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC) * futureMult, 0.16, 0.65))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((p.envSpec - nightFactor * 0.02 + nvC * 0.5) * futureMult, 0.12, 0.55))
-    elseif f.reflect then
-        local refVal = math.clamp(cfg.envReflect + fpFactor * 0.10 + (p.envDiff - 0.38) * 0.45, 0, 1)
-        local nvBoost = f.nightVision and (nightFactor * 0.10) or 0
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.48 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.88))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.54 + nightFactor * 0.06 + nvBoost * 0.5) * futureMult, 0.14, 0.90))
-    elseif o then
-        pcall(function()
-            if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
-            if o.EnvironmentSpecularScale ~= nil then Lighting.EnvironmentSpecularScale = o.EnvironmentSpecularScale end
-        end)
+    for _, e in ipairs(Lighting:GetChildren()) do
+        pcall(muteLightingChild, e)
     end
 
     local terrain = workspace:FindFirstChildOfClass("Terrain")
     if terrain then
-        if not Fx.terrainBacked then
-            backup(terrain, TERRAIN_PROPS)
-            Fx.terrainBacked = true
-        end
-        if not combat and (State.Scenery.scenery == 3 or isFirstPerson or State.future) then
-            local waterRef = ((State.Scenery.scenery == 3) and 0.82 or (0.55 + 0.25 * fpFactor)) * (1 + futureBoost * 0.18)
-            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.9))
-            put(terrain, "WaterWaveSize", 0.18 + 0.06 * fpFactor)
-            put(terrain, "WaterWaveSpeed", 12 + 2 * fpFactor)
-            pcall(function() terrain.Decoration = true end)
-        else
-            restoreObj(terrain)
+        setProp(terrain, "WaterWaveSize", 0)
+        setProp(terrain, "WaterWaveSpeed", 0)
+        setProp(terrain, "WaterReflectance", 0)
+        setProp(terrain, "WaterTransparency", 0)
+        setProp(terrain, "Decoration", false)
+        for _, c in ipairs(terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                setProp(c, "Enabled", false)
+            end
         end
     end
 
-    pcall(function()
-        Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.26) or bloomInt, 0, 0.42)
-        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 26) or p.bloomSize) + math.floor(fpFactor * 2), 8, 34)
-        Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.24) or bloomThrVal
-
-        Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
-        Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
-        Fx.cc.Contrast = math.clamp(contrastVal, -1, 0.18)
-        Fx.cc.Saturation = math.clamp(satVal, -1, 1)
-        local tintCol = p.tint
-        if not combat and f.rays and p.sunGold then
-            tintCol = tintCol:Lerp(p.sunGold, 0.14 * math.clamp(dayFactor + duskFactor * 0.7, 0, 1))
+    if State.gfxLevel == "AUTO" then
+        captureOrigGfxQuality()
+        local rs = renderingSettings()
+        if rs then
+            setProp(rs, "QualityLevel", Enum.QualityLevel.Level01)
+            setProp(rs, "MeshPartDetailLevel", Enum.MeshPartDetailLevel.Level04)
         end
-        if not combat then
-            tintCol = tintCol:Lerp(Color3.fromRGB(204, 220, 250), nightFactor * 0.24)
-            if sunsetFactor > 0.03 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(255, 224, 134), math.clamp(sunsetFactor * (0.26 + 0.09 * sceneLevel), 0, 0.56))
-            elseif blueMoonFactor > 0.03 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(136, 190, 255), math.clamp(blueMoonFactor * (0.34 + 0.08 * sceneLevel), 0, 0.58))
-            end
-            if fpFactor > 0 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(255, 250, 238), 0.08 * fpFactor)
-            end
-        else
-            local moonBlue = Color3.fromRGB(184, 214, 252)
-            local sunsetTint = Color3.fromRGB(255, 224, 146)
-            tintCol = tintCol:Lerp(moonBlue, nightFactor * 0.22)
-            if sunsetFactor > 0.03 then
-                tintCol = tintCol:Lerp(sunsetTint, sunsetFactor * 0.26)
-            elseif blueMoonFactor > 0.03 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
-            end
-        end
-        Fx.cc.TintColor = tintCol
-
-        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt > 0.005 or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.38)
-        Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
-
-        local useAA = (not combat) and f.aa and (p.dof or isFirstPerson)
-        Fx.dof.Enabled = useAA
-        Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 35)
-        Fx.dof.InFocusRadius = 180
-        Fx.dof.NearIntensity = 0
-        Fx.dof.FarIntensity = useAA and math.clamp(cfg.dofFar * 0.45 * (1 - fpFactor * 0.50), 0, 0.12) or 0
-    end)
-
-    local sky = Lighting:FindFirstChildOfClass("Sky")
-    if sky then
-        backup(sky, SKY_PROPS)
-        local so = Orig[sky]
-        local starTarget = combat and 2500 or ((State.Scenery.scenery == 3 and 4800) or (State.Scenery.scenery == 2 and 3400) or 2200)
-        local starBase = (so and tonumber(so.StarCount)) or tonumber(sky.StarCount) or 1500
-        if f.atmo and (nightFactor > 0.03 or combat) then
-            local weight = combat and math.max(nightFactor, 0.35) or nightFactor
-            local countVal = math.floor(math.max(starBase, starBase + (starTarget - starBase) * weight))
-            put(sky, "StarCount", math.clamp(countVal, 0, 5000))
-            put(sky, "CelestialBodiesShown", true)
-        elseif so then
-            pcall(function()
-                if so.StarCount ~= nil then sky.StarCount = so.StarCount end
-                if so.CelestialBodiesShown ~= nil then sky.CelestialBodiesShown = so.CelestialBodiesShown end
-            end)
-        end
-    end
-
-    if Fx.atm then
-        if f.atmo then
-            if p.autoFog then
-                local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
-                put(Fx.atm, "Density", dens)
-                put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
-                put(Fx.atm, "Haze", hz)
-                put(Fx.atm, "Color", fogCol)
-                put(Fx.atm, "Decay", decayCol)
-                local sunGlare = sunsetFactor * (0.04 + 0.03 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.30), 0.2, 3.0))
-                put(Fx.atm, "Glare", f.rays and (((p.glare or 0.06) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult) or 0.01)
-            else
-                put(Fx.atm, "Density", math.clamp(cfg.atmDensity + sunsetFactor * 0.03, 0, 1))
-                put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
-                put(Fx.atm, "Haze", math.min(p.atmHaze + sunsetFactor * 0.25, 1.35))
-                do
-                    local oa = Orig[Fx.atm]
-                    local baseColor = (oa and oa.Color) or Color3.fromRGB(204, 218, 238)
-                    local baseDecay = (oa and oa.Decay) or Fx.atm.Decay
-                    local colVal = baseColor
-                    local decCol = floorColor(baseDecay, Color3.fromRGB(150, 158, 176))
-                    if sunsetFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(255, 214, 112), sunsetFactor * (combat and 0.48 or 0.72))
-                        decCol = decCol:Lerp(Color3.fromRGB(232, 168, 84), sunsetFactor * (combat and 0.44 or 0.68))
-                    elseif blueMoonFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(122, 176, 252), blueMoonFactor * (combat and 0.52 or 0.74))
-                        decCol = decCol:Lerp(Color3.fromRGB(78, 124, 210), blueMoonFactor * (combat and 0.48 or 0.70))
-                    end
-                    put(Fx.atm, "Color", colVal)
-                    put(Fx.atm, "Decay", decCol)
-                end
-                put(Fx.atm, "Glare", f.rays and ((p.glare or 0.02) + sunsetFactor * 0.08) or 0)
-            end
-        elseif Fx.atmOwn then
-            pcall(function() Fx.atm.Density = 0 end)
-        else
-            restoreObj(Fx.atm)
-        end
-    end
-
-    muteBlur()
-end
-
-local Tamed = setmetatable({}, { __mode = "k" })
-
-local function restoreTamed()
-    for inst, props in pairs(Tamed) do
-        for n, v in pairs(props) do
-            pcall(function() inst[n] = v end)
-        end
-        Tamed[inst] = nil
     end
 end
 
-local function restoreAll()
-    restoreObj(Lighting)
-    local terrain = workspace:FindFirstChildOfClass("Terrain")
-    if terrain then restoreObj(terrain) end
-    local sky = Lighting:FindFirstChildOfClass("Sky")
-    if sky then restoreObj(sky) end
-    Fx.terrainBacked = false
-    for _, e in ipairs(Fx.muted) do restoreObj(e) end
-    Fx.muted = {}
-    destroyFx()
-    restoreTamed()
-    restoreTech()
-    State.lockVals = nil
+local function charModel(inst)
+    local p = inst.Parent
+    while p and p ~= workspace do
+        if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then return p end
+        p = p.Parent
+    end
+    return nil
 end
 
-local function setEnabled(on)
-    if on == State.enabled then return end
-    if on then
-        State.exitReason = nil
-        State.enabled = true
-        backup(Lighting, LIGHT_PROPS)
-        Fx.muted = {}
-        if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
-            startSunsetScan()
-        end
-        applyAll()
-        if State.future then applyTech() end
+local cachedChar = nil
+local WATER_FX_KEYWORDS = { "splash", "foam", "ripple", "wake", "bubble", "spray", "mist", "waterfall", "surf", "droplet" }
+local WATER_SURFACE_KEYWORDS = { "water", "sea", "ocean", "river", "lake", "pond", "pool", "wave" }
+
+local function nameHasKeyword(name, list)
+    local lo = string.lower(name)
+    for _, kw in ipairs(list) do
+        if string.find(lo, kw, 1, true) then return true end
+    end
+    return false
+end
+
+local function skipObject(inst)
+    if not CONFIG.LOW.INCLUDE_SELF then
+        local c = cachedChar or LocalPlayer.Character
+        if c and inst:IsDescendantOf(c) then return true end
+    end
+    if not CONFIG.LOW.INCLUDE_PLAYERS then
+        local m = charModel(inst)
+        if m and Players:GetPlayerFromCharacter(m) then return true end
+    end
+    return false
+end
+
+local function fadeSeq(seq, k)
+    local pts = {}
+    for _, kp in ipairs(seq.Keypoints) do
+        pts[#pts + 1] = NumberSequenceKeypoint.new(kp.Time, 1 - (1 - kp.Value) * k)
+    end
+    return NumberSequence.new(pts)
+end
+
+local function fade(inst)
+    local k = CONFIG.LOW.FAINT
+    local cls = inst.ClassName
+    if cls == "ParticleEmitter" then
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
+        setProp(inst, "Rate", inst.Rate * k)
+    elseif cls == "Beam" or cls == "Trail" then
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
+    elseif cls == "Smoke" then
+        setProp(inst, "Opacity", inst.Opacity * k)
+    elseif cls == "Fire" then
+        setProp(inst, "Size", math.max(2, inst.Size * 0.5))
+    elseif cls == "Sparkles" then
+        setProp(inst, "Enabled", false)
+    elseif cls == "Highlight" then
+        setProp(inst, "FillTransparency", 1 - (1 - inst.FillTransparency) * k)
+        setProp(inst, "OutlineTransparency", 1 - (1 - inst.OutlineTransparency) * k)
     else
-        State.enabled = false
-        restoreAll()
+        setProp(inst, "Brightness", inst.Brightness * 0.25)
+        setProp(inst, "Range", inst.Range * 0.5)
     end
 end
 
-local SKILL_CLASSES = {
-    ParticleEmitter = true, Beam = true, Trail = true,
-    PointLight = true, SpotLight = true, SurfaceLight = true,
-}
+local function hideEffect(inst)
+    local cls = inst.ClassName
+    if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" or cls == "Highlight" then
+        setProp(inst, "Enabled", false)
+    elseif cls == "Explosion" then
+        setProp(inst, "Visible", false)
+    else
+        setProp(inst, "Enabled", false)
+        setProp(inst, "Brightness", 0)
+    end
+end
 
 local function effectPosition(inst)
     local par = inst.Parent
@@ -905,213 +916,490 @@ local function effectPosition(inst)
     return nil
 end
 
-local function applySkillEnhancements(inst)
-    local c = State.Combat
-    local f = c.features
-    if Tamed[inst] then return end
-    local props = {}
-    local _, _, nightFactor = computeTimeProfile()
-    local nightBoost = 1 + nightFactor * 0.16
+local function nearPlayer(inst)
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return true end
+    local pos = effectPosition(inst)
+    if not pos then return false end
+    return (pos - root.Position).Magnitude <= CONFIG.LOW.FAINT_RADIUS
+end
 
-    if inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") then
-        local le = inst.LightEmission
-        props.LightEmission = le
-        local isAdditiveBlackBg = le >= 0.35
-        local targetLe = le
-        if f.skillLightOn and not isAdditiveBlackBg then
-            targetLe = math.clamp(targetLe * (0.76 + c.skillLight * 0.24) * nightBoost, 0, 0.94)
-        elseif f.skillLightOn and isAdditiveBlackBg then
-            targetLe = math.clamp(targetLe * (0.92 + c.skillLight * 0.08), 0.35, 1.0)
-        end
-        if f.tame and not isAdditiveBlackBg and targetLe > c.lightCap then
-            targetLe = c.lightCap
-        end
-        pcall(function() inst.LightEmission = targetLe end)
-        if f.tame and isAdditiveBlackBg and le > c.lightCap then
-            softenTransparency(inst, props, math.clamp((le - c.lightCap) / math.max(0.05, 1 - c.lightCap) * 0.22, 0, 0.28))
-        end
+local SAFE_SKIP_CLASSES = {
+    Script = true, LocalScript = true, ModuleScript = true,
+    RemoteEvent = true, RemoteFunction = true, BindableEvent = true, BindableFunction = true,
+    Humanoid = true, Animator = true, Sound = true,
+    Attachment = true, Weld = true, WeldConstraint = true, Motor6D = true, Snap = true,
+    Glue = true, ManualWeld = true, BodyVelocity = true, BodyPosition = true, BodyGyro = true,
+    BodyForce = true, BodyThrust = true, LinearVelocity = true, AngularVelocity = true,
+    AlignPosition = true, AlignOrientation = true, VectorForce = true, Torque = true,
+    BoolValue = true, IntValue = true, NumberValue = true, StringValue = true,
+    ObjectValue = true, CFrameValue = true, Vector3Value = true, Color3Value = true,
+    BrickColorValue = true, RayValue = true, Configuration = true, PackageLink = true,
+    ProximityPrompt = true, ClickDetector = true, TouchTransmitter = true,
+}
 
-        if f.skillDetailOn then
-            local detMult = math.clamp(c.skillDetail, 0.25, 2.2)
-            local sizeMult = math.min(1.08, 0.88 + detMult * 0.15)
-            if inst:IsA("ParticleEmitter") then
-                local okS, seq = pcall(function() return inst.Size end)
-                if okS and typeof(seq) == "NumberSequence" then
-                    props.Size = seq
-                    local kps = {}
-                    for idx, kp in ipairs(seq.Keypoints) do
-                        local val = math.max(0, kp.Value * sizeMult)
-                        local env = math.clamp(kp.Envelope * (0.76 + detMult * 0.11), 0, val)
-                        kps[idx] = NumberSequenceKeypoint.new(kp.Time, val, env)
-                    end
-                    pcall(function() inst.Size = NumberSequence.new(kps) end)
+local function reduce(inst)
+    if not LowGfx.active or Done[inst] or Counted[inst] or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    local cls = inst.ClassName
+
+    if EFFECT[cls] then
+        if Done[inst] then return end
+        Done[inst] = true
+        hideEffect(inst)
+        State.stripped = State.stripped + 1
+        return
+    end
+    local rule = STRIP[cls]
+    if rule then
+        if skipObject(inst) then return end
+        if not Done[inst] then
+            Done[inst] = true
+            State.stripped = State.stripped + 1
+        end
+        setProp(inst, rule[1], rule[2])
+        return
+    end
+    if inst:IsA("BasePart") and not inst:IsA("Terrain") then
+        if skipObject(inst) then return end
+        local isBoss = isSpecialBossObject(inst)
+        local isWaterFx = (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
+        local isWaterSurf = nameHasKeyword(inst.Name, WATER_SURFACE_KEYWORDS)
+        if isWaterFx then
+            if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+        elseif isWaterSurf then
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+        elseif isBoss and State.mode ~= "Scenery" then
+            if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+        else
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if State.mode == "Scenery" then
+                pcall(function()
+                    if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+                end)
+            end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") then
+                if inst.TextureID ~= "" and (inst.CanCollide or inst.Transparency == 0) then
+                    setProp(inst, "TextureID", "")
                 end
-                local okR, rate = pcall(function() return inst.Rate end)
-                if okR and typeof(rate) == "number" and rate > 0 then
-                    props.Rate = rate
-                    pcall(function() inst.Rate = math.clamp(rate * (0.82 + detMult * 0.16), 1, 190) end)
-                end
-            elseif inst:IsA("Beam") then
-                local okW0, w0 = pcall(function() return inst.Width0 end)
-                local okW1, w1 = pcall(function() return inst.Width1 end)
-                if okW0 and typeof(w0) == "number" then
-                    props.Width0 = w0
-                    pcall(function() inst.Width0 = math.max(0, w0 * sizeMult) end)
-                end
-                if okW1 and typeof(w1) == "number" then
-                    props.Width1 = w1
-                    pcall(function() inst.Width1 = math.max(0, w1 * sizeMult) end)
-                end
-            elseif inst:IsA("Trail") then
-                local okT, tr = pcall(function() return inst.Lifetime end)
-                if okT and typeof(tr) == "number" then
-                    props.Lifetime = tr
-                    pcall(function() inst.Lifetime = math.clamp(tr * (0.84 + detMult * 0.14), 0.05, 4) end)
+                if State.mode == "Scenery" then
+                    pcall(function()
+                        if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
+                            setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
+                        end
+                    end)
                 end
             end
+            if inst.Transparency < 1 and inst:FindFirstAncestorOfClass("Accessory") and charModel(inst) then
+                setProp(inst, "Transparency", 1)
+            end
         end
-    else
-        local br = inst.Brightness
-        props.Brightness = br
-        local targetBr = br
-        if f.skillLightOn then
-            targetBr = math.clamp(targetBr * (0.76 + c.skillLight * 0.24) * nightBoost, 0, 15)
+        if not Counted[inst] then
+            Counted[inst] = true
+            State.parts = State.parts + 1
         end
-        if f.tame and targetBr > c.lampCap then
-            targetBr = c.lampCap
+    elseif State.mode == "Scenery" then
+        if inst:IsA("Model") then
+            pcall(function()
+                if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
+                    setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh)
+                end
+            end)
+        elseif inst:IsA("DataModelMesh") then
+            pcall(function()
+                if inst:IsA("FileMesh") and inst.TextureId ~= "" then
+                    setProp(inst, "TextureId", "")
+                end
+            end)
         end
-        pcall(function() inst.Brightness = targetBr end)
+    end
+end
 
-        if f.skillDetailOn then
-            local okRg, rg = pcall(function() return inst.Range end)
-            if okRg and typeof(rg) == "number" then
-                props.Range = rg
-                pcall(function() inst.Range = math.max(0, rg * math.clamp(0.86 + c.skillDetail * 0.15, 0.5, 2.1)) end)
+local function push(inst)
+    LowGfx.tail = LowGfx.tail + 1
+    LowGfx.queue[LowGfx.tail] = inst
+end
+
+local function clearQueue()
+    LowGfx.queue, LowGfx.head, LowGfx.tail = {}, 1, 0
+    LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
+    LowGfx.sweeping = false
+    State.pending = 0
+end
+
+local function pushScan(inst)
+    LowGfx.scanTail = LowGfx.scanTail + 1
+    LowGfx.scanStack[LowGfx.scanTail] = inst
+end
+
+local function sweep()
+    clearQueue()
+    LowGfx.sweeping = true
+    for _, ch in ipairs(workspace:GetChildren()) do
+        push(ch)
+        pushScan(ch)
+    end
+    local cam = workspace.CurrentCamera
+    if cam then
+        for _, ch in ipairs(cam:GetChildren()) do
+            push(ch)
+            pushScan(ch)
+        end
+    end
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        pcall(muteLightingChild, ch)
+    end
+    State.pending = LowGfx.tail - LowGfx.head + 1
+end
+
+local function stepSweep(deadline)
+    if not LowGfx.sweeping then return end
+    local st = LowGfx.scanStack
+    local n = 0
+    while n < CONFIG.LOW.SWEEP_BUDGET and LowGfx.scanHead <= LowGfx.scanTail do
+        if os.clock() >= deadline then break end
+        local parentInst = st[LowGfx.scanHead]
+        st[LowGfx.scanHead] = nil
+        LowGfx.scanHead = LowGfx.scanHead + 1
+        n = n + 1
+        if parentInst and parentInst.Parent and not isShaderObject(parentInst) then
+            local children = parentInst:GetChildren()
+            for i = 1, #children do
+                local ch = children[i]
+                if not Done[ch] and not Counted[ch] then
+                    push(ch)
+                end
+                local cls = ch.ClassName
+                if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] and #ch:GetChildren() > 0 then
+                    pushScan(ch)
+                end
             end
         end
     end
-
-    Tamed[inst] = props
+    if LowGfx.scanHead > LowGfx.scanTail then
+        LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
+        LowGfx.sweeping = false
+    end
 end
 
-local function onDescendant(inst)
-    if not (alive and State.enabled and State.mode == "Combat") then return end
-    if not SKILL_CLASSES[inst.ClassName] then return end
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-    local pos = effectPosition(inst)
-    if not pos then return end
-    if (pos - root.Position).Magnitude > State.Combat.skillRadius then return end
-
-    State.skills = State.skills + 1
-    applySkillEnhancements(inst)
+local function processQueue()
+    cachedChar = LocalPlayer.Character
+    local budgetTime = (State.fps > 0 and State.fps < 22) and CONFIG.LOW.LOW_FPS_BUDGET or CONFIG.LOW.FRAME_TIME_BUDGET
+    local deadline = os.clock() + budgetTime
+    if LowGfx.sweeping then stepSweep(deadline) end
+    local q, n = LowGfx.queue, 0
+    while n < CONFIG.LOW.BUDGET and LowGfx.head <= LowGfx.tail do
+        if os.clock() >= deadline then break end
+        local inst = q[LowGfx.head]
+        q[LowGfx.head] = nil
+        LowGfx.head = LowGfx.head + 1
+        n = n + 1
+        if inst and inst.Parent then pcall(reduce, inst) end
+    end
+    if LowGfx.head > LowGfx.tail then
+        LowGfx.head, LowGfx.tail = 1, 0
+    end
+    local remScan = LowGfx.sweeping and math.max(0, LowGfx.scanTail - LowGfx.scanHead + 1) or 0
+    State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remScan)
 end
+
+local addedBurstFrame = 0
+local addedBurstCount = 0
+
+local function onAdded(inst)
+    if not LowGfx.active or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    local nowClock = os.clock()
+    if nowClock - addedBurstFrame > 0.016 then
+        addedBurstFrame = nowClock
+        addedBurstCount = 0
+    end
+    addedBurstCount = addedBurstCount + 1
+    if EFFECT[inst.ClassName] and addedBurstCount <= 8 then
+        if Done[inst] then return end
+        Done[inst] = true
+        if isSpecialBossObject(inst) then
+            hideEffect(inst)
+            State.stripped = State.stripped + 1
+        elseif nearPlayer(inst) then
+            fade(inst)
+            State.faint = State.faint + 1
+        else
+            hideEffect(inst)
+            State.stripped = State.stripped + 1
+        end
+    else
+        push(inst)
+    end
+end
+
+local function startClean(ram)
+    local key = State.level
+    Clean.active = true
+    Clean.level = key
+    Clean.base = ram
+    Clean.gain = 0
+    Clean.before = State.freed[key]
+    Clean.start = tick()
+    State.counts[key] = State.counts[key] + 1
+    State.lastClean[key] = os.date("%H:%M:%S")
+    pcall(pruneMods)
+    if type(collectgarbage) == "function" then
+        pcall(collectgarbage, "step", 250)
+    end
+    if not LowGfx.sweeping and LowGfx.head > LowGfx.tail and not (DeepScan and DeepScan.done) then
+        sweep()
+    end
+end
+
+local function updateClean(ram)
+    if not Clean.active then return end
+    Clean.gain = math.max(Clean.gain, Clean.base - ram)
+    State.freed[Clean.level] = Clean.before + Clean.gain
+    local elapsed = tick() - Clean.start
+    if (elapsed >= CONFIG.CLEAN.WINDOW and State.pending == 0) or elapsed >= CONFIG.CLEAN.MAX_WINDOW then
+        Clean.active = false
+        Clean.nextAllowed = tick() + CONFIG.CLEAN.COOLDOWN
+    end
+end
+
+local function startLow()
+    if LowGfx.active then return end
+    if LowGfx.restoring then
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+    end
+    LowGfx.active = true
+    applyLowEnv()
+    if DeepScan and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and applyDeepScanResults then
+        pcall(applyDeepScanResults)
+    else
+        sweep()
+        if DeepScan and #DeepScan.targets > 0 and applyDeepScanResults then pcall(applyDeepScanResults) end
+    end
+end
+
+local function stopLow(immediate)
+    LowGfx.active = false
+    clearQueue()
+    restoreAllMods(immediate)
+    if State.gfxLevel == "AUTO" then
+        pcall(restoreRobloxGfxLevel)
+    else
+        pcall(applyRobloxGfxLevel, State.gfxLevel)
+    end
+    State.stripped, State.faint, State.parts = 0, 0, 0
+end
+
+local function setLowGfx(on)
+    State.lowGfx = on and true or false
+    if State.modeSettings and State.modeSettings[State.mode] then
+        State.modeSettings[State.mode].lowGfx = State.lowGfx
+    end
+    if State.lowGfx and State.enabled then
+        if LowGfx.restoring then
+            stopLow(true)
+        end
+        startLow()
+    else
+        Clean.active = false
+        stopLow(true)
+    end
+    if refreshUI then pcall(refreshUI) end
+end
+
+local function applyEnabled(on)
+    State.enabled = on and true or false
+    if State.enabled then
+        applyFps()
+        if State.lowGfx then startLow() end
+    else
+        applyFps()
+        setRender3D(true)
+        State.overSince = nil
+        Clean.active = false
+        stopLow(true)
+    end
+end
+
+local gui
+
+local function destroy()
+    if not alive then return end
+    alive = false
+    for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+    table.clear(connections)
+    Clean.active = false
+    pcall(stopLow, true)
+    pcall(setGraySky, false)
+    setRender3D(true)
+    setFpsCap(ENV.BF_OrigFps)
+    pcall(restoreRobloxGfxLevel)
+    if gui then pcall(function() gui:Destroy() end) end
+    ENV.BF_Monitor = nil
+end
+
+local function onExit()
+    destroy()
+end
+
+ENV.BF_Monitor = { Destroy = destroy, State = State }
 
 track(workspace.DescendantAdded:Connect(function(inst)
-    pcall(onDescendant, inst)
+    if LowGfx.active then pcall(onAdded, inst) end
+end))
+
+track(Lighting.ChildAdded:Connect(function(e)
+    if LowGfx.active then
+        task.defer(function()
+            if LowGfx.active then pcall(muteLightingChild, e) end
+        end)
+    end
+    if State.graySky and (e:IsA("Sky") or e:IsA("Atmosphere")) then
+        task.defer(function()
+            if not State.graySky then return end
+            if e:IsA("Sky") then pcall(applyGrayToSkyObj, e)
+            elseif e:IsA("Atmosphere") then pcall(applyGrayToAtmosphere, e) end
+        end)
+    end
 end))
 
 track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
-    if alive and State.enabled then
-        pcall(applyAll)
+    if alive and State.graySky then
+        pcall(applyGrayLightingFloor)
     end
 end))
-
-task.spawn(function()
-    while alive do
-        task.wait(0.2)
-        if not alive then break end
-        if State.enabled and State.mode == "Combat" then
-            pcall(function()
-                local o = Orig[Lighting]
-                local p = PRESETS.Combat
-                if State.Combat.lock and State.lockVals then
-                    Lighting.Brightness = math.clamp(State.lockVals.b, 0, 6)
-                    Lighting.ExposureCompensation = math.clamp(State.lockVals.e, -3, 3)
-                    Lighting.ClockTime = State.lockVals.clock
-                elseif o then
-                    local t = tick()
-                    local k = (math.sin(t * 0.35) + 1) / 2
-                    local _, _, nightFactor = computeTimeProfile()
-                    local cf = State.Combat.features
-                    local t3 = cf.sunset and SunsetScan.done and SunsetScan.tier == 3
-                    local rawSun = computeSunsetFactor()
-                    local sunOk = cf.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
-                    local sunsetFactor = (t3 and cf.warmSunFixed) and 0.88 or (sunOk and rawSun or 0)
-                    local blueMoonFactor = (t3 and cf.blueMoonFixed) and 0.90 or 0
-                    if o.ColorShift_Top then
-                        local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), k * 0.40)
-                        baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), nightFactor * 0.30)
-                        if sunsetFactor > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 212, 84), sunsetFactor * 0.55)
-                        elseif blueMoonFactor > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * 0.62)
-                        end
-                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunsetFactor * 0.28 + blueMoonFactor * 0.28, 0, 0.72))
-                    end
-                    if Fx.cc and (cf.color or sunsetFactor > 0.03 or blueMoonFactor > 0.03) then
-                        local tc = p.tint:Lerp(Color3.fromRGB(242, 249, 255), ((math.sin(t * 0.25) + 1) / 2) * 0.40)
-                        tc = tc:Lerp(Color3.fromRGB(184, 214, 252), nightFactor * 0.22)
-                        if sunsetFactor > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(255, 224, 146), sunsetFactor * 0.26)
-                        elseif blueMoonFactor > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
-                        end
-                        Fx.cc.TintColor = tc
-                    end
-                    local sky = Lighting:FindFirstChildOfClass("Sky")
-                    if sky and State.Combat.features.atmo and nightFactor > 0.05 then
-                        local so = Orig[sky]
-                        local baseStars = (so and tonumber(so.StarCount)) or 2200
-                        local twinkle = 1 + 0.08 * math.sin(t * 3.1) * nightFactor
-                        sky.StarCount = math.clamp(math.floor(math.max(baseStars, 2500) * twinkle), 0, 5000)
-                    end
-                end
-            end)
-        elseif State.enabled and State.mode == "Scenery" then
-            pcall(applyAll)
-        end
-    end
-end)
 
 do
     local frames, last = 0, tick()
     track(RunService.Heartbeat:Connect(function()
         frames = frames + 1
-    end))
-    task.spawn(function()
-        while alive do
-            task.wait(0.5)
-            if not alive then break end
-            local now = tick()
-            State.fps = frames / math.max(0.001, now - last)
+        local now = tick()
+        if now - last >= CONFIG.FPS_SAMPLE then
+            State.fps = frames / (now - last)
             frames, last = 0, now
-            local ok, v = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
-            State.ram = ok and tonumber(v) or 0
         end
+        if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
+    end))
+end
+
+local saveSettings
+local teleportQueued = false
+
+local function getQueueOnTeleport()
+    if type(queue_on_teleport) == "function" then return queue_on_teleport end
+    if type(queueonteleport) == "function" then return queueonteleport end
+    if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
+    if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    return nil
+end
+
+local function queueAutoLoad()
+    if not State.autoLoad or teleportQueued then return end
+    local qot = getQueueOnTeleport()
+    if not qot then return end
+    local code = nil
+    if type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
+        code = ENV.BF_Monitor_AutoLoadCode
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, path)
+            if okEx and ex then
+                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
+                break
+            end
+        end
+    end
+    if code then
+        teleportQueued = true
+        pcall(qot, code)
+    end
+end
+
+pcall(function()
+    track(LocalPlayer.OnTeleport:Connect(function(state)
+        if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
+            if State.autoLoad then
+                if saveSettings then pcall(saveSettings) end
+                queueAutoLoad()
+            end
+        elseif state == Enum.TeleportState.Failed then
+            teleportQueued = false
+        end
+    end))
+end)
+
+pcall(function()
+    track(game.Close:Connect(onExit))
+end)
+pcall(function()
+    if type(game.BindToClose) == "function" then
+        game:BindToClose(onExit)
+    end
+end)
+
+pcall(function()
+    local VirtualUser = game:GetService("VirtualUser")
+    track(LocalPlayer.Idled:Connect(function()
+        if not alive or not CONFIG.ANTI_AFK then return end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end))
+end)
+
+if CONFIG.AUTO_STOP then
+    pcall(function()
+        track(Players.PlayerRemoving:Connect(function(p)
+            if p == LocalPlayer then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
+            if not parent then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(GuiService.ErrorMessageChanged:Connect(function(msg)
+            if tostring(msg) ~= "" then onExit() end
+        end))
+    end)
+    pcall(function()
+        track(game:GetService("NetworkClient").ChildRemoved:Connect(onExit))
+    end)
+    task.spawn(function()
+        pcall(function()
+            local overlay = CoreGui:WaitForChild("RobloxPromptGui", 5):WaitForChild("promptOverlay", 5)
+            if not alive then return end
+            track(overlay.ChildAdded:Connect(function(child)
+                if child.Name == "ErrorPrompt" then onExit() end
+            end))
+        end)
     end)
 end
 
 local C = {
-    bg = Color3.fromRGB(15, 17, 24),
-    card = Color3.fromRGB(23, 26, 37),
-    bar = Color3.fromRGB(29, 33, 47),
-    btn = Color3.fromRGB(44, 49, 67),
-    input = Color3.fromRGB(14, 17, 26),
-    on = Color3.fromRGB(26, 134, 84),
-    off = Color3.fromRGB(165, 52, 60),
-    sel = Color3.fromRGB(54, 108, 216),
-    reset = Color3.fromRGB(184, 112, 26),
+    bg = Color3.fromRGB(18, 19, 26), bar = Color3.fromRGB(28, 30, 40),
+    card = Color3.fromRGB(24, 26, 36), btn = Color3.fromRGB(44, 48, 64),
+    on = Color3.fromRGB(34, 120, 76), off = Color3.fromRGB(150, 50, 56),
+    sel = Color3.fromRGB(52, 96, 190), reset = Color3.fromRGB(184, 112, 26),
     save = Color3.fromRGB(42, 118, 152),
-    stroke = Color3.fromRGB(80, 88, 118),
-    text = Color3.fromRGB(244, 246, 253),
-    sub = Color3.fromRGB(170, 180, 204),
+    text = Color3.fromRGB(230, 232, 240), dim = Color3.fromRGB(160, 165, 185),
 }
-local FONT = Enum.Font.GothamMedium
-local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 704, 650
-local SUB_W, SUB_H = 236, 408
+local FONT = Enum.Font.SourceSansSemibold
+local PANEL_W, PANEL_H = 590, 360
+local SUB_W, SUB_H_COLLAPSED, SUB_H_EXPANDED = 264, 236, 502
+local START_POS = UDim2.fromOffset(60, 40)
+local SUB_START_POS = UDim2.fromOffset(666, 40)
+local MINI_POS = UDim2.fromOffset(8, 64)
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -1120,22 +1408,8 @@ local function new(class, props, parent)
     return o
 end
 
-local function formatInGameAge()
-    local elapsed = math.max(0, math.floor(os.clock() - startClock))
-    local hours = math.floor(elapsed / 3600)
-    local mins = math.floor((elapsed % 3600) / 60)
-    local secs = elapsed % 60
-    if hours > 0 then
-        return ("%d giờ %02d phút"):format(hours, mins)
-    elseif mins > 0 then
-        return ("%d phút %02d giây"):format(mins, secs)
-    else
-        return ("%d giây"):format(secs)
-    end
-end
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "KATO_" .. HttpService:GenerateGUID(false):sub(1, 6)
+gui = Instance.new("ScreenGui")
+gui.Name = "BFM_" .. HttpService:GenerateGUID(false):sub(1, 6)
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
@@ -1162,97 +1436,8 @@ track(gui.AncestryChanged:Connect(function(_, parent)
     end
 end))
 
-local function destroy()
-    if not alive and not ENV.Kato_Shader then return end
-    alive = false
-    for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
-    table.clear(connections)
-    State.enabled = false
-    restoreAll()
-    setFpsTarget(nil)
-    pcall(function() gui:Destroy() end)
-    ENV.Kato_Shader = nil
-end
-
-local saveGraphicsSettings
-local teleportQueued = false
-
-local function getQueueOnTeleport()
-    if type(queue_on_teleport) == "function" then return queue_on_teleport end
-    if type(queueonteleport) == "function" then return queueonteleport end
-    if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
-    if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
-    return nil
-end
-
-local function queueAutoLoad()
-    if not State.autoLoad or teleportQueued then return end
-    local qot = getQueueOnTeleport()
-    if not qot then return end
-    local code = nil
-    if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
-        code = ENV.Kato_Shader_AutoLoadCode
-    elseif type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
-            local okEx, ex = pcall(isfile, path)
-            if okEx and ex then
-                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
-                break
-            end
-        end
-    end
-    if code then
-        teleportQueued = true
-        pcall(qot, code)
-    end
-end
-
-pcall(function()
-    track(LocalPlayer.OnTeleport:Connect(function(state)
-        if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            if State.autoLoad then
-                if saveGraphicsSettings then pcall(saveGraphicsSettings) end
-                queueAutoLoad()
-            end
-        elseif state == Enum.TeleportState.Failed then
-            teleportQueued = false
-        end
-    end))
-end)
-pcall(function()
-    track(game.Close:Connect(function() destroy() end))
-end)
-pcall(function()
-    if type(game.BindToClose) == "function" then
-        game:BindToClose(function() destroy() end)
-    end
-end)
-pcall(function()
-    local VirtualUser = game:GetService("VirtualUser")
-    track(LocalPlayer.Idled:Connect(function()
-        if not alive or not CONFIG.ANTI_AFK then return end
-        pcall(function()
-            VirtualUser:CaptureController()
-            VirtualUser:ClickButton2(Vector2.new())
-        end)
-    end))
-end)
-if CONFIG.AUTO_STOP then
-    pcall(function()
-        track(Players.PlayerRemoving:Connect(function(p)
-            if p == LocalPlayer then destroy() end
-        end))
-    end)
-    pcall(function()
-        track(LocalPlayer.AncestryChanged:Connect(function(_, parent)
-            if not parent then destroy() end
-        end))
-    end)
-    pcall(function()
-        track(GuiService.ErrorMessageChanged:Connect(function(msg)
-            if tostring(msg) ~= "" then destroy() end
-        end))
-    end)
+local function isPointer(t)
+    return t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1
 end
 
 local function place(target, x, y)
@@ -1266,232 +1451,554 @@ local function place(target, x, y)
     target.Position = UDim2.fromOffset(x, y)
 end
 
+local function makeDraggable(handle, target, onTap)
+    local active, dragStart, startPos, moved = nil, nil, nil, false
+    local function mine(i, mouseType)
+        if i == active then return true end
+        return active and active.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == mouseType
+    end
+    track(handle.InputBegan:Connect(function(i)
+        if not isPointer(i.UserInputType) then return end
+        active, dragStart, startPos, moved = i, i.Position, target.Position, false
+    end))
+    track(UserInputService.InputChanged:Connect(function(i)
+        if not active then return end
+        if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+        if i.UserInputType == Enum.UserInputType.Touch and i ~= active then return end
+        local dx, dy = i.Position.X - dragStart.X, i.Position.Y - dragStart.Y
+        if not moved and math.abs(dx) + math.abs(dy) < 10 then return end
+        moved = true
+        place(target, startPos.X.Offset + dx, startPos.Y.Offset + dy)
+    end))
+    track(UserInputService.InputEnded:Connect(function(i)
+        if not active then return end
+        if not (mine(i, Enum.UserInputType.MouseButton1) or (active.UserInputType == Enum.UserInputType.Touch and i.UserInputType == Enum.UserInputType.Touch)) then
+            return
+        end
+        local wasMoved = moved
+        active = nil
+        moved = false
+        if onTap and not wasMoved then pcall(onTap) end
+    end))
+end
+
+local function onClick(b, _, fn)
+    track(b.Activated:Connect(function()
+        pcall(fn)
+    end))
+end
+
 local main = new("Frame", {
-    Name = "Main",
-    Size = UDim2.fromOffset(MAIN_W, MAIN_H),
-    Position = UDim2.fromOffset(24, 42),
-    BackgroundColor3 = C.bg,
-    BorderSizePixel = 0,
-    Active = true,
+    Name = "Main", Size = UDim2.fromOffset(PANEL_W, PANEL_H), Position = START_POS,
+    BackgroundColor3 = C.bg, BorderSizePixel = 0, Active = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 12) }, main)
-new("UIStroke", { Color = C.stroke, Thickness = 1.5 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, main)
+new("UIStroke", { Color = Color3.fromRGB(70, 74, 96), Thickness = 1 }, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
-local titleBar = new("Frame", {
-    Name = "TitleBar",
-    Size = UDim2.new(1, 0, 0, 44),
-    BackgroundColor3 = C.bar,
-    BorderSizePixel = 0,
+local titleBar = new("TextButton", {
+    Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = C.bar, BorderSizePixel = 0,
+    Font = FONT, TextSize = 17, TextColor3 = C.text, AutoButtonColor = false,
+    Text = "  KATO MONITOR AFK  (kéo để di chuyển)", TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 12) }, titleBar)
-new("Frame", {
-    Size = UDim2.new(1, 0, 0, 12),
-    Position = UDim2.new(0, 0, 1, -12),
-    BackgroundColor3 = C.bar,
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, titleBar)
+
+local pinnedNotice = new("TextLabel", {
+    Name = "PinnedNotice",
+    Position = UDim2.fromOffset(8, 38),
+    Size = UDim2.new(1, -16, 0, 26),
+    BackgroundColor3 = Color3.fromRGB(28, 34, 52),
     BorderSizePixel = 0,
-}, titleBar)
-
-new("TextLabel", {
-    Position = UDim2.fromOffset(14, 0),
-    Size = UDim2.new(1, -110, 1, 0),
-    BackgroundTransparency = 1,
-    Font = FONT_BOLD,
-    TextSize = 18,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextTruncate = Enum.TextTruncate.AtEnd,
-    Text = "KATO SHADER GAME",
-}, titleBar)
-
-new("TextLabel", {
-    Position = UDim2.new(1, -98, 0, 0),
-    Size = UDim2.fromOffset(86, 44),
-    BackgroundTransparency = 1,
     Font = FONT,
-    TextSize = 14,
-    TextColor3 = C.sub,
-    TextXAlignment = Enum.TextXAlignment.Right,
-    Text = "Kéo để dời",
-}, titleBar)
-
-local scroll = new("ScrollingFrame", {
-    Name = "ContentScroll",
-    Position = UDim2.fromOffset(10, 52),
-    Size = UDim2.fromOffset(414, 590),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 6,
-    ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
-    CanvasSize = UDim2.fromOffset(0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-    ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+    TextSize = 12,
+    TextWrapped = true,
+    TextColor3 = Color3.fromRGB(255, 224, 130),
+    TextXAlignment = Enum.TextXAlignment.Center,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    Text = "Có hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)",
 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, pinnedNotice)
 
-new("UIListLayout", {
-    SortOrder = Enum.SortOrder.LayoutOrder,
-    Padding = UDim.new(0, 10),
-}, scroll)
-new("UIPadding", {
-    PaddingRight = UDim.new(0, 6),
-    PaddingBottom = UDim.new(0, 14),
-}, scroll)
-
-local rightPanel = new("ScrollingFrame", {
-    Name = "RightPerfPanel",
-    Position = UDim2.fromOffset(432, 52),
-    Size = UDim2.fromOffset(262, 590),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 6,
-    ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
-    CanvasSize = UDim2.fromOffset(0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-    ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
-}, main)
-new("UIListLayout", {
-    SortOrder = Enum.SortOrder.LayoutOrder,
-    Padding = UDim.new(0, 10),
-}, rightPanel)
-new("UIPadding", {
-    PaddingTop = UDim.new(0, 1),
-    PaddingLeft = UDim.new(0, 1),
-    PaddingRight = UDim.new(0, 8),
-    PaddingBottom = UDim.new(0, 14),
-}, rightPanel)
-
-local function makeCard(parent, order, height)
-    local f = new("Frame", {
-        LayoutOrder = order,
-        Size = UDim2.new(1, 0, 0, height),
-        BackgroundColor3 = C.card,
-        BorderSizePixel = 0,
-    }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 10) }, f)
-    new("UIStroke", { Color = Color3.fromRGB(52, 58, 78), Thickness = 1 }, f)
-    return f
+local function column(x, w)
+    return new("ScrollingFrame", {
+        Position = UDim2.fromOffset(x, 68), Size = UDim2.fromOffset(w, PANEL_H - 76),
+        BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
+        ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
+        CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+    }, main)
 end
+local left = column(8, 298)
+local right = column(314, PANEL_W - 322)
 
-local function makeRichLabel(parent, x, y, w, h, size)
+local function label(y, h, text, color)
     return new("TextLabel", {
-        Position = UDim2.fromOffset(x, y),
-        Size = UDim2.fromOffset(w, h),
-        BackgroundTransparency = 1,
-        Font = FONT,
-        TextSize = size or 16,
-        TextScaled = false,
-        RichText = true,
-        TextWrapped = true,
-        TextColor3 = C.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        Text = "",
-    }, parent)
+        Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(284, h),
+        BackgroundTransparency = 1, Font = FONT, TextSize = 15,
+        RichText = true, TextColor3 = color or C.text, TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center, Text = text,
+    }, left)
 end
 
-local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSize)
+local info = new("TextLabel", {
+    Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14, RichText = true, TextWrapped = true,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top, Text = "",
+}, right)
+
+local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
-        Position = UDim2.fromOffset(x, y),
-        Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = bgCol or C.btn,
-        BorderSizePixel = 0,
-        Font = FONT_BOLD,
-        TextSize = textSize or 16,
-        TextScaled = false,
-        TextWrapped = true,
-        TextColor3 = C.text,
-        Text = text,
-        AutoButtonColor = true,
-    }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
-    new("UIStroke", { Color = Color3.fromRGB(84, 92, 122), Thickness = 1 }, b)
-    track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+        TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
+    }, left)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+    onClick(b, left, fn)
     return b
 end
 
+local mini
+local subFrame
+local subScale
+local subStroke
+local subTitleBar
+local subScroll
+local subStatsCard
+local subActionCard
+local subInfo
+local subResetBtn
+local subSaveBtn
+local subExpandBtn
+local subExtraHolder
 local refreshUI
 
-local function serializeMode(cfg)
-    local featCopy = {}
-    for k, v in pairs(cfg.features) do
-        featCopy[k] = v and true or false
-    end
-    local out = {
-        bright = cfg.bright,
-        brightAuto = cfg.brightAuto and true or false,
-        contrast = cfg.contrast,
-        vibrance = cfg.vibrance,
-        shadowSoft = cfg.shadowSoft,
-        atmDensity = cfg.atmDensity,
-        features = featCopy,
-    }
-    if cfg.scenery ~= nil then
-        out.scenery = cfg.scenery
-        out.envReflect = cfg.envReflect
-        out.dofFar = cfg.dofFar
-    else
-        out.skillLight = cfg.skillLight
-        out.skillDetail = cfg.skillDetail
-        out.skillRadius = cfg.skillRadius
-        out.lightCap = cfg.lightCap
-        out.lampCap = cfg.lampCap
-        out.lock = cfg.lock and true or false
-    end
-    return out
+local function applySubVisuals()
+    if not subFrame then return end
+    local expanded = State.subExpanded
+    subFrame.BackgroundTransparency = expanded and 0.05 or 0.58
+    subTitleBar.BackgroundTransparency = expanded and 0.05 or 0.50
+    subStroke.Transparency = expanded and 0.12 or 0.45
+    subScroll.ScrollBarImageTransparency = expanded and 0.10 or 0.52
+    subStatsCard.BackgroundTransparency = expanded and 0.04 or 0.52
+    subActionCard.BackgroundTransparency = expanded and 0.04 or 0.52
+    subInfo.TextTransparency = expanded and 0 or 0.25
+    subResetBtn.BackgroundTransparency = 0.06
+    subResetBtn.TextTransparency = 0
+    subSaveBtn.BackgroundTransparency = 0.06
+    subSaveBtn.TextTransparency = 0
+    subExpandBtn.BackgroundTransparency = 0.06
+    subExpandBtn.TextTransparency = 0
 end
 
-local function applyLoadedMode(target, src)
-    if type(src) ~= "table" then return end
-    if type(src.brightAuto) == "boolean" then
-        target.brightAuto = src.brightAuto
+local function applySubLayout()
+    if not subFrame then return end
+    subExtraHolder.Visible = State.subExpanded
+    subExpandBtn.Text = State.subExpanded and "▲ Thu gọn điều khiển" or "▼ Mở rộng điều khiển"
+    subFrame.Size = UDim2.fromOffset(SUB_W, State.subExpanded and SUB_H_EXPANDED or SUB_H_COLLAPSED)
+    applySubVisuals()
+    place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
+end
+
+local function setHidden(v)
+    State.uiHidden = v and true or false
+    if State.uiHidden and gfxDropdown then gfxDropdown.Visible = false end
+    main.Visible = not State.uiHidden
+    if not State.uiHidden then
+        ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
+        gui.DisplayOrder = ENV.Kato_Z
     end
-    if tonumber(src.bright) and not target.brightAuto then
-        target.bright = math.clamp(tonumber(src.bright), -2, 2)
-    end
-    if tonumber(src.contrast) then target.contrast = math.clamp(tonumber(src.contrast), -0.8, 0.8) end
-    if tonumber(src.vibrance) then target.vibrance = math.clamp(tonumber(src.vibrance), -0.8, 0.8) end
-    if tonumber(src.shadowSoft) then target.shadowSoft = math.clamp(tonumber(src.shadowSoft), 0, 1) end
-    if tonumber(src.atmDensity) then target.atmDensity = math.clamp(tonumber(src.atmDensity), 0, 1) end
-    if target.scenery ~= nil then
-        if tonumber(src.scenery) then target.scenery = math.clamp(math.floor(tonumber(src.scenery)), 1, 3) end
-        if tonumber(src.envReflect) then target.envReflect = math.clamp(tonumber(src.envReflect), 0, 1) end
-        if tonumber(src.dofFar) then target.dofFar = math.clamp(tonumber(src.dofFar), 0, 0.5) end
-    else
-        if tonumber(src.skillLight) then target.skillLight = math.clamp(tonumber(src.skillLight), 0, 3) end
-        if tonumber(src.skillDetail) then target.skillDetail = math.clamp(tonumber(src.skillDetail), 0.25, 3) end
-        if tonumber(src.skillRadius) then target.skillRadius = math.clamp(math.floor(tonumber(src.skillRadius)), 10, 250) end
-        if tonumber(src.lightCap) then target.lightCap = math.clamp(tonumber(src.lightCap), 0.05, 1) end
-        if tonumber(src.lampCap) then target.lampCap = math.clamp(tonumber(src.lampCap), 0.2, 10) end
-        if type(src.lock) == "boolean" then target.lock = src.lock end
-    end
-    if type(src.features) == "table" then
-        for k, _ in pairs(target.features) do
-            if type(src.features[k]) == "boolean" then
-                target.features[k] = src.features[k]
-            end
+    if refreshUI then pcall(refreshUI) end
+end
+
+local function setSubOpen(v)
+    State.subOpen = v and true or false
+    if subFrame then
+        subFrame.Visible = State.subOpen
+        if State.subOpen then
+            applySubLayout()
         end
     end
+    if refreshUI then pcall(refreshUI) end
 end
 
-saveGraphicsSettings = function()
+local function actToggle() applyEnabled(not State.enabled) end
+local function actRender() setRender3D(not State.render3d) end
+local function actLow() setLowGfx(not State.lowGfx) end
+local function actAutoLoad()
+    State.autoLoad = not State.autoLoad
+    if saveSettings then pcall(saveSettings) end
+    if refreshUI then pcall(refreshUI) end
+end
+local function actGraySky()
+    setGraySky(not State.graySky)
+    if refreshUI then pcall(refreshUI) end
+end
+
+local DeepScan = {
+    scanning = false,
+    done = false,
+    elapsed = 0,
+    duration = 20,
+    total = 0,
+    models = 0,
+    fx = 0,
+    tex = 0,
+    token = 0,
+    targets = {},
+    savedCache = nil,
+}
+
+local function saveDeepScanCache()
+    DeepScan.savedCache = {
+        total = DeepScan.total,
+        models = DeepScan.models,
+        fx = DeepScan.fx,
+        tex = DeepScan.tex,
+        targets = DeepScan.targets,
+    }
+end
+
+local deepApplyToken = 0
+
+local function applyDeepScanResults()
+    if not (LowGfx.active and State.enabled) then return end
+    local targets = (DeepScan.savedCache and DeepScan.savedCache.targets) or DeepScan.targets
+    local n = #targets
+    if n == 0 then return end
+    deepApplyToken = deepApplyToken + 1
+    local myApplyToken = deepApplyToken
+    task.spawn(function()
+        local i = 1
+        while alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken and i <= n do
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016)
+            local step = 0
+            while i <= n and step < 60 and os.clock() < deadline do
+                local inst = targets[i]
+                i = i + 1
+                step = step + 1
+                if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
+                    if inst.Parent == Lighting then
+                        pcall(muteLightingChild, inst)
+                    elseif not Done[inst] and not Counted[inst] then
+                        reduce(inst)
+                    end
+                end
+            end
+            task.wait()
+        end
+        if alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken then
+            pcall(applyLowEnv)
+        end
+    end)
+end
+
+local function startDeepScan()
+    DeepScan.token = DeepScan.token + 1
+    local myToken = DeepScan.token
+    DeepScan.scanning = true
+    DeepScan.done = false
+    DeepScan.elapsed = 0
+    DeepScan.total = 0
+    DeepScan.models = 0
+    DeepScan.fx = 0
+    DeepScan.tex = 0
+    DeepScan.targets = {}
+    if refreshUI then pcall(refreshUI) end
+
+    task.spawn(function()
+        local bfs = {}
+        local head, tail = 1, 0
+        local function pushChildren(root)
+            if not root then return end
+            local ok, ch = pcall(function() return root:GetChildren() end)
+            if ok and type(ch) == "table" then
+                for i = 1, #ch do
+                    tail = tail + 1
+                    bfs[tail] = ch[i]
+                end
+            end
+        end
+        pushChildren(workspace)
+        pushChildren(Lighting)
+        pushChildren(workspace.CurrentCamera)
+
+        local startT = tick()
+        local lastUiT = 0
+
+        while alive and DeepScan.scanning and DeepScan.token == myToken do
+            local dt = tick() - startT
+            DeepScan.elapsed = math.min(DeepScan.duration, dt)
+            local budgetDeadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0012 or 0.0022)
+            local processed = 0
+            local maxBatch = (dt >= DeepScan.duration) and 220 or 95
+
+            while head <= tail and processed < maxBatch do
+                if dt < DeepScan.duration and os.clock() >= budgetDeadline then break end
+                local inst = bfs[head]
+                bfs[head] = nil
+                head = head + 1
+                processed = processed + 1
+                if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
+                    DeepScan.total = DeepScan.total + 1
+                    DeepScan.targets[#DeepScan.targets + 1] = inst
+                    local cls = inst.ClassName
+                    if cls == "Model" or inst:IsA("BasePart") then
+                        DeepScan.models = DeepScan.models + 1
+                    elseif EFFECT[cls] or inst:IsA("PostEffect") or cls == "Atmosphere" or cls == "Clouds" then
+                        DeepScan.fx = DeepScan.fx + 1
+                    elseif STRIP[cls] or inst:IsA("DataModelMesh") then
+                        DeepScan.tex = DeepScan.tex + 1
+                    end
+                    if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] then
+                        local okC, children = pcall(function() return inst:GetChildren() end)
+                        if okC and type(children) == "table" then
+                            for j = 1, #children do
+                                tail = tail + 1
+                                bfs[tail] = children[j]
+                            end
+                        end
+                    end
+                    if LowGfx.active and State.enabled then
+                        if inst.Parent == Lighting then
+                            pcall(muteLightingChild, inst)
+                        else
+                            pcall(reduce, inst)
+                        end
+                    end
+                end
+            end
+
+            if head > tail and dt >= DeepScan.duration then
+                DeepScan.scanning = false
+                DeepScan.done = true
+                saveDeepScanCache()
+                if State.enabled then
+                    if not State.lowGfx and setLowGfx then
+                        pcall(setLowGfx, true)
+                    elseif LowGfx.active then
+                        pcall(applyLowEnv)
+                    end
+                end
+                if refreshUI then pcall(refreshUI) end
+                break
+            end
+
+            if dt - lastUiT >= 0.6 then
+                lastUiT = dt
+                if #DeepScan.targets > 0 then saveDeepScanCache() end
+                if refreshUI then pcall(refreshUI) end
+            end
+            task.wait(0.03)
+        end
+    end)
+end
+
+local ModeScan = {
+    scanning = false,
+    done = false,
+    elapsed = 0,
+    duration = 15,
+    recommended = nil,
+    reason = "",
+    token = 0,
+    lastClock = nil,
+    clockDelta = 0,
+    sunDelta = 0,
+    lastSunY = nil,
+    fxCount = 0,
+    toolCount = 0,
+}
+
+local function startModeScan()
+    ModeScan.token = ModeScan.token + 1
+    local myToken = ModeScan.token
+    ModeScan.scanning = true
+    ModeScan.done = false
+    ModeScan.elapsed = 0
+    ModeScan.recommended = nil
+    ModeScan.reason = ""
+    ModeScan.clockDelta = 0
+    ModeScan.sunDelta = 0
+    ModeScan.fxCount = 0
+    ModeScan.toolCount = 0
+    pcall(function()
+        ModeScan.lastClock = Lighting.ClockTime
+        ModeScan.lastSunY = Lighting:GetSunDirection().Y
+    end)
+    if refreshUI then pcall(refreshUI) end
+
+    task.spawn(function()
+        local startT = tick()
+        while alive and ModeScan.scanning and ModeScan.token == myToken do
+            local dt = tick() - startT
+            ModeScan.elapsed = math.min(ModeScan.duration, dt)
+
+            pcall(function()
+                local curClock = Lighting.ClockTime
+                if ModeScan.lastClock ~= nil then
+                    local d = math.abs(curClock - ModeScan.lastClock)
+                    if d > 12 then d = 24 - d end
+                    ModeScan.clockDelta = ModeScan.clockDelta + d
+                end
+                ModeScan.lastClock = curClock
+
+                local sunY = Lighting:GetSunDirection().Y
+                if ModeScan.lastSunY ~= nil then
+                    ModeScan.sunDelta = ModeScan.sunDelta + math.abs(sunY - ModeScan.lastSunY)
+                end
+                ModeScan.lastSunY = sunY
+            end)
+
+            local fx, tools = 0, 0
+            pcall(function()
+                local top = workspace:GetChildren()
+                local lim = math.min(#top, 120)
+                for i = 1, lim do
+                    local o = top[i]
+                    local cls = o.ClassName
+                    if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" then
+                        fx = fx + 1
+                    elseif cls == "Folder" or cls == "Model" then
+                        local sub = o:GetChildren()
+                        for j = 1, math.min(#sub, 16) do
+                            local scls = sub[j].ClassName
+                            if scls == "ParticleEmitter" or scls == "Beam" or scls == "Trail" or scls == "Highlight" then
+                                fx = fx + 1
+                            end
+                        end
+                    end
+                end
+                local lp = Players.LocalPlayer
+                if lp then
+                    local bp = lp:FindFirstChildOfClass("Backpack")
+                    if bp then tools = tools + #bp:GetChildren() end
+                    if lp.Character then
+                        for _, ch in ipairs(lp.Character:GetChildren()) do
+                            if ch:IsA("Tool") then tools = tools + 1 end
+                        end
+                    end
+                end
+            end)
+            ModeScan.fxCount = math.max(ModeScan.fxCount, fx)
+            ModeScan.toolCount = math.max(ModeScan.toolCount, tools)
+
+            if dt >= ModeScan.duration then
+                ModeScan.scanning = false
+                ModeScan.done = true
+                local hasDayNight = (ModeScan.clockDelta > 0.01) or (ModeScan.sunDelta > 0.005)
+                if ModeScan.toolCount >= 2 or ModeScan.fxCount >= 18 then
+                    ModeScan.recommended = "Combat"
+                    ModeScan.reason = hasDayNight and "Nhiều chiêu thức + có ngày/đêm" or "Nhiều chiêu thức/hiệu ứng"
+                elseif hasDayNight then
+                    ModeScan.recommended = "Scenery"
+                    ModeScan.reason = "Ít chiêu thức, có chu kỳ ngày/đêm"
+                else
+                    ModeScan.recommended = "Scenery"
+                    ModeScan.reason = "Ít chiêu thức, ưu tiên giảm toàn map"
+                end
+                if refreshUI then pcall(refreshUI) end
+                break
+            end
+
+            if refreshUI then pcall(refreshUI) end
+            task.wait(1)
+        end
+    end)
+end
+
+local function actMode()
+    local oldMode = State.mode
+    local newMode = (oldMode == "Combat") and "Scenery" or "Combat"
+    if State.modeSettings then
+        State.modeSettings[oldMode] = {
+            lowGfx = State.lowGfx and true or false,
+            graySky = State.graySky and true or false,
+        }
+    end
+    Clean.active = false
+    pcall(stopLow, true)
+    pcall(setGraySky, false)
+    State.mode = newMode
+    local nextCfg = State.modeSettings and State.modeSettings[newMode] or { lowGfx = false, graySky = false }
+    if nextCfg.graySky then
+        pcall(setGraySky, true)
+    else
+        State.graySky = false
+    end
+    if nextCfg.lowGfx and State.enabled then
+        State.lowGfx = true
+        pcall(startLow)
+    else
+        State.lowGfx = nextCfg.lowGfx and true or false
+    end
+    if refreshUI then pcall(refreshUI) end
+end
+
+local gfxDropdown
+local gfxOptionBtns = {}
+
+local GFX_LEVEL_OPTIONS = {
+    { value = "AUTO", label = "Tự động (Auto)" },
+    { value = 1, label = "Mức 1 (Thấp nhất)" },
+    { value = 2, label = "Mức 2" },
+    { value = 3, label = "Mức 3" },
+    { value = 4, label = "Mức 4" },
+    { value = 5, label = "Mức 5 (Trung bình)" },
+    { value = 6, label = "Mức 6" },
+    { value = 7, label = "Mức 7" },
+    { value = 8, label = "Mức 8" },
+    { value = 9, label = "Mức 9" },
+    { value = 10, label = "Mức 10 (Cao nhất)" },
+}
+
+local function setGfxLevel(lvl)
+    State.gfxLevel = lvl
+    if lvl == "AUTO" then
+        restoreRobloxGfxLevel()
+    else
+        applyRobloxGfxLevel(lvl)
+    end
+    if gfxDropdown then gfxDropdown.Visible = false end
+    if refreshUI then pcall(refreshUI) end
+end
+
+local function toggleGfxDropdown()
+    if not gfxDropdown then return end
+    local nextState = not gfxDropdown.Visible
+    if nextState then
+        local yPos = math.clamp(108 - left.CanvasPosition.Y, 68, PANEL_H - 220)
+        gfxDropdown.Position = UDim2.fromOffset(154, yPos)
+    end
+    gfxDropdown.Visible = nextState
+    if refreshUI then pcall(refreshUI) end
+end
+
+saveSettings = function()
     local payload = {
         enabled = State.enabled,
-        mode = State.mode,
-        future = State.future,
-        subPanelOpen = State.subPanelOpen,
+        render3d = State.render3d,
+        lowGfx = State.lowGfx,
+        graySky = State.graySky,
+        level = State.level,
+        fpsMode = State.fpsMode,
+        customFps = State.customFps,
+        levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
+        subOpen = State.subOpen,
+        subExpanded = State.subExpanded,
         autoLoad = State.autoLoad,
         uiScaleMain = State.uiScaleMain,
         uiScaleSub = State.uiScaleSub,
-        fpsCustomActive = State.fpsCustomActive,
-        customFps = State.customFps,
-        Combat = serializeMode(State.Combat),
-        Scenery = serializeMode(State.Scenery),
+        mode = State.mode,
+        modeSettings = {
+            Combat = { lowGfx = State.modeSettings.Combat.lowGfx, graySky = State.modeSettings.Combat.graySky },
+            Scenery = { lowGfx = State.modeSettings.Scenery.lowGfx, graySky = State.modeSettings.Scenery.graySky },
+        },
+        gfxLevel = State.gfxLevel,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
-        ENV.Kato_Shader_SavedConfig = encoded
+        ENV.BF_Monitor_SavedConfig = encoded
         if type(writefile) == "function" then
             pcall(writefile, CONFIG.SAVE_FILE, encoded)
         end
@@ -1500,7 +2007,7 @@ saveGraphicsSettings = function()
     if refreshUI then pcall(refreshUI) end
 end
 
-local function loadGraphicsSettings()
+local function loadSavedSettings()
 pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
@@ -1512,362 +2019,209 @@ pcall(fit)
             end
         end
     end
-    if not raw and type(ENV.Kato_Shader_SavedConfig) == "string" then
-        raw = ENV.Kato_Shader_SavedConfig
+    if not raw and type(ENV.BF_Monitor_SavedConfig) == "string" then
+        raw = ENV.BF_Monitor_SavedConfig
     end
     if not raw then return end
 
     local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
     if not okDec or type(data) ~= "table" then return end
 
-    if type(data.enabled) == "boolean" then State.desiredEnabled = data.enabled end
-    if data.mode == "Combat" or data.mode == "Scenery" then State.mode = data.mode end
-    if type(data.future) == "boolean" then State.future = data.future end
-    if type(data.subPanelOpen) == "boolean" then State.subPanelOpen = data.subPanelOpen end
-    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
-    if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
-    if tonumber(data.uiScaleSub) then State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4) end
-    if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then
-        applyCustomFps(tonumber(data.customFps), data.fpsCustomActive)
-    end
-    applyLoadedMode(State.Combat, data.Combat)
-    applyLoadedMode(State.Scenery, data.Scenery)
-end
-
-local function setMode(m)
-    if State.mode ~= m then
-        State.lockVals = nil
-        if m == "Scenery" then
-            restoreTamed()
+    if type(data.levels) == "table" then
+        for _, k in ipairs({ "L1", "L2", "L3" }) do
+            local v = tonumber(data.levels[k])
+            if v then
+                State.levels[k] = math.clamp(math.floor(v), 200, 64000)
+            end
         end
     end
-    State.mode = m
-    applyAll()
-    refreshUI()
-end
-
-local function actToggle() setEnabled(not State.enabled); refreshUI() end
-local function actMode() setMode(State.mode == "Combat" and "Scenery" or "Combat") end
-local function actHide() State.hidden = not State.hidden; main.Visible = not State.hidden end
-
-local function actAutoLoad()
-    State.autoLoad = not State.autoLoad
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
-    refreshUI()
-end
-
-local function actSubPanel()
-    State.subPanelOpen = not State.subPanelOpen
-    refreshUI()
-end
-
-local function actFuture()
-    State.future = not State.future
-    applyTech()
-    if State.enabled then applyAll() end
-    refreshUI()
-end
-
-local function actSceneryCycle()
-    if State.mode ~= "Scenery" then return end
-    State.Scenery.scenery = (State.Scenery.scenery % 3) + 1
-    applyAll()
-    refreshUI()
-end
-
-local function actScenery(i)
-    if State.mode ~= "Scenery" then return end
-    State.Scenery.scenery = i
-    applyAll()
-    refreshUI()
-end
-
-local function actLock()
-    if State.mode ~= "Combat" then return end
-    State.Combat.lock = not State.Combat.lock
-    State.lockVals = nil
-    applyAll()
-    refreshUI()
-end
-
-local function actFeature(modeName, key)
-    if State.mode ~= modeName then return end
-    local cfg = State[modeName]
-    cfg.features[key] = not cfg.features[key]
-    if modeName == "Combat" and (key == "tame" or key == "skillLightOn" or key == "skillDetailOn") and not cfg.features[key] then
-        restoreTamed()
+    if data.level == "L1" or data.level == "L2" or data.level == "L3" then
+        State.level = data.level
     end
-    if key == "sunset" then
-        if cfg.features.sunset then
-            startSunsetScan()
+    if data.fpsMode == "DEFAULT" or data.fpsMode == "LOW" or data.fpsMode == "SUPER" or data.fpsMode == "CUSTOM" then
+        State.fpsMode = data.fpsMode
+    end
+    if tonumber(data.customFps) then
+        State.customFps = math.clamp(math.floor(tonumber(data.customFps)), CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX)
+    end
+    if type(data.lowGfx) == "boolean" then
+        State.lowGfx = data.lowGfx
+    end
+    if type(data.render3d) == "boolean" then
+        State.render3d = data.render3d
+    end
+    if type(data.graySky) == "boolean" then
+        State.graySky = data.graySky
+    end
+    if type(data.enabled) == "boolean" then
+        State.enabled = data.enabled
+    end
+    if type(data.subExpanded) == "boolean" then
+        State.subExpanded = data.subExpanded
+    end
+    if type(data.subOpen) == "boolean" then
+        State.subOpen = data.subOpen
+    end
+    if type(data.modeSettings) == "table" then
+        for _, m in ipairs({ "Combat", "Scenery" }) do
+            if type(data.modeSettings[m]) == "table" then
+                State.modeSettings[m].lowGfx = data.modeSettings[m].lowGfx == true
+                State.modeSettings[m].graySky = data.modeSettings[m].graySky == true
+            end
+        end
+    end
+    if data.mode == "Combat" or data.mode == "Scenery" then
+        State.mode = data.mode
+    end
+    if State.modeSettings and State.modeSettings[State.mode] then
+        if type(data.modeSettings) == "table" then
+            State.lowGfx = State.modeSettings[State.mode].lowGfx
+            State.graySky = State.modeSettings[State.mode].graySky
         else
-            SunsetScan.scanning = false
-            SunsetScan.done = false
-            SunsetScan.tier = 0
+            State.modeSettings[State.mode].lowGfx = State.lowGfx
+            State.modeSettings[State.mode].graySky = State.graySky
         end
-    elseif key == "warmSunFixed" and cfg.features.warmSunFixed then
-        cfg.features.blueMoonFixed = false
-    elseif key == "blueMoonFixed" and cfg.features.blueMoonFixed then
-        cfg.features.warmSunFixed = false
     end
-    applyAll()
-    refreshUI()
+    if data.gfxLevel == "AUTO" or (tonumber(data.gfxLevel) and tonumber(data.gfxLevel) >= 1 and tonumber(data.gfxLevel) <= 10) then
+        State.gfxLevel = (data.gfxLevel == "AUTO") and "AUTO" or math.floor(tonumber(data.gfxLevel))
+    end
+    if type(data.autoLoad) == "boolean" then
+        State.autoLoad = data.autoLoad
+    end
+    if tonumber(data.uiScaleMain) then
+        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if tonumber(data.uiScaleSub) then
+        State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
 end
 
-local function setFieldValue(modeName, field, rawVal, lo, hi, decimals)
-    local cfg = State[modeName]
-    local num = tonumber(rawVal)
-    if not num then
-        refreshUI()
-        return
-    end
-    local factor = 10 ^ (decimals or 2)
-    local clamped = math.clamp(math.floor(num * factor + 0.5) / factor, lo, hi)
-    if field == "bright" then
-        cfg.brightAuto = false
-    end
-    cfg[field] = clamped
-    if field == "bright" and modeName == "Combat" then
-        State.lockVals = nil
-    end
-    if modeName == "Combat" and (field == "skillLight" or field == "skillDetail" or field == "lightCap" or field == "lampCap") then
-        restoreTamed()
-    end
-    applyAll()
-    refreshUI()
-end
-
-local function adjustField(modeName, field, delta, lo, hi, decimals)
-    local cfg = State[modeName]
-    local baseVal = (field == "bright") and getEffectiveBright(cfg) or cfg[field]
-    setFieldValue(modeName, field, baseVal + delta, lo, hi, decimals)
-end
-
-local fit
+local levelBoxes = {}
+local fpsBox
+local subFpsBox
+local subLevelBoxes = {}
 
 local function actReset()
-    local cur = State.mode
-    State[cur] = makeModeSettings(cur)
+    applyEnabled(false)
+    setGraySky(false)
+    State.level = CONFIG.DEFAULT_LEVEL
+    State.fpsMode = CONFIG.DEFAULT_FPS_MODE
+    State.customFps = CONFIG.DEFAULT_CUSTOM
+    fpsBox.Text = tostring(State.customFps)
+    if subFpsBox then subFpsBox.Text = tostring(State.customFps) end
+    State.levels = copyLevels()
+    State.counts = { L1 = 0, L2 = 0, L3 = 0 }
+    State.freed = { L1 = 0, L2 = 0, L3 = 0 }
+    State.lastClean = {}
+    State.stripped, State.faint, State.parts = 0, 0, 0
+    State.lowGfx = false
     State.uiScaleMain = 1
     State.uiScaleSub = 1
-    if fit then pcall(fit) end
-    State.lockVals = nil
-    if cur == "Combat" then
-        restoreTamed()
-    end
-    if State.enabled then
-        applyAll()
-    end
-    refreshUI()
+    State.mode = "Combat"
+    State.modeSettings = {
+        Combat = { lowGfx = false, graySky = false },
+        Scenery = { lowGfx = false, graySky = false },
+    }
+    restoreRobloxGfxLevel()
+    State.gfxLevel = "AUTO"
+    if gfxDropdown then gfxDropdown.Visible = false end
+    Clean.nextAllowed = 0
+    for key, box in pairs(levelBoxes) do box.Text = tostring(State.levels[key]) end
+    for key, box in pairs(subLevelBoxes) do box.Text = tostring(State.levels[key]) end
+    place(main, START_POS.X.Offset, START_POS.Y.Offset)
+    place(subFrame, SUB_START_POS.X.Offset, SUB_START_POS.Y.Offset)
+    place(mini, MINI_POS.X.Offset, MINI_POS.Y.Offset)
+    setHidden(false)
+    setRender3D(true)
+    applyEnabled(true)
+    if refreshUI then pcall(refreshUI) end
 end
 
-local function buildNumberRow(parent, modeName, def, y)
-    local lbl = new("TextLabel", {
-        Position = UDim2.fromOffset(12, y),
-        Size = UDim2.fromOffset(146, 30),
-        BackgroundTransparency = 1,
-        Font = FONT_BOLD,
-        TextSize = 15,
-        TextColor3 = C.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        Text = def.name,
-    }, parent)
+local btnToggle = makeButton("", 0, 0, 142, 38, actToggle)
+local btnGfxLevel = makeButton("", 146, 0, 142, 38, toggleGfxDropdown)
+local btnRender = makeButton("", 0, 42, 142, 38, actRender)
+local btnLow = makeButton("", 146, 42, 142, 38, actLow)
+local btnGraySky = makeButton("", 0, 84, 142, 38, actGraySky)
+local btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
+btnSave.BackgroundColor3 = C.save
+local btnSubPanel = makeButton("", 0, 126, 142, 38, function()
+    setSubOpen(not State.subOpen)
+end)
+local btnAutoLoad = makeButton("", 146, 126, 142, 38, actAutoLoad)
+local btnMode = makeButton("", 0, 168, 142, 38, actMode)
+local btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, startModeScan)
+local btnDeepScan = makeButton("Quét toàn game", 0, 210, 288, 38, startDeepScan)
+local btnHide = makeButton("Ẩn UI", 0, 252, 288, 38, function() setHidden(not State.uiHidden) end)
 
-    local btnMinus = makeActionButton(parent, "-", 162, y, 42, 30, C.btn, function()
-        adjustField(modeName, def.field, -def.step, def.lo, def.hi, def.dec)
-    end, 19)
+label(296, 20, "CHẾ ĐỘ FPS", C.dim)
 
+local fpsButtons = {}
+for i, item in ipairs({
+    { "DEFAULT", "Mặc định" },
+    { "LOW", "Low " .. CONFIG.FPS_MODES.LOW },
+    { "SUPER", "Super Low " .. CONFIG.FPS_MODES.SUPER },
+    { "CUSTOM", "Tùy chỉnh" },
+}) do
+    local mode = item[1]
+    fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 318 + math.floor((i - 1) / 2) * 42, 142, 38,
+        function() setFpsMode(mode) end)
+end
+
+label(406, 34, "FPS tùy chỉnh (gõ số):", C.dim)
+fpsBox = new("TextBox", {
+    Position = UDim2.fromOffset(198, 406), Size = UDim2.fromOffset(90, 34),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
+    TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, fpsBox)
+track(fpsBox.FocusLost:Connect(function(enterPressed)
+    local n = tonumber(fpsBox.Text)
+    if n then
+        n = math.clamp(math.floor(n), CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX)
+        local edited = n ~= State.customFps
+        State.customFps = n
+        if enterPressed or edited then setFpsMode("CUSTOM") end
+    end
+    fpsBox.Text = tostring(State.customFps)
+end))
+
+label(446, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
+
+local levelButtons = {}
+for i, key in ipairs({ "L1", "L2", "L3" }) do
+    local x = (i - 1) * 97
+    levelButtons[key] = makeButton(key, x, 468, 94, 38, function()
+        if State.level == key then return end
+        State.level = key
+        State.overSince = nil
+        Clean.nextAllowed = 0
+    end)
     local box = new("TextBox", {
-        Position = UDim2.fromOffset(208, y),
-        Size = UDim2.fromOffset(104, 30),
-        BackgroundColor3 = C.input,
-        BorderSizePixel = 0,
-        Font = FONT_BOLD,
-        TextSize = 15,
-        TextColor3 = Color3.fromRGB(147, 197, 253),
-        ClearTextOnFocus = false,
-        Text = "",
-    }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
-    new("UIStroke", { Color = Color3.fromRGB(72, 82, 112), Thickness = 1 }, box)
-
+        Position = UDim2.fromOffset(x, 510), Size = UDim2.fromOffset(94, 34),
+        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
+        TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
+    }, left)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, box)
     track(box.FocusLost:Connect(function()
-        if not alive then return end
-        setFieldValue(modeName, def.field, box.Text, def.lo, def.hi, def.dec)
+        local n = tonumber(box.Text)
+        if n then
+            State.levels[key] = math.clamp(math.floor(n), 200, 64000)
+            State.overSince = nil
+        end
+        box.Text = tostring(State.levels[key])
     end))
-
-    local btnPlus = makeActionButton(parent, "+", 316, y, 66, 30, C.btn, function()
-        adjustField(modeName, def.field, def.step, def.lo, def.hi, def.dec)
-    end, 19)
-
-    def.label = lbl
-    def.btnMinus = btnMinus
-    def.box = box
-    def.btnPlus = btnPlus
+    levelBoxes[key] = box
 end
 
-local cardInfo = makeCard(scroll, 1, 144)
-local lblInfo = makeRichLabel(cardInfo, 12, 10, 380, 124, 16)
+label(548, 20, "chọn ngưỡng cảnh báo", C.dim)
+local btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 572, 288, 38, actReset)
+btnResetMain.BackgroundColor3 = C.reset
 
-local cardCtrl = makeCard(scroll, 2, 234)
-local btnPower = makeActionButton(cardCtrl, "", 10, 10, 186, 36, C.on, actToggle, 15)
-local btnMode  = makeActionButton(cardCtrl, "", 204, 10, 190, 36, C.sel, actMode, 15)
-
-local sceneButtons = {}
-for i = 1, 3 do
-    sceneButtons[i] = makeActionButton(cardCtrl, "Scenery " .. i, 10 + (i - 1) * 130, 54, 124, 36, C.btn, function() actScenery(i) end, 14)
-end
-local btnLock = makeActionButton(cardCtrl, "", 10, 54, 384, 36, C.btn, actLock, 15)
-
-local btnReset = makeActionButton(cardCtrl, "", 10, 98, 248, 38, C.reset, actReset, 14)
-makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 98, 128, 38, C.btn, actHide, 13)
-
-local btnSubPanel = makeActionButton(cardCtrl, "", 10, 144, 186, 38, C.sel, actSubPanel, 14)
-local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 204, 144, 190, 38, C.save, saveGraphicsSettings, 14)
-local btnAutoLoad = makeActionButton(cardCtrl, "", 10, 190, 384, 34, C.btn, actAutoLoad, 14)
-
-local combatStepDefs = {
-    { field = "bright", name = "Độ sáng", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
-    { field = "contrast", name = "Tương phản", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
-    { field = "vibrance", name = "Rực rỡ", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
-    { field = "skillLight", name = "Độ sáng chiêu", step = 0.1, lo = 0, hi = 3, dec = 2, fmt = "%.2f" },
-    { field = "skillDetail", name = "Chi tiết chiêu", step = 0.1, lo = 0.25, hi = 3, dec = 2, fmt = "%.2f" },
-    { field = "skillRadius", name = "Bán kính chiêu", step = 5, lo = 10, hi = 250, dec = 0, fmt = "%.0f" },
-    { field = "lightCap", name = "Giới hạn chói", step = 0.05, lo = 0.05, hi = 1, dec = 2, fmt = "%.2f" },
-    { field = "lampCap", name = "Giới hạn đèn", step = 0.1, lo = 0.2, hi = 10, dec = 2, fmt = "%.2f" },
-    { field = "shadowSoft", name = "Độ mềm bóng", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
-    { field = "atmDensity", name = "Khí quyển", step = 0.02, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
-}
-
-local sceneryStepDefs = {
-    { field = "bright", name = "Độ sáng 4K", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
-    { field = "contrast", name = "Tương phản 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
-    { field = "vibrance", name = "Rực rỡ 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
-    { field = "atmDensity", name = "Sương mù 4K", step = 0.02, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
-    { field = "shadowSoft", name = "Độ mềm bóng", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
-    { field = "envReflect", name = "Phản chiếu 4K", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
-    { field = "dofFar", name = "Khử răng cưa", step = 0.02, lo = 0, hi = 0.5, dec = 2, fmt = "%.2f" },
-}
-
-local cardAdjust = makeCard(scroll, 3, 402)
-new("TextLabel", {
-    Position = UDim2.fromOffset(12, 8),
-    Size = UDim2.fromOffset(380, 22),
-    BackgroundTransparency = 1,
-    Font = FONT_BOLD,
-    TextSize = 15,
-    TextColor3 = Color3.fromRGB(125, 211, 252),
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "THÔNG SỐ (GÕ SỐ HOẶC DÙNG +/-)",
-}, cardAdjust)
-
-for idx, def in ipairs(combatStepDefs) do
-    buildNumberRow(cardAdjust, "Combat", def, 34 + (idx - 1) * 36)
-end
-for idx, def in ipairs(sceneryStepDefs) do
-    buildNumberRow(cardAdjust, "Scenery", def, 34 + (idx - 1) * 36)
-end
-
-local cardFx = makeCard(scroll, 4, 228)
-new("TextLabel", {
-    Position = UDim2.fromOffset(12, 8),
-    Size = UDim2.fromOffset(380, 22),
-    BackgroundTransparency = 1,
-    Font = FONT_BOLD,
-    TextSize = 16,
-    TextColor3 = Color3.fromRGB(110, 231, 183),
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "HỆ THỐNG HIỆU ỨNG",
-}, cardFx)
-
-local combatToggles = {
-    { key = "bloom", name = "Bloom", x = 10, y = 34, w = 124 },
-    { key = "rays", name = "Tia nắng", x = 140, y = 34, w = 124 },
-    { key = "color", name = "Màu sắc", x = 270, y = 34, w = 124 },
-    { key = "atmo", name = "Khí quyển", x = 10, y = 72, w = 124 },
-    { key = "shadows", name = "Bóng đổ", x = 140, y = 72, w = 124 },
-    { key = "tame", name = "Giảm chói", x = 270, y = 72, w = 124 },
-    { key = "skillLightOn", name = "Sáng chiêu", x = 10, y = 110, w = 124 },
-    { key = "skillDetailOn", name = "Chi tiết", x = 140, y = 110, w = 124 },
-    { key = "sunset", name = "Hoàng hôn", x = 270, y = 110, w = 124 },
-    { key = "nightVision", name = "Nhìn đêm", x = 10, y = 148, w = 384 },
-}
-for _, d in ipairs(combatToggles) do
-    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Combat", d.key) end, 13)
-end
-
-local sceneryToggles = {
-    { key = "bloom", name = "Bloom 4K", x = 10, y = 34, w = 124 },
-    { key = "rays", name = "Nắng vàng", x = 140, y = 34, w = 124 },
-    { key = "color", name = "Màu sắc", x = 270, y = 34, w = 124 },
-    { key = "atmo", name = "Sương tự động", x = 10, y = 72, w = 124 },
-    { key = "shadows", name = "Đổ bóng", x = 140, y = 72, w = 124 },
-    { key = "reflect", name = "Phản chiếu", x = 270, y = 72, w = 124 },
-    { key = "aa", name = "Khử răng cưa", x = 10, y = 110, w = 124 },
-    { key = "sunset", name = "Hoàng hôn", x = 140, y = 110, w = 124 },
-    { key = "nightVision", name = "Nhìn đêm", x = 270, y = 110, w = 124 },
-}
-for _, d in ipairs(sceneryToggles) do
-    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Scenery", d.key) end, 13)
-end
-
-local btnFuture = makeActionButton(cardFx, "", 10, 186, 384, 32, C.btn, actFuture, 15)
-local btnWarmSunFixed = makeActionButton(cardFx, "", 10, 224, 189, 32, C.btn, function() actFeature(State.mode, "warmSunFixed") end, 12)
-local btnBlueMoonFixed = makeActionButton(cardFx, "", 205, 224, 189, 32, C.btn, function() actFeature(State.mode, "blueMoonFixed") end, 12)
-btnWarmSunFixed.Visible = false
-btnBlueMoonFixed.Visible = false
-
-local cardStats = makeCard(rightPanel, 1, 220)
-local lblPerfSum = makeRichLabel(cardStats, 12, 10, 230, 115, 15)
-
-local fpsDropdownOpen = false
-local fpsCustomBox = new("TextBox", {
-    Position = UDim2.fromOffset(12, 132),
-    Size = UDim2.fromOffset(192, 32),
-    BackgroundColor3 = C.input,
-    BorderSizePixel = 0,
-    Font = FONT_BOLD,
-    TextSize = 14,
-    TextColor3 = C.text,
-    ClearTextOnFocus = false,
-    Text = "Tùy chỉnh",
-}, cardStats)
-new("UICorner", { CornerRadius = UDim.new(0, 7) }, fpsCustomBox)
-new("UIStroke", { Color = Color3.fromRGB(72, 82, 112), Thickness = 1 }, fpsCustomBox)
-
-local btnFpsArrow = makeActionButton(cardStats, "▼", 208, 132, 34, 32, C.btn, function()
-    fpsDropdownOpen = not fpsDropdownOpen
-    refreshUI()
-end, 14)
-
-local fpsPresetButtons = {}
-for idx, val in ipairs(CONFIG.FPS_PRESETS) do
-    local b = makeActionButton(cardStats, val .. " FPS", 12, 168 + (idx - 1) * 30, 230, 26, C.btn, function()
-        applyCustomFps(val, true)
-        fpsDropdownOpen = false
-        refreshUI()
-    end, 13)
-    b.Visible = false
-    fpsPresetButtons[idx] = b
-end
-
-local cardUiSize = makeCard(rightPanel, 2, 102)
-new("TextLabel", {
-    Position = UDim2.fromOffset(12, 8),
-    Size = UDim2.fromOffset(230, 20),
-    BackgroundTransparency = 1,
-    Font = FONT_BOLD,
-    TextSize = 13,
-    TextColor3 = Color3.fromRGB(125, 211, 252),
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "KÍCH THƯỚC UI (50% - 140%)",
-}, cardUiSize)
-
+local fit
 local mainSizeLbl
 local subSizeLbl
 
-local function adjustShaderScale(which, delta)
+local function adjustUiScale(which, delta)
     if which == "main" then
         State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
     else
@@ -1877,247 +2231,374 @@ local function adjustShaderScale(which, delta)
     if refreshUI then pcall(refreshUI) end
 end
 
+label(616, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
+
 new("TextLabel", {
-    Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(92, 26),
-    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
-    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng chính:",
-}, cardUiSize)
-makeActionButton(cardUiSize, "-", 106, 34, 34, 26, C.btn, function() adjustShaderScale("main", -0.05) end, 16)
+    Position = UDim2.fromOffset(2, 640), Size = UDim2.fromOffset(116, 32),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
+}, left)
+makeButton("-", 122, 640, 44, 32, function() adjustUiScale("main", -0.05) end)
 mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(144, 34), Size = UDim2.fromOffset(60, 26),
-    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    Position = UDim2.fromOffset(170, 640), Size = UDim2.fromOffset(68, 32),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
-}, cardUiSize)
+}, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
-makeActionButton(cardUiSize, "+", 208, 34, 34, 26, C.btn, function() adjustShaderScale("main", 0.05) end, 16)
+makeButton("+", 242, 640, 46, 32, function() adjustUiScale("main", 0.05) end)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(12, 66), Size = UDim2.fromOffset(92, 26),
-    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
-    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng phụ:",
-}, cardUiSize)
-makeActionButton(cardUiSize, "-", 106, 66, 34, 26, C.btn, function() adjustShaderScale("sub", -0.05) end, 16)
+    Position = UDim2.fromOffset(2, 678), Size = UDim2.fromOffset(116, 32),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng phụ:",
+}, left)
+makeButton("-", 122, 678, 44, 32, function() adjustUiScale("sub", -0.05) end)
 subSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(144, 66), Size = UDim2.fromOffset(60, 26),
-    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    Position = UDim2.fromOffset(170, 678), Size = UDim2.fromOffset(68, 32),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
-}, cardUiSize)
+}, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
-makeActionButton(cardUiSize, "+", 208, 66, 34, 26, C.btn, function() adjustShaderScale("sub", 0.05) end, 16)
-
-local cardNotes = makeCard(rightPanel, 3, 0)
-cardNotes.AutomaticSize = Enum.AutomaticSize.Y
-cardNotes.ClipsDescendants = true
-new("UIPadding", {
-    PaddingTop = UDim.new(0, 10),
-    PaddingBottom = UDim.new(0, 12),
-    PaddingLeft = UDim.new(0, 12),
-    PaddingRight = UDim.new(0, 12),
-}, cardNotes)
-new("UIListLayout", {
-    SortOrder = Enum.SortOrder.LayoutOrder,
-    Padding = UDim.new(0, 6),
-}, cardNotes)
-
-new("TextLabel", {
-    LayoutOrder = 1,
-    Size = UDim2.new(1, 0, 0, 18),
-    BackgroundTransparency = 1,
-    Font = FONT_BOLD,
-    TextSize = 13,
-    TextColor3 = Color3.fromRGB(125, 211, 252),
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "GHI CHÚ",
-}, cardNotes)
-
-new("Frame", {
-    LayoutOrder = 2,
-    Size = UDim2.new(1, 0, 0, 1),
-    BackgroundColor3 = Color3.fromRGB(52, 58, 78),
+makeButton("+", 242, 678, 46, 32, function() adjustUiScale("sub", 0.05) end)
+gfxDropdown = new("Frame", {
+    Name = "GfxDropdown",
+    Position = UDim2.fromOffset(154, 108),
+    Size = UDim2.fromOffset(152, 214),
+    BackgroundColor3 = Color3.fromRGB(22, 26, 38),
     BorderSizePixel = 0,
-}, cardNotes)
+    Active = true,
+    Visible = false,
+    ZIndex = 60,
+    ClipsDescendants = true,
+}, main)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, gfxDropdown)
+new("UIStroke", { Color = Color3.fromRGB(108, 126, 178), Thickness = 1.4 }, gfxDropdown)
 
-new("TextLabel", {
-    LayoutOrder = 3,
-    Size = UDim2.new(1, 0, 0, 0),
-    AutomaticSize = Enum.AutomaticSize.Y,
+new("TextButton", {
+    Name = "TouchShield",
+    Size = UDim2.fromScale(1, 1),
     BackgroundTransparency = 1,
-    Font = FONT,
-    TextSize = 12,
-    LineHeight = 1.15,
-    TextScaled = false,
-    RichText = true,
-    TextWrapped = true,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextYAlignment = Enum.TextYAlignment.Top,
-    Text = table.concat({
-        '<b><font color="#fbbf24">- Script có thể áp dụng cho mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)</font></b>',
-        '- Chỉnh sửa: Hiện tại đang là bản mới nhất',
-        '- Combat: Tăng chất lượng hiệu ứng, độ chi tiết, độ sắc nét của chiêu thức, độ sáng của map, đổ bóng, ... (phù hợp cho các tựa game theo phong cách chiến đấu có nhiều chiêu thức, game nhập vai).',
-        '- Scenery 4K: Tăng toàn diện tất cả vào độ đẹp của map.',
-        '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 25%/ Scenery 4K - cấp 1 + 35%, cấp 2 + 42,5%, cấp 3 + 50%).',
-        '- Tính năng quét "HOÀNG HÔN" chỉ hoạt động khi bấm "ON": có công dụng tạo ánh nắng vàng dịu ấm trông giống thật và có 3 cấp độ hoàng hôn.',
-        '- Về 3 cấp độ lần lượt là:',
-        '- Cấp 1: Mốc cố định',
-        '- Khi quét ra cấp 1 ánh hoàng hôn sẽ theo giờ cố định đã được game đặt cố định tại 1 thời gian cụ thể.',
-        '- Cấp 2: Thời gian thực',
-        '- Khi quét ra cấp này ánh hoàng hôn sẽ chạy theo thời gian thực được đặt ở trong game và sẽ dựa vào game đó đặt giờ như nào để có thể hoạt động.',
-        '- Cấp 3: Tùy chỉnh',
-        '- Khi quét ra cấp này sẽ có thêm 2 nút bấm tùy chọn áp dụng cho bầu trời được cố định hiện tại (ban ngày/ban đêm/mặt trời/mặt trăng) hiện ra ở bảng bên trái dòng dưới cùng (Ánh nắng ấm/ Trăng xanh tỏa).',
-        '- Lưu ý khi sài "NÚT BẤM TÙY CHỌN" ở cấp 3: không bật cùng lúc cả 2 chế độ tránh bị ghi đè bầu trời lên nhau làm lỗi map, xấu map.',
-    }, "\n"),
-}, cardNotes)
+    Text = "",
+    Active = true,
+    AutoButtonColor = false,
+    ZIndex = 60,
+}, gfxDropdown)
 
-track(fpsCustomBox.Focused:Connect(function()
-    if State.customFps then
-        fpsCustomBox.Text = tostring(State.customFps)
-    elseif fpsCustomBox.Text == "Tùy chỉnh" then
-        fpsCustomBox.Text = ""
+local gfxScroll = new("ScrollingFrame", {
+    Name = "GfxScroll",
+    Position = UDim2.fromOffset(4, 4),
+    Size = UDim2.new(1, -8, 1, -8),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Active = true,
+    ScrollingEnabled = true,
+    ScrollBarThickness = 5,
+    ScrollBarImageColor3 = Color3.fromRGB(130, 146, 196),
+    CanvasSize = UDim2.fromOffset(0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ZIndex = 61,
+}, gfxDropdown)
+new("UIListLayout", {
+    Padding = UDim.new(0, 4),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, gfxScroll)
+
+for idx, item in ipairs(GFX_LEVEL_OPTIONS) do
+    local val = item.value
+    local optBtn = new("TextButton", {
+        Name = "GfxOpt_" .. tostring(val),
+        Size = UDim2.new(1, -6, 0, 28),
+        BackgroundColor3 = C.btn,
+        BorderSizePixel = 0,
+        Font = FONT,
+        TextSize = 13,
+        TextColor3 = C.text,
+        AutoButtonColor = false,
+        Active = true,
+            ZIndex = 62,
+        LayoutOrder = idx,
+        Text = item.label,
+    }, gfxScroll)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, optBtn)
+    onClick(optBtn, nil, function()
+        setGfxLevel(val)
+    end)
+    gfxOptionBtns[val] = optBtn
+end
+
+local function isPosInGfxDropdown(pos)
+    if not gfxDropdown or not gfxDropdown.Visible then return false end
+    local ap = gfxDropdown.AbsolutePosition
+    local as = gfxDropdown.AbsoluteSize
+    return pos.X >= ap.X and pos.X <= (ap.X + as.X) and pos.Y >= ap.Y and pos.Y <= (ap.Y + as.Y)
+end
+
+local activeGfxLockInputs = {}
+track(UserInputService.InputBegan:Connect(function(input)
+    if (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) and isPosInGfxDropdown(input.Position) then
+        activeGfxLockInputs[input] = true
+        left.ScrollingEnabled = false
+        right.ScrollingEnabled = false
+    end
+end))
+track(UserInputService.InputEnded:Connect(function(input)
+    if activeGfxLockInputs[input] then
+        activeGfxLockInputs[input] = nil
+        if next(activeGfxLockInputs) == nil then
+            left.ScrollingEnabled = true
+            right.ScrollingEnabled = true
+        end
     end
 end))
 
-track(fpsCustomBox.FocusLost:Connect(function()
-    if not alive then return end
-    local raw = fpsCustomBox.Text:match("%d+")
-    local num = tonumber(raw)
-    if num then
-        applyCustomFps(num, true)
-    elseif fpsCustomBox.Text == "" or fpsCustomBox.Text:lower() == "tùy chỉnh" then
-        applyCustomFps(nil, false)
-    end
-    refreshUI()
-end))
 
-local subPanel = new("Frame", {
-    Name = "SubCustomPanel",
-    Size = UDim2.fromOffset(SUB_W, SUB_H),
-    Position = UDim2.fromOffset(736, 42),
+subFrame = new("Frame", {
+    Name = "SubPanel",
+    Size = UDim2.fromOffset(SUB_W, SUB_H_COLLAPSED),
+    Position = SUB_START_POS,
     BackgroundColor3 = C.bg,
+    BackgroundTransparency = 0.58,
     BorderSizePixel = 0,
     Visible = false,
     Active = true,
-    ZIndex = 15,
+    ZIndex = 20,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 10) }, subPanel)
-new("UIStroke", { Color = C.stroke, Thickness = 1.5 }, subPanel)
-local subScale = new("UIScale", { Scale = 1 }, subPanel)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, subFrame)
+subStroke = new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1.3 }, subFrame)
+subScale = new("UIScale", { Scale = 1 }, subFrame)
 
-local subTitle = new("TextButton", {
-    Name = "SubTitleBar",
-    Text = "  BẢNG PHỤ (" .. CONFIG.KEYS.SubPanel.Name .. ")",
-    TextXAlignment = Enum.TextXAlignment.Left,
-    AutoButtonColor = false,
-    Size = UDim2.new(1, 0, 0, 34),
+subTitleBar = new("TextButton", {
+    Size = UDim2.new(1, 0, 0, 30),
     BackgroundColor3 = C.bar,
     BorderSizePixel = 0,
-    Font = FONT_BOLD,
+    Font = FONT,
     TextSize = 14,
     TextColor3 = C.text,
-    ZIndex = 16,
-}, subPanel)
-new("UICorner", { CornerRadius = UDim.new(0, 10) }, subTitle)
+    AutoButtonColor = false,
+    Text = "  BẢNG PHỤ AFK",
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 21,
+}, subFrame)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, subTitleBar)
 
-local subCloseBtn = makeActionButton(subTitle, "X", 204, 5, 24, 24, C.off, function()
-    State.subPanelOpen = false
-    refreshUI()
-end, 12)
-subCloseBtn.ZIndex = 17
+local subCloseBtn = new("TextButton", {
+    Position = UDim2.new(1, -28, 0, 3),
+    Size = UDim2.fromOffset(24, 24),
+    BackgroundColor3 = C.off,
+    BorderSizePixel = 0,
+    Font = FONT,
+    TextSize = 13,
+    TextColor3 = C.text,
+    Text = "X",
+    AutoButtonColor = true,
+    ZIndex = 22,
+}, subTitleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subCloseBtn)
+onClick(subCloseBtn, nil, function() setSubOpen(false) end)
 
-local subScroll = new("ScrollingFrame", {
-    Name = "SubScroll",
-    Position = UDim2.fromOffset(8, 40),
-    Size = UDim2.new(1, -16, 1, -48),
+subScroll = new("ScrollingFrame", {
+    Position = UDim2.fromOffset(8, 35),
+    Size = UDim2.new(1, -16, 1, -42),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
+    Active = true,
     ScrollBarThickness = 5,
     ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
     CanvasSize = UDim2.fromOffset(0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
-    ZIndex = 16,
-}, subPanel)
+    ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+    ZIndex = 21,
+}, subFrame)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, subScroll)
+new("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }, subScroll)
 
-local subBtnCard = new("Frame", {
+subStatsCard = new("Frame", {
     LayoutOrder = 1,
-    Size = UDim2.new(1, 0, 0, 302),
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
     BackgroundColor3 = C.card,
     BorderSizePixel = 0,
-    ZIndex = 16,
+    ZIndex = 22,
 }, subScroll)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, subBtnCard)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, subStatsCard)
+new("UIStroke", { Color = Color3.fromRGB(58, 64, 88), Thickness = 1 }, subStatsCard)
+new("UIPadding", {
+    PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7),
+    PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+}, subStatsCard)
 
-local subBtnScript = makeActionButton(subBtnCard, "", 6, 6, 204, 32, C.on, actToggle, 13)
-subBtnScript.ZIndex = 17
+subInfo = new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1,
+    Font = FONT,
+    TextSize = 12,
+    RichText = true,
+    TextWrapped = true,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+    Text = "",
+    ZIndex = 23,
+}, subStatsCard)
 
-local subBtnMode = makeActionButton(subBtnCard, "", 6, 42, 204, 32, C.sel, actMode, 13)
-subBtnMode.ZIndex = 17
+subActionCard = new("Frame", {
+    LayoutOrder = 2,
+    Size = UDim2.new(1, 0, 0, 64),
+    BackgroundColor3 = C.card,
+    BorderSizePixel = 0,
+    ZIndex = 22,
+}, subScroll)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, subActionCard)
+new("UIStroke", { Color = Color3.fromRGB(58, 64, 88), Thickness = 1 }, subActionCard)
 
-local subBtnLock = makeActionButton(subBtnCard, "", 6, 78, 204, 30, C.btn, actLock, 13)
-subBtnLock.ZIndex = 17
+subResetBtn = new("TextButton", {
+    Position = UDim2.fromOffset(6, 6),
+    Size = UDim2.new(0.5, -9, 0, 25),
+    BackgroundColor3 = C.reset,
+    BorderSizePixel = 0,
+    Font = FONT,
+    TextSize = 12,
+    TextColor3 = C.text,
+    Text = "RESET cài đặt",
+    AutoButtonColor = true,
+    ZIndex = 23,
+}, subActionCard)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subResetBtn)
+onClick(subResetBtn, subScroll, actReset)
 
-local subSceneBtns = {}
-for i = 1, 3 do
-    local b = makeActionButton(subBtnCard, "Cấp " .. i, 6 + (i - 1) * 69, 78, 66, 30, C.btn, function() actScenery(i) end, 12)
-    b.ZIndex = 17
-    subSceneBtns[i] = b
+subSaveBtn = new("TextButton", {
+    Position = UDim2.new(0.5, 3, 0, 6),
+    Size = UDim2.new(0.5, -9, 0, 25),
+    BackgroundColor3 = C.save,
+    BorderSizePixel = 0,
+    Font = FONT,
+    TextSize = 12,
+    TextColor3 = C.text,
+    Text = "Lưu cài đặt",
+    AutoButtonColor = true,
+    ZIndex = 23,
+}, subActionCard)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSaveBtn)
+onClick(subSaveBtn, subScroll, saveSettings)
+
+subExpandBtn = new("TextButton", {
+    Position = UDim2.fromOffset(6, 35),
+    Size = UDim2.new(1, -12, 0, 23),
+    BackgroundColor3 = C.sel,
+    BorderSizePixel = 0,
+    Font = FONT,
+    TextSize = 12,
+    TextColor3 = C.text,
+    Text = "▼ Mở rộng điều khiển",
+    AutoButtonColor = true,
+    ZIndex = 23,
+}, subActionCard)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subExpandBtn)
+
+subExtraHolder = new("Frame", {
+    LayoutOrder = 3,
+    Size = UDim2.new(1, 0, 0, 300),
+    BackgroundColor3 = C.card,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 22,
+}, subScroll)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, subExtraHolder)
+new("UIStroke", { Color = Color3.fromRGB(58, 64, 88), Thickness = 1 }, subExtraHolder)
+
+local function makeSubBtn(text, x, y, w, h, fn)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = FONT, TextSize = 12,
+        TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
+        ZIndex = 23,
+    }, subExtraHolder)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+    onClick(b, subScroll, fn)
+    return b
 end
 
-local subBtnSaveGfx = makeActionButton(subBtnCard, "Lưu đồ họa", 6, 114, 204, 32, C.save, saveGraphicsSettings, 13)
-subBtnSaveGfx.ZIndex = 17
+local subBtnToggle = makeSubBtn("", 6, 6, 114, 28, actToggle)
+local subBtnHide = makeSubBtn("Ẩn UI", 124, 6, 114, 28, function() setHidden(not State.uiHidden) end)
+local subBtnRender = makeSubBtn("", 6, 38, 114, 28, actRender)
+local subBtnLow = makeSubBtn("", 124, 38, 114, 28, actLow)
+local subBtnGraySky = makeSubBtn("", 6, 70, 114, 28, actGraySky)
+local subBtnAutoLoad = makeSubBtn("", 124, 70, 114, 28, actAutoLoad)
+local subBtnMode = makeSubBtn("", 6, 102, 232, 28, actMode)
 
-local subBtnReset = makeActionButton(subBtnCard, "RESET cài đặt đã sửa", 6, 150, 204, 32, C.reset, actReset, 12)
-subBtnReset.ZIndex = 17
-
-local subBtnHide = makeActionButton(subBtnCard, "Ẩn bảng", 6, 186, 204, 30, C.btn, actHide, 13)
-subBtnHide.ZIndex = 17
-
-local subBtnAutoLoad = makeActionButton(subBtnCard, "", 6, 220, 204, 30, C.btn, actAutoLoad, 13)
-subBtnAutoLoad.ZIndex = 17
-
-local subFpsLabel = makeRichLabel(subBtnCard, 6, 254, 204, 42, 12)
-subFpsLabel.ZIndex = 17
-
-do
-    local dragging, dragStart, startPos = false, nil, nil
-    track(titleBar.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, i.Position, main.Position
-        end
-    end))
-    track(UserInputService.InputChanged:Connect(function(i)
-        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - dragStart
-            place(main, startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
-        end
-    end))
-    track(UserInputService.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
+local subFpsBtns = {}
+for i, item in ipairs({
+    { "DEFAULT", "Mặc định" },
+    { "LOW", "Low " .. CONFIG.FPS_MODES.LOW },
+    { "SUPER", "Super Low " .. CONFIG.FPS_MODES.SUPER },
+    { "CUSTOM", "Tùy chỉnh" },
+}) do
+    local mode = item[1]
+    subFpsBtns[mode] = makeSubBtn(item[2], 6 + ((i - 1) % 2) * 118, 136 + math.floor((i - 1) / 2) * 32, 114, 28,
+        function() setFpsMode(mode) end)
 end
 
-do
-    local dragging, dragStart, startPos = false, nil, nil
-    track(subTitle.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, i.Position, subPanel.Position
+new("TextLabel", {
+    Position = UDim2.fromOffset(6, 202), Size = UDim2.fromOffset(114, 26),
+    BackgroundTransparency = 1, Font = FONT, TextSize = 12, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left, Text = "FPS tùy chỉnh:", ZIndex = 23,
+}, subExtraHolder)
+
+subFpsBox = new("TextBox", {
+    Position = UDim2.fromOffset(124, 202), Size = UDim2.fromOffset(114, 26),
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 12,
+    TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
+    ZIndex = 23,
+}, subExtraHolder)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, subFpsBox)
+track(subFpsBox.FocusLost:Connect(function(enterPressed)
+    local n = tonumber(subFpsBox.Text)
+    if n then
+        n = math.clamp(math.floor(n), CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX)
+        local edited = n ~= State.customFps
+        State.customFps = n
+        fpsBox.Text = tostring(n)
+        if enterPressed or edited then setFpsMode("CUSTOM") end
+    end
+    subFpsBox.Text = tostring(State.customFps)
+end))
+
+local subLevelBtns = {}
+for i, key in ipairs({ "L1", "L2", "L3" }) do
+    local x = 6 + (i - 1) * 78
+    subLevelBtns[key] = makeSubBtn(key, x, 234, 74, 28, function()
+        if State.level == key then return end
+        State.level = key
+        State.overSince = nil
+        Clean.nextAllowed = 0
+    end)
+    local b = new("TextBox", {
+        Position = UDim2.fromOffset(x, 266), Size = UDim2.fromOffset(74, 26),
+        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 12,
+        TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
+        ZIndex = 23,
+    }, subExtraHolder)
+    new("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+    track(b.FocusLost:Connect(function()
+        local n = tonumber(b.Text)
+        if n then
+            State.levels[key] = math.clamp(math.floor(n), 200, 64000)
+            State.overSince = nil
+            if levelBoxes[key] then levelBoxes[key].Text = tostring(State.levels[key]) end
         end
+        b.Text = tostring(State.levels[key])
     end))
-    track(UserInputService.InputChanged:Connect(function(i)
-        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - dragStart
-            place(subPanel, startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
-        end
-    end))
-    track(UserInputService.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
+    subLevelBoxes[key] = b
 end
+
+onClick(subExpandBtn, subScroll, function()
+    State.subExpanded = not State.subExpanded
+    applySubLayout()
+    if refreshUI then pcall(refreshUI) end
+end)
 
 local KATO_AVATAR_B64 = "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"
 
@@ -2167,16 +2648,10 @@ local function loadKatoAvatarAsset()
     return ""
 end
 
-local mini = new("TextButton", {
-    Name = "Mini",
-    Position = UDim2.fromOffset(8, 130),
-    Size = UDim2.fromOffset(58, 58),
-    BackgroundColor3 = Color3.fromRGB(16, 18, 28),
-    BorderSizePixel = 0,
-    Text = "",
-    AutoButtonColor = true,
-    Active = true,
-    ZIndex = 30,
+mini = new("TextButton", {
+    Name = "Mini", Position = MINI_POS, Size = UDim2.fromOffset(58, 58),
+    BackgroundColor3 = Color3.fromRGB(16, 18, 28), BorderSizePixel = 0,
+    Text = "", AutoButtonColor = true, Active = true, ZIndex = 30,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, mini)
 new("UIStroke", { Color = Color3.fromRGB(218, 178, 92), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mini)
@@ -2195,8 +2670,8 @@ local miniTag = new("TextLabel", {
     Size = UDim2.new(1, -4, 0, 18),
     BackgroundColor3 = Color3.fromRGB(12, 14, 22),
     BackgroundTransparency = 0.22,
-    Font = FONT_BOLD,
-    TextSize = 13,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 14,
     TextColor3 = Color3.fromRGB(255, 226, 148),
     Text = "Kato",
     ZIndex = 32,
@@ -2211,258 +2686,234 @@ task.spawn(function()
     end
 end)
 
-do
-    local active, dragStart, startPos, moved = nil, nil, nil, false
-    track(mini.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            active, dragStart, startPos, moved = i, i.Position, mini.Position, false
-        end
-    end))
-    track(UserInputService.InputChanged:Connect(function(i)
-        if not active then return end
-        if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
-        if i.UserInputType == Enum.UserInputType.Touch and i ~= active then return end
-        local dx, dy = i.Position.X - dragStart.X, i.Position.Y - dragStart.Y
-        if not moved and math.abs(dx) + math.abs(dy) < 10 then return end
-        moved = true
-        place(mini, startPos.X.Offset + dx, startPos.Y.Offset + dy)
-    end))
-    track(UserInputService.InputEnded:Connect(function(i)
-        if not active then return end
-        if not (i == active or (active.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) or (active.UserInputType == Enum.UserInputType.Touch and i.UserInputType == Enum.UserInputType.Touch)) then
-            return
-        end
-        local wasMoved = moved
-        active = nil
-        moved = false
-        if not wasMoved then pcall(actHide) end
-    end))
-end
-
-fit = function()
-    local screen = gui.AbsoluteSize
-    if screen.X <= 0 or screen.Y <= 0 then return end
-    local baseMain = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
-    local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / SUB_H), 0.48, 1)
-    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
-    subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
-    place(main, main.Position.X.Offset, main.Position.Y.Offset)
-    place(subPanel, subPanel.Position.X.Offset, subPanel.Position.Y.Offset)
-    place(mini, mini.Position.X.Offset, mini.Position.Y.Offset)
-end
-track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
-fit()
+makeDraggable(titleBar, main)
+makeDraggable(subTitleBar, subFrame)
+makeDraggable(mini, mini, function()
+    setHidden(not State.uiHidden)
+end)
 
 track(UserInputService.InputBegan:Connect(function(input)
     if not alive then return end
     if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
     if UserInputService:GetFocusedTextBox() then return end
     local k = input.KeyCode
-    if k == CONFIG.KEYS.Toggle then
-        actToggle()
-    elseif k == CONFIG.KEYS.Mode then
-        actMode()
-    elseif k == CONFIG.KEYS.Hide then
-        actHide()
-    elseif k == CONFIG.KEYS.SubPanel then
-        actSubPanel()
-    elseif k == CONFIG.KEYS.Scenery and State.mode == "Scenery" then
-        actSceneryCycle()
-    elseif k == CONFIG.KEYS.Lock and State.mode == "Combat" then
-        actLock()
-    elseif k == CONFIG.KEYS.Future then
-        actFuture()
-    elseif k == CONFIG.KEYS.Reset then
-        actReset()
+    if k == CONFIG.KEYS.Toggle then actToggle()
+    elseif k == CONFIG.KEYS.HideUI then setHidden(not State.uiHidden)
+    elseif k == CONFIG.KEYS.Render3D then actRender()
+    elseif k == CONFIG.KEYS.LowGfx then setSubOpen(not State.subOpen)
+    elseif k == CONFIG.KEYS.Reset then actReset()
     end
 end))
 
-local GREEN, RED, YELLOW, BLUE, CYAN, ORANGE = "#4ade80", "#f87171", "#fbbf24", "#93c5fd", "#38bdf8", "#fb923c"
-local function col(hex, text) return ('<font color="%s">%s</font>'):format(hex, text) end
-
-local function countAdded()
-    local n = 0
-    if Fx.bloom then n = n + 1 end
-    if Fx.cc then n = n + 1 end
-    if Fx.rays then n = n + 1 end
-    if Fx.dof and Fx.dof.Enabled then n = n + 1 end
-    if Fx.atm and Fx.atmOwn then n = n + 1 end
-    return n
+fit = function()
+    local screen = gui.AbsoluteSize
+    if screen.X <= 0 or screen.Y <= 0 then return end
+    local baseMain = math.clamp(math.min((screen.X - 72) / PANEL_W, (screen.Y - 16) / PANEL_H), 0.4, 1)
+    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
+    if subScale then
+        local targetH = State.subExpanded and SUB_H_EXPANDED or SUB_H_COLLAPSED
+        local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / targetH), 0.45, 1)
+        subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
+    end
+    place(main, main.Position.X.Offset, main.Position.Y.Offset)
+    place(subFrame, subFrame.Position.X.Offset, subFrame.Position.Y.Offset)
+    place(mini, mini.Position.X.Offset, mini.Position.Y.Offset)
 end
+track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+fit()
 
-local function syncStepList(list, active, modeName)
-    for idx, def in ipairs(list) do
-        local y = 34 + (idx - 1) * 36
-        def.label.Visible = active
-        def.btnMinus.Visible = active
-        def.box.Visible = active
-        def.btnPlus.Visible = active
-        if active then
-            def.label.Position = UDim2.fromOffset(12, y)
-            def.btnMinus.Position = UDim2.fromOffset(162, y)
-            def.box.Position = UDim2.fromOffset(208, y)
-            def.btnPlus.Position = UDim2.fromOffset(316, y)
-            if not def.box:IsFocused() then
-                local val = (def.field == "bright") and getEffectiveBright(State[modeName]) or State[modeName][def.field]
-                def.box.Text = def.fmt:format(val)
-            end
-        end
+local function syncShiftLockPassthrough()
+    local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+    local allow = not locked
+    if main then main.Active = allow end
+    if subFrame then subFrame.Active = allow end
+    if left then
+        left.Active = allow
+        left.ScrollingEnabled = allow
+    end
+    if right then
+        right.Active = allow
+        right.ScrollingEnabled = allow
+    end
+    if subScroll then
+        subScroll.Active = allow
+        subScroll.ScrollingEnabled = allow
     end
 end
+track(UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(syncShiftLockPassthrough))
+syncShiftLockPassthrough()
 
-refreshUI = function()
-    if not alive then return end
-    subPanel.Visible = State.subPanelOpen
+local function col(hex, text) return ('<font color="%s">%s</font>'):format(hex, text) end
+local GREEN, RED, YELLOW, GRAY, BLUE = "#4ade80", "#f87171", "#fbbf24", "#9ca3af", "#93c5fd"
 
-    local combat = State.mode == "Combat"
-    local fpsColor = State.fps >= 30 and GREEN or (State.fps >= 15 and YELLOW or RED)
+local lastInfoRendered = ""
+refreshUI = function(ram, threshold, extRam)
+    if State.uiHidden then return end
+    local r = ram or currentRam()
+    local key = State.level
+    local th = threshold or State.levels[key]
+
+    local capText
+    if not HAS_FPSCAP then capText = col(YELLOW, "N/A")
+    elseif State.enabled and State.fpsMode == "DEFAULT" then capText = col(GREEN, "theo game")
+    elseif State.enabled then capText = col(GREEN, targetFps() .. " khóa")
+    else capText = col(GRAY, "nhả") end
+
+    local ramLine = ("RAM: %s / %d MB (%s)"):format(
+        col(r >= th and RED or GREEN, ("%d"):format(r)), th, key)
+    if extRam then ramLine = ramLine .. (" | Tiến trình: %d MB"):format(extRam) end
+
+    local holdLine
+    if Clean.active then
+        holdLine = col(YELLOW, ("ĐANG DỌN (%s)"):format(Clean.level))
+    elseif State.overSince and not LowGfx.active then
+        holdLine = col(RED, ("VƯỢT %s (bật Giảm ĐH)"):format(key))
+    elseif State.overSince then
+        holdLine = col(RED, ("VƯỢT %s (%.0fs)"):format(key, tick() - State.overSince))
+    else
+        holdLine = col(GREEN, "Ổn định")
+    end
+
+    local lowOn = State.lowGfx and State.enabled
+    local statsText = table.concat({
+        col(GREEN, "HIỆU NĂNG") .. " | " .. (State.enabled and col(GREEN, "BẬT") or col(RED, "TẮT")) .. " | 3D: " .. (State.render3d and col(GREEN, "ON") or col(RED, "OFF")),
+        ("FPS: %s | Khóa: %s"):format(col(BLUE, ("%.0f"):format(State.fps)), capText),
+        ramLine,
+        "Cảnh báo: " .. holdLine,
+        ("Đã dọn (%s): %s MB | %s lần | %s"):format(
+            key, col(GREEN, ("%.1f"):format(State.freed[key])), col(BLUE, State.counts[key]), State.lastClean[key] or "--:--:--"),
+        "Chế độ: " .. col(BLUE, State.mode) .. " | Giảm ĐH: " .. (lowOn and col(GREEN, "ON") or col(RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(GREEN, "ON") or col(GRAY, "OFF")),
+        ("Chờ: %s | Ẩn: %s | Nhạt: %s | Part: %s"):format(
+            col(State.pending > 0 and YELLOW or GREEN, State.pending),
+            col(BLUE, State.stripped), col(BLUE, State.faint), col(BLUE, State.parts)),
+    }, "\n")
+
     local savedFlash = tick() < State.saveStatusUntil
 
-    if State.subPanelOpen then
-        subBtnScript.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT")
-        subBtnScript.BackgroundColor3 = State.enabled and C.on or C.off
-        subBtnMode.Text = "Chế độ: " .. (combat and "Combat" or "Scenery 4K")
-        subBtnMode.BackgroundColor3 = C.sel
-        subBtnLock.Visible = combat
-        subBtnLock.Text = "Khóa sáng: " .. (State.Combat.lock and "ON" or "OFF")
-        subBtnLock.BackgroundColor3 = State.Combat.lock and C.on or C.btn
-        for i, b in ipairs(subSceneBtns) do
-            b.Visible = not combat
-            b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btn
-        end
-        subBtnSaveGfx.Text = savedFlash and "Đã lưu ✓" or "Lưu đồ họa"
-        subBtnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
-        subBtnHide.Text = State.hidden and "Hiện bảng" or "Ẩn bảng"
+    if subInfo then
+        subInfo.Text = statsText
+    end
+
+    if State.subOpen then
+        subBtnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
+        subBtnToggle.BackgroundColor3 = State.enabled and C.on or C.off
+        subBtnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
+        subBtnHide.BackgroundColor3 = State.uiHidden and C.sel or C.btn
+        subBtnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
+        subBtnRender.BackgroundColor3 = State.render3d and C.on or C.off
+        subBtnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
+        subBtnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
+        subBtnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
+        subBtnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
         subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
+        subBtnMode.Text = "Chế độ: " .. State.mode
+        subBtnMode.BackgroundColor3 = C.sel
         subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
-        subFpsLabel.Text = ("FPS: %s | %s\nĐộ sáng: %s"):format(
-            col(fpsColor, ("%.0f"):format(State.fps)),
-            State.fpsCustomActive and State.customFps and col(GREEN, tostring(State.customFps) .. "(ON)") or col(YELLOW, "OFF"),
-            col(BLUE, ("%+.2f"):format(getEffectiveBright(activeCfg())))
-        )
+        subSaveBtn.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
+        subSaveBtn.BackgroundColor3 = savedFlash and C.on or C.save
+        for mode, b in pairs(subFpsBtns) do
+            b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
+        end
+        for k, b in pairs(subLevelBtns) do
+            b.BackgroundColor3 = (State.level == k) and C.sel or C.btn
+        end
+        if not subFpsBox:IsFocused() then subFpsBox.Text = tostring(State.customFps) end
+        for k, b in pairs(subLevelBoxes) do
+            if not b:IsFocused() then b.Text = tostring(State.levels[k]) end
+        end
     end
 
-    if State.hidden then return end
-
-    local modeText
-    if combat then
-        modeText = col(GREEN, "Combat") .. "  |  Khóa sáng: " .. (State.Combat.lock and col(GREEN, "ON") or col(RED, "OFF"))
+    if State.uiHidden then return end
+    local hotkeyNotes = table.concat({
+        "",
+        col(YELLOW, "PHÍM TẮT"),
+        ("Hệ thống: %s | Ẩn/Hiện UI: %s"):format(col(BLUE, CONFIG.KEYS.Toggle.Name), col(BLUE, CONFIG.KEYS.HideUI.Name)),
+        ("Render 3D: %s | Bảng phụ: %s | Reset: %s"):format(
+            col(BLUE, CONFIG.KEYS.Render3D.Name), col(BLUE, CONFIG.KEYS.LowGfx.Name), col(BLUE, CONFIG.KEYS.Reset.Name)),
+    }, "\n")
+    local scanLine
+    if ModeScan.scanning then
+        scanLine = "Khuyến khích: " .. col(YELLOW, ("Đang quét game (%d/%ds)..."):format(math.min(ModeScan.duration, math.floor(ModeScan.elapsed + 0.5)), ModeScan.duration))
+    elseif ModeScan.done and ModeScan.recommended then
+        scanLine = "Khuyến khích: " .. col(GREEN, ModeScan.recommended) .. " (" .. ModeScan.reason .. ")"
     else
-        modeText = col(GREEN, ("Scenery %d (%s)"):format(State.Scenery.scenery, SCENERY_NAMES[State.Scenery.scenery]))
+        scanLine = "Khuyến khích: " .. col(GRAY, "Chưa quét")
     end
 
-    local statusText = State.enabled and col(GREEN, "ĐANG BẬT") or col(RED, "ĐANG TẮT")
-    local accountDays = tonumber(LocalPlayer.AccountAge) or 0
-    local inGameAge = formatInGameAge()
+    local deepLine
+    if DeepScan.scanning then
+        deepLine = "Quét toàn game (20s): " .. col(YELLOW, ("Đang quét (còn %ds) • %d mục"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total))
+    elseif DeepScan.done then
+        deepLine = "Quét toàn game (20s): " .. col(GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
+    else
+        deepLine = "Quét toàn game (20s): " .. col(GRAY, "Chờ quét")
+    end
 
-    lblInfo.Text = table.concat({
-        col(CYAN, "GAME & TÀI KHOẢN"),
-        "Game: " .. col(BLUE, State.gameName),
-        "Tài khoản: " .. col(BLUE, "@" .. LocalPlayer.Name),
-        "Tuổi TK: " .. col(YELLOW, accountDays .. " ngày") .. "  |  Trong game: " .. col(ORANGE, inGameAge),
-        "Script: " .. statusText .. "  |  Chế độ: " .. modeText,
+    local guideNotes = table.concat({
+        "",
+        col(YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
+        col(GREEN, "- Chỉnh sửa:") .. " Scenery tăng mạnh giảm Model/Mesh/SurfaceAppearance; quét toàn game 20s (+150% tốc độ, đếm ngược), tự động bật Giảm ĐH & lưu thông số quét để tái sử dụng nhanh khi OFF/đổi chế độ không lag; chống chói sàn/tường.",
+        col(BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết để thấy, cắt bỏ toàn bộ hiệu ứng, chống quét.",
+        col(BLUE, "• Scenery:") .. " Giảm toàn diện map (bầu trời xám, nước, sương mù/Lighting, đổ bóng, texture vật thể, hiệu ứng dư), chống quét, khuyến khích người chơi ĐIỆN THOẠI (MOBILE) sử dụng.",
+        col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
     }, "\n")
 
-    btnPower.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
-    btnPower.BackgroundColor3 = State.enabled and C.on or C.off
-    btnMode.Text = "Chế độ: " .. (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
-    btnMode.BackgroundColor3 = C.sel
-
-    btnLock.Visible = combat
-    btnLock.Text = "Khóa sáng: " .. (State.Combat.lock and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Lock.Name .. ")"
-    btnLock.BackgroundColor3 = State.Combat.lock and C.on or C.btn
-
-    for i, b in ipairs(sceneButtons) do
-        b.Visible = not combat
-        b.Text = "Cấp " .. i .. (i == 1 and (" (" .. CONFIG.KEYS.Scenery.Name .. ")") or "")
-        b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btn
+    local nextInfoTxt = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. guideNotes .. "\n\n" .. hotkeyNotes
+    if nextInfoTxt ~= lastInfoRendered then
+        lastInfoRendered = nextInfoTxt
+        info.Text = nextInfoTxt
     end
 
-    btnReset.Text = "RESET cài đặt đã sửa (" .. CONFIG.KEYS.Reset.Name .. ")"
-    btnSubPanel.Text = "Bảng phụ: " .. (State.subPanelOpen and "ĐANG MỞ" or "ĐÓNG") .. " (" .. CONFIG.KEYS.SubPanel.Name .. ")"
-    btnSubPanel.BackgroundColor3 = State.subPanelOpen and C.on or C.sel
-    btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
-    btnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
-    btnAutoLoad.Text = "Auto Load Server: " .. (State.autoLoad and "ON" or "OFF")
+    btnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
+    btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
+    btnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
+    btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
+    btnRender.BackgroundColor3 = State.render3d and C.on or C.off
+    btnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
+    btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
+    btnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
+    btnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
+    btnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
     btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
-
-    syncStepList(combatStepDefs, combat, "Combat")
-    syncStepList(sceneryStepDefs, not combat, "Scenery")
-
-    local activeRows = combat and #combatStepDefs or #sceneryStepDefs
-    cardAdjust.Size = UDim2.new(1, 0, 0, 42 + activeRows * 36)
-
-    for _, d in ipairs(combatToggles) do
-        d.button.Visible = combat
-        if combat then
-            local on = State.Combat.features[d.key]
-            d.button.Text = d.name .. ": " .. (on and "ON" or "OFF")
-            d.button.BackgroundColor3 = on and C.on or C.off
-        end
+    btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
+    btnSave.BackgroundColor3 = savedFlash and C.on or C.save
+    btnSubPanel.Text = "Bảng phụ: " .. (State.subOpen and "ĐANG MỞ" or "ĐÓNG") .. " (" .. CONFIG.KEYS.LowGfx.Name .. ")"
+    btnSubPanel.BackgroundColor3 = State.subOpen and C.on or C.sel
+    local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
+    btnGfxLevel.Text = "Mức ĐH: " .. gfxStr .. (gfxDropdown and gfxDropdown.Visible and " ▲" or " ▼")
+    btnGfxLevel.BackgroundColor3 = (State.gfxLevel == "AUTO") and C.btn or C.sel
+    for val, ob in pairs(gfxOptionBtns) do
+        ob.BackgroundColor3 = (State.gfxLevel == val) and C.sel or C.btn
     end
-
-    for _, d in ipairs(sceneryToggles) do
-        d.button.Visible = not combat
-        if not combat then
-            local on = State.Scenery.features[d.key]
-            d.button.Text = d.name .. ": " .. (on and "ON" or "OFF")
-            d.button.BackgroundColor3 = on and C.on or C.off
-        end
+    btnMode.Text = "Chế độ: " .. State.mode
+    btnMode.BackgroundColor3 = C.sel
+    btnScanMode.Text = ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)"
+    btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
+    btnDeepScan.Text = DeepScan.scanning and ("Quét toàn game (%ds)"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))) or "Quét toàn game"
+    btnDeepScan.BackgroundColor3 = DeepScan.scanning and C.reset or C.btn
+    for mode, b in pairs(fpsButtons) do
+        b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
     end
-    local showTier3Custom = activeCfg().features.sunset and SunsetScan.done and SunsetScan.tier == 3
-    local curF = activeCfg().features
-    btnWarmSunFixed.Visible = showTier3Custom
-    btnBlueMoonFixed.Visible = showTier3Custom
-    if showTier3Custom then
-        btnWarmSunFixed.Text = "Ánh nắng ấm: " .. (curF.warmSunFixed and "ON" or "OFF")
-        btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.off
-        btnBlueMoonFixed.Text = "Trăng xanh tỏa: " .. (curF.blueMoonFixed and "ON" or "OFF")
-        btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.off
+    for k, b in pairs(levelButtons) do
+        b.BackgroundColor3 = (State.level == k) and C.sel or C.btn
     end
-    cardFx.Size = UDim2.new(1, 0, 0, showTier3Custom and 266 or 228)
-
-    btnFuture.Text = "Future Lighting: " .. (State.future and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Future.Name .. ")"
-    btnFuture.BackgroundColor3 = State.future and C.on or C.off
-
-    local extraStat = combat and ("Chiêu đã xử lý: " .. col(BLUE, State.skills)) or ("Chất lượng: " .. col(GREEN, "4K Ultra"))
-    local selectedFpsLine = State.fpsCustomActive and State.customFps
-        and ("FPS đã chọn: " .. col(GREEN, tostring(State.customFps) .. "(ON)"))
-        or ("FPS đã chọn: " .. col(YELLOW, "OFF (theo game)"))
-
-    lblPerfSum.Text = table.concat({
-        col(GREEN, "HIỆU NĂNG & TỔNG HỢP"),
-        ("FPS: %s  |  RAM: %s MB"):format(col(fpsColor, ("%.0f"):format(State.fps)), col(BLUE, ("%d"):format(State.ram))),
-        selectedFpsLine,
-        ("Đã sửa: %s  |  Tăng: %s  |  Giảm: %s"):format(
-            col(BLUE, Count.changed), col(GREEN, Count.up), col(RED, Count.down)),
-        ("Đã thêm: %s  |  %s"):format(col(BLUE, countAdded()), extraStat),
-        "Hoàng hôn: " .. (
-            not activeCfg().features.sunset and col(RED, "OFF")
-            or SunsetScan.scanning and col(YELLOW, ("Đang quét (%d/%ds)..."):format(math.min(SunsetScan.duration, math.floor(SunsetScan.elapsed)), SunsetScan.duration))
-            or (SunsetScan.tier == 1 and col(YELLOW, "Cấp 1 • Mốc Cố Định"))
-            or (SunsetScan.tier == 2 and col(GREEN, "Cấp 2 • Thời Gian Thực"))
-            or (SunsetScan.tier == 3 and col(YELLOW, "Cấp 3 • Tùy chỉnh"))
-            or col(BLUE, "Đang chờ quét...")
-        ),
-    }, "\n")
-
-    if not fpsCustomBox:IsFocused() then
-        if State.fpsCustomActive and State.customFps then
-            fpsCustomBox.Text = tostring(State.customFps) .. " FPS"
-        else
-            fpsCustomBox.Text = "Tùy chỉnh"
-        end
+    if not fpsBox:IsFocused() then fpsBox.Text = tostring(State.customFps) end
+    for k, b in pairs(levelBoxes) do
+        if not b:IsFocused() then b.Text = tostring(State.levels[k]) end
     end
-
-    for idx, b in ipairs(fpsPresetButtons) do
-        b.Visible = fpsDropdownOpen
-        local val = CONFIG.FPS_PRESETS[idx]
-        b.BackgroundColor3 = (State.fpsCustomActive and State.customFps == val) and C.sel or C.btn
-    end
-    cardStats.Size = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 30) or 172)
     if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
     if subSizeLbl then subSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleSub or 1) * 100 + 0.5)) end
 end
+
+loadSavedSettings()
+if State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end
+startModeScan()
+startDeepScan()
+setRender3D(State.render3d)
+setGraySky(State.graySky)
+applyEnabled(State.enabled)
+setSubOpen(State.subOpen)
+pcall(refreshUI)
 
 local lastLoopBeat = os.clock()
 local loopToken = 0
@@ -2470,26 +2921,53 @@ local function startMainLoop()
     loopToken = loopToken + 1
     local myToken = loopToken
     task.spawn(function()
-        local tickCount = 0
+        local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
         while alive and myToken == loopToken do
             lastLoopBeat = os.clock()
-            task.wait(0.5)
-        if not alive then break end
-        tickCount = tickCount + 1
-        if State.enabled and tickCount % 2 == 0 then
-            pcall(applyAll)
-            if State.future then pcall(applyTech) end
+        pcall(function()
+        local threshold = State.levels[State.level]
+        local ram, extRam = currentRam()
+
+        if State.enabled and State.fpsMode ~= "DEFAULT" and tick() - lastCap >= 10 then
+            applyFps()
+            lastCap = tick()
         end
-        if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 4 == 0 then
-            pcall(setFpsTarget, State.customFps)
+
+        if State.enabled and State.lowGfx and LowGfx.active and tick() - lastEnforce >= CONFIG.LOW.ENFORCE_SECONDS then
+            lastEnforce = tick()
+            pcall(applyLowEnv)
         end
-        pcall(refreshUI)
+
+        if tick() - lastPrune >= 90 then
+            lastPrune = tick()
+            pcall(pruneMods)
+        end
+
+        updateClean(ram)
+
+        if State.enabled and ram >= threshold then
+            State.overSince = State.overSince or tick()
+            if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
+                pcall(startClean, ram)
+            end
+        else
+            State.overSince = nil
+        end
+
+        if State.graySky then
+            pcall(enforceGraySkyObjects)
+        end
+
+        if not State.uiHidden then
+            pcall(refreshUI, ram, threshold, extRam)
+        end
+        end)
         lastLoopBeat = os.clock()
+        task.wait(1.0)
     end
 end)
 end
 startMainLoop()
-
 
 do
     local lastWatch = 0
@@ -2506,8 +2984,3 @@ do
         end
     end))
 end
-ENV.Kato_Shader = { Destroy = destroy, State = State }
-
-loadGraphicsSettings()
-setEnabled(State.desiredEnabled)
-pcall(refreshUI)
