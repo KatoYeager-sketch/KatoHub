@@ -2381,7 +2381,7 @@ refreshUI = function(ram, threshold, extRam)
         col(YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
         col(GREEN, "- Chỉnh sửa:") .. " Giữ nguyên giảm hiệu ứng & bầu trời xám gốc; thêm Mức ĐH chọn trực tiếp (khóa cảm ứng trong bảng), chế độ Combat/Scenery chống quét, quét game 15s & ghi chú UI.",
         col(BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết để thấy, cắt bỏ toàn bộ hiệu ứng, chống quét.",
-        col(BLUE, "• Scenery:") .. " Chống quét, khuyến khích người chơi ĐIỆN THOẠI sử dụng.",
+        col(BLUE, "• Scenery:") .. " Giảm toàn diện map (bầu trời xám, nước, sương mù/Lighting, đổ bóng, texture vật thể, hiệu ứng dư), chống quét, khuyến khích người chơi ĐIỆN THOẠI (MOBILE) sử dụng.",
         col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
     }, "\n")
 
