@@ -114,6 +114,8 @@ local function makeModeSettings(modeName)
                 skillLightOn = true,
                 skillDetailOn = true,
                 sunset = true,
+                warmSunFixed = false,
+                blueMoonFixed = false,
                 nightVision = true,
             },
         }
@@ -137,6 +139,8 @@ local function makeModeSettings(modeName)
             reflect = true,
             aa = true,
             sunset = true,
+            warmSunFixed = false,
+            blueMoonFixed = false,
             nightVision = true,
         },
     }
@@ -547,8 +551,12 @@ local function applyAll()
     local dayFactor, duskFactor, nightFactor = computeTimeProfile()
     local fpFactor, isFirstPerson, camDist = getFirstPersonFactor()
     local rawSunset, isSunrise = computeSunsetFactor()
+    local tier3Custom = f.sunset and SunsetScan.done and SunsetScan.tier == 3
+    local warmSunFixed = tier3Custom and f.warmSunFixed
+    local blueMoonFixed = tier3Custom and f.blueMoonFixed
     local sunsetAllowed = f.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
-    local sunsetFactor = sunsetAllowed and rawSunset or 0
+    local sunsetFactor = warmSunFixed and 0.88 or (sunsetAllowed and rawSunset or 0)
+    local blueMoonFactor = blueMoonFixed and 0.90 or 0
     local sceneLevel = State.Scenery.scenery
     local sceneSunsetMult = (sceneLevel == 1 and 0.78) or (sceneLevel == 2 and 1.00) or 1.24
     local futureBoost = 0
@@ -633,6 +641,8 @@ local function applyAll()
         if sunsetFactor > 0.03 then
             local ambSunsetWeight = combat and (sunsetFactor * 0.26) or math.clamp(sunsetFactor * 0.42 * sceneSunsetMult, 0, 0.65)
             targetAmb = targetAmb:Lerp(sunsetAmb, ambSunsetWeight)
+        elseif blueMoonFactor > 0.03 then
+            targetAmb = targetAmb:Lerp(Color3.fromRGB(118, 168, 242), blueMoonFactor * (combat and 0.34 or 0.54))
         end
         local ambFloor = f.nightVision
             and (combat
@@ -652,6 +662,8 @@ local function applyAll()
             if sunsetFactor > 0.03 then
                 local topWeight = combat and (sunsetFactor * 0.55) or math.clamp(sunsetFactor * (0.58 + 0.14 * sceneLevel), 0, 0.92)
                 sunShift = sunShift:Lerp(sunsetShift, topWeight)
+            elseif blueMoonFactor > 0.03 then
+                sunShift = sunShift:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * (combat and 0.62 or 0.85))
             end
             local shiftMix = sunsetFactor > 0.03 and math.max(warmMixVal, combat and (sunsetFactor * 0.42) or (sunsetFactor * 0.68)) or warmMixVal
             put(Lighting, "ColorShift_Top", sunsetFactor > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.88)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal))
@@ -713,12 +725,12 @@ local function applyAll()
     end
 
     pcall(function()
-        Fx.bloom.Enabled = f.bloom
-        Fx.bloom.Intensity = math.clamp(bloomInt, 0, 0.85)
-        Fx.bloom.Size = math.clamp(p.bloomSize + math.floor(fpFactor * 2), 8, 32)
-        Fx.bloom.Threshold = bloomThrVal
+        Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.28) or bloomInt, 0, 0.85)
+        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 28) or p.bloomSize) + math.floor(fpFactor * 2), 8, 36)
+        Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.24) or bloomThrVal
 
-        Fx.cc.Enabled = f.color or (sunsetFactor > 0.03)
+        Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.8, 0.85)
         Fx.cc.Saturation = math.clamp(satVal, -1, 1)
@@ -730,6 +742,8 @@ local function applyAll()
             tintCol = tintCol:Lerp(Color3.fromRGB(204, 220, 250), nightFactor * 0.24)
             if sunsetFactor > 0.03 then
                 tintCol = tintCol:Lerp(Color3.fromRGB(255, 224, 134), math.clamp(sunsetFactor * (0.26 + 0.09 * sceneLevel), 0, 0.56))
+            elseif blueMoonFactor > 0.03 then
+                tintCol = tintCol:Lerp(Color3.fromRGB(136, 190, 255), math.clamp(blueMoonFactor * (0.34 + 0.08 * sceneLevel), 0, 0.58))
             end
             if fpFactor > 0 then
                 tintCol = tintCol:Lerp(Color3.fromRGB(255, 250, 238), 0.08 * fpFactor)
@@ -740,11 +754,13 @@ local function applyAll()
             tintCol = tintCol:Lerp(moonBlue, nightFactor * 0.22)
             if sunsetFactor > 0.03 then
                 tintCol = tintCol:Lerp(sunsetTint, sunsetFactor * 0.26)
+            elseif blueMoonFactor > 0.03 then
+                tintCol = tintCol:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
             end
         end
         Fx.cc.TintColor = tintCol
 
-        Fx.rays.Enabled = (f.rays or (f.sunset and sunsetFactor > 0.03)) and raysInt > 0.005
+        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt > 0.005 or blueMoonFactor > 0.03)
         Fx.rays.Intensity = math.clamp(raysInt, 0, 0.75)
         Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.14 + fpFactor * 0.05, 0.1, 1)
 
@@ -800,6 +816,9 @@ local function applyAll()
                     if sunsetFactor > 0.03 then
                         colVal = colVal:Lerp(Color3.fromRGB(255, 214, 112), sunsetFactor * (combat and 0.48 or 0.72))
                         decCol = decCol:Lerp(Color3.fromRGB(232, 168, 84), sunsetFactor * (combat and 0.44 or 0.68))
+                    elseif blueMoonFactor > 0.03 then
+                        colVal = colVal:Lerp(Color3.fromRGB(122, 176, 252), blueMoonFactor * (combat and 0.52 or 0.74))
+                        decCol = decCol:Lerp(Color3.fromRGB(78, 124, 210), blueMoonFactor * (combat and 0.48 or 0.70))
                     end
                     put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
@@ -1016,22 +1035,29 @@ task.spawn(function()
                     local t = tick()
                     local k = (math.sin(t * 0.35) + 1) / 2
                     local _, _, nightFactor = computeTimeProfile()
+                    local cf = State.Combat.features
+                    local t3 = cf.sunset and SunsetScan.done and SunsetScan.tier == 3
                     local rawSun = computeSunsetFactor()
-                    local sunOk = State.Combat.features.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
-                    local sunsetFactor = sunOk and rawSun or 0
-                    if o.ColorShift_Top and State.Combat.features.color then
+                    local sunOk = cf.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
+                    local sunsetFactor = (t3 and cf.warmSunFixed) and 0.88 or (sunOk and rawSun or 0)
+                    local blueMoonFactor = (t3 and cf.blueMoonFixed) and 0.90 or 0
+                    if o.ColorShift_Top and (cf.color or sunsetFactor > 0.03 or blueMoonFactor > 0.03) then
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), k * 0.40)
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), nightFactor * 0.30)
                         if sunsetFactor > 0.03 then
                             baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 212, 84), sunsetFactor * 0.55)
+                        elseif blueMoonFactor > 0.03 then
+                            baseWarm = baseWarm:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * 0.62)
                         end
-                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunsetFactor * 0.28, 0, 0.68))
+                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunsetFactor * 0.28 + blueMoonFactor * 0.28, 0, 0.72))
                     end
-                    if Fx.cc and (State.Combat.features.color or sunsetFactor > 0.03) then
+                    if Fx.cc and (cf.color or sunsetFactor > 0.03 or blueMoonFactor > 0.03) then
                         local tc = p.tint:Lerp(Color3.fromRGB(242, 249, 255), ((math.sin(t * 0.25) + 1) / 2) * 0.40)
                         tc = tc:Lerp(Color3.fromRGB(184, 214, 252), nightFactor * 0.22)
                         if sunsetFactor > 0.03 then
                             tc = tc:Lerp(Color3.fromRGB(255, 224, 146), sunsetFactor * 0.26)
+                        elseif blueMoonFactor > 0.03 then
+                            tc = tc:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
                         end
                         Fx.cc.TintColor = tc
                     end
@@ -1593,6 +1619,10 @@ local function actFeature(modeName, key)
             SunsetScan.done = false
             SunsetScan.tier = 0
         end
+    elseif key == "warmSunFixed" and cfg.features.warmSunFixed then
+        cfg.features.blueMoonFixed = false
+    elseif key == "blueMoonFixed" and cfg.features.blueMoonFixed then
+        cfg.features.warmSunFixed = false
     end
     applyAll()
     refreshUI()
@@ -1797,6 +1827,10 @@ for _, d in ipairs(sceneryToggles) do
 end
 
 local btnFuture = makeActionButton(cardFx, "", 10, 186, 384, 32, C.btn, actFuture, 15)
+local btnWarmSunFixed = makeActionButton(cardFx, "", 10, 224, 189, 32, C.btn, function() actFeature(State.mode, "warmSunFixed") end, 12)
+local btnBlueMoonFixed = makeActionButton(cardFx, "", 205, 224, 189, 32, C.btn, function() actFeature(State.mode, "blueMoonFixed") end, 12)
+btnWarmSunFixed.Visible = false
+btnBlueMoonFixed.Visible = false
 
 local cardStats = makeCard(rightPanel, 1, 220)
 local lblPerfSum = makeRichLabel(cardStats, 12, 10, 230, 115, 15)
@@ -2341,7 +2375,17 @@ refreshUI = function()
             d.button.BackgroundColor3 = on and C.on or C.off
         end
     end
-    cardFx.Size = UDim2.new(1, 0, 0, combat and 228 or 228)
+    local showTier3Custom = activeCfg().features.sunset and SunsetScan.done and SunsetScan.tier == 3
+    local curF = activeCfg().features
+    btnWarmSunFixed.Visible = showTier3Custom
+    btnBlueMoonFixed.Visible = showTier3Custom
+    if showTier3Custom then
+        btnWarmSunFixed.Text = "Ánh nắng ấm: " .. (curF.warmSunFixed and "ON" or "OFF")
+        btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.off
+        btnBlueMoonFixed.Text = "Trăng xanh tỏa: " .. (curF.blueMoonFixed and "ON" or "OFF")
+        btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.off
+    end
+    cardFx.Size = UDim2.new(1, 0, 0, showTier3Custom and 266 or 228)
 
     btnFuture.Text = "Future Lighting: " .. (State.future and "ON" or "OFF")
     btnFuture.BackgroundColor3 = State.future and C.on or C.off
@@ -2363,7 +2407,7 @@ refreshUI = function()
             or SunsetScan.scanning and col(YELLOW, ("Đang quét (%d/%ds)..."):format(math.min(SunsetScan.duration, math.floor(SunsetScan.elapsed)), SunsetScan.duration))
             or (SunsetScan.tier == 1 and col(YELLOW, "Cấp 1 • Mốc Cố Định"))
             or (SunsetScan.tier == 2 and col(GREEN, "Cấp 2 • Thời Gian Thực"))
-            or (SunsetScan.tier == 3 and col(RED, "Cấp 3 • Tĩnh (Đã ngưng)"))
+            or (SunsetScan.tier == 3 and col(YELLOW, "Cấp 3 • Tùy chỉnh"))
             or col(BLUE, "Đang chờ quét...")
         ),
     }, "\n")
