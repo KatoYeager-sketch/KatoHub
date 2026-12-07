@@ -108,6 +108,7 @@ local LowGfx = {
     restoreQueue = {}, restoreHead = 1, restoreTail = 0, restoring = false,
 }
 local Mods = setmetatable({}, { __mode = "k" })
+local DetachedMods = {}
 local Missing = setmetatable({}, { __mode = "k" })
 local Done = setmetatable({}, { __mode = "k" })
 local Counted = setmetatable({}, { __mode = "k" })
@@ -156,7 +157,7 @@ end
 
 local EFFECT = {
     ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true,
-    Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true,
+    Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true, Explosion = true,
 }
 local STRIP = {
     Decal = { "Transparency", 1 },
@@ -165,6 +166,7 @@ local STRIP = {
     Pants = { "PantsTemplate", "" },
     ShirtGraphic = { "Graphic", "" },
     SurfaceAppearance = { "Parent", nil },
+    MaterialVariant = { "Parent", nil },
 }
 
 local BOSS_NAMES = {
@@ -488,17 +490,25 @@ local function setProp(obj, name, value)
         rec.set = current
         return
     end
+    if name == "Parent" and value == nil then
+        DetachedMods[obj] = true
+    end
     writeProp(obj, name, value, rec.hidden)
     rec.set = value
 end
 
 local function restoreOneMod(obj, props)
+    if not obj then return end
+    local pRec = props.Parent
+    if pRec then
+        if pRec.orig and pRec.orig:IsDescendantOf(game) then
+            writeProp(obj, "Parent", pRec.orig, pRec.hidden)
+        end
+        DetachedMods[obj] = nil
+    end
     for name, rec in pairs(props) do
-        local ok, current = readProp(obj, name)
-        if ok and same(current, rec.set) then
-            if name ~= "Parent" or (rec.orig and rec.orig:IsDescendantOf(game)) then
-                writeProp(obj, name, rec.orig, rec.hidden)
-            end
+        if name ~= "Parent" then
+            writeProp(obj, name, rec.orig, rec.hidden)
         end
     end
 end
@@ -509,6 +519,7 @@ local function restoreAllMods(immediate)
             restoreOneMod(obj, props)
         end
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+        DetachedMods = {}
         Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
         return
     end
@@ -522,6 +533,7 @@ local function restoreAllMods(immediate)
     LowGfx.restoreHead = 1
     LowGfx.restoreTail = t
     LowGfx.restoring = t > 0
+    DetachedMods = {}
     Mods = setmetatable({}, { __mode = "k" }); Missing = setmetatable({}, { __mode = "k" }); Done = setmetatable({}, { __mode = "k" }); Counted = setmetatable({}, { __mode = "k" })
 end
 
@@ -661,6 +673,12 @@ applyLowEnv = function()
     setProp(Lighting, "GlobalShadows", false)
     setProp(Lighting, "EnvironmentDiffuseScale", 0)
     setProp(Lighting, "EnvironmentSpecularScale", 0)
+    if not State.graySky then
+        pcall(function()
+            if Lighting.Brightness > 1.15 then setProp(Lighting, "Brightness", 1.15) end
+            if Lighting.ExposureCompensation > -0.1 then setProp(Lighting, "ExposureCompensation", -0.1) end
+        end)
+    end
 
     for _, e in ipairs(Lighting:GetChildren()) do
         pcall(muteLightingChild, e)
@@ -757,6 +775,8 @@ local function hideEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" or cls == "Highlight" then
         setProp(inst, "Enabled", false)
+    elseif cls == "Explosion" then
+        setProp(inst, "Visible", false)
     else
         setProp(inst, "Enabled", false)
         setProp(inst, "Brightness", 0)
@@ -785,8 +805,14 @@ local function nearPlayer(inst)
     return (pos - root.Position).Magnitude <= CONFIG.LOW.FAINT_RADIUS
 end
 
+local SAFE_SKIP_CLASSES = {
+    Script = true, LocalScript = true, ModuleScript = true,
+    RemoteEvent = true, RemoteFunction = true, BindableEvent = true, BindableFunction = true,
+    Humanoid = true, Animator = true, Sound = true,
+}
+
 local function reduce(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] or isShaderObject(inst) then return end
+    if not LowGfx.active or Done[inst] or Counted[inst] or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
     local cls = inst.ClassName
 
     if EFFECT[cls] then
@@ -820,15 +846,31 @@ local function reduce(inst)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
-        elseif isBoss then
+        elseif isBoss and State.mode ~= "Scenery" then
             if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
         else
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if State.mode == "Scenery" then
+                pcall(function()
+                    if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+                end)
+            end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" and (inst.CanCollide or inst.Transparency == 0) then setProp(inst, "TextureID", "") end
+            if inst:IsA("MeshPart") then
+                if inst.TextureID ~= "" and (inst.CanCollide or inst.Transparency == 0) then
+                    setProp(inst, "TextureID", "")
+                end
+                if State.mode == "Scenery" then
+                    pcall(function()
+                        if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
+                            setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
+                        end
+                    end)
+                end
+            end
             if inst.Transparency < 1 and inst:FindFirstAncestorOfClass("Accessory") and charModel(inst) then
                 setProp(inst, "Transparency", 1)
             end
@@ -836,6 +878,20 @@ local function reduce(inst)
         if not Counted[inst] then
             Counted[inst] = true
             State.parts = State.parts + 1
+        end
+    elseif State.mode == "Scenery" then
+        if inst:IsA("Model") then
+            pcall(function()
+                if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
+                    setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh)
+                end
+            end)
+        elseif inst:IsA("DataModelMesh") then
+            pcall(function()
+                if inst:IsA("FileMesh") and inst.TextureId ~= "" then
+                    setProp(inst, "TextureId", "")
+                end
+            end)
         end
     end
 end
@@ -864,6 +920,16 @@ local function sweep()
         push(ch)
         pushScan(ch)
     end
+    local cam = workspace.CurrentCamera
+    if cam then
+        for _, ch in ipairs(cam:GetChildren()) do
+            push(ch)
+            pushScan(ch)
+        end
+    end
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        pcall(muteLightingChild, ch)
+    end
     State.pending = LowGfx.tail - LowGfx.head + 1
 end
 
@@ -885,7 +951,7 @@ local function stepSweep(deadline)
                     push(ch)
                 end
                 local cls = ch.ClassName
-                if cls == "Model" or cls == "Folder" or cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or cls == "Accessory" or cls == "Tool" or cls == "Configuration" then
+                if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] and #ch:GetChildren() > 0 then
                     pushScan(ch)
                 end
             end
@@ -975,7 +1041,12 @@ local function startLow()
     end
     LowGfx.active = true
     applyLowEnv()
-    sweep()
+    if DeepScan and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and applyDeepScanResults then
+        pcall(applyDeepScanResults)
+    else
+        sweep()
+        if DeepScan and #DeepScan.targets > 0 and applyDeepScanResults then pcall(applyDeepScanResults) end
+    end
 end
 
 local function stopLow(immediate)
@@ -1012,7 +1083,7 @@ local function applyEnabled(on)
         setRender3D(true)
         State.overSince = nil
         Clean.active = false
-        stopLow()
+        stopLow(true)
     end
 end
 
@@ -1298,9 +1369,25 @@ local titleBar = new("TextButton", {
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, titleBar)
 
+local pinnedNotice = new("TextLabel", {
+    Name = "PinnedNotice",
+    Position = UDim2.fromOffset(8, 38),
+    Size = UDim2.new(1, -16, 0, 26),
+    BackgroundColor3 = Color3.fromRGB(28, 34, 52),
+    BorderSizePixel = 0,
+    Font = FONT,
+    TextSize = 12,
+    TextWrapped = true,
+    TextColor3 = Color3.fromRGB(255, 224, 130),
+    TextXAlignment = Enum.TextXAlignment.Center,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    Text = "Có hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)",
+}, main)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, pinnedNotice)
+
 local function column(x, w)
     return new("ScrollingFrame", {
-        Position = UDim2.fromOffset(x, 42), Size = UDim2.fromOffset(w, PANEL_H - 50),
+        Position = UDim2.fromOffset(x, 68), Size = UDim2.fromOffset(w, PANEL_H - 76),
         BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
         ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
         CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1421,6 +1508,156 @@ end
 local function actGraySky()
     setGraySky(not State.graySky)
     if refreshUI then pcall(refreshUI) end
+end
+
+local DeepScan = {
+    scanning = false,
+    done = false,
+    elapsed = 0,
+    duration = 20,
+    total = 0,
+    models = 0,
+    fx = 0,
+    tex = 0,
+    token = 0,
+    targets = {},
+    savedCache = nil,
+}
+
+local function saveDeepScanCache()
+    DeepScan.savedCache = {
+        total = DeepScan.total,
+        models = DeepScan.models,
+        fx = DeepScan.fx,
+        tex = DeepScan.tex,
+        targets = DeepScan.targets,
+    }
+end
+
+local function applyDeepScanResults()
+    if not (LowGfx.active and State.enabled) then return end
+    local targets = (DeepScan.savedCache and DeepScan.savedCache.targets) or DeepScan.targets
+    local n = #targets
+    if n == 0 then return end
+    task.spawn(function()
+        local i = 1
+        while alive and LowGfx.active and State.enabled and i <= n do
+            local deadline = os.clock() + CONFIG.LOW.FRAME_TIME_BUDGET
+            while i <= n and os.clock() < deadline do
+                local inst = targets[i]
+                i = i + 1
+                if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
+                    if inst.Parent == Lighting then
+                        pcall(muteLightingChild, inst)
+                    elseif not Done[inst] and not Counted[inst] then
+                        pcall(reduce, inst)
+                    end
+                end
+            end
+            task.wait()
+        end
+        if alive and LowGfx.active and State.enabled then
+            pcall(applyLowEnv)
+        end
+    end)
+end
+
+local function startDeepScan()
+    DeepScan.token = DeepScan.token + 1
+    local myToken = DeepScan.token
+    DeepScan.scanning = true
+    DeepScan.done = false
+    DeepScan.elapsed = 0
+    DeepScan.total = 0
+    DeepScan.models = 0
+    DeepScan.fx = 0
+    DeepScan.tex = 0
+    DeepScan.targets = {}
+    if refreshUI then pcall(refreshUI) end
+
+    task.spawn(function()
+        local allItems = {}
+        local function collectFrom(root)
+            if not root then return end
+            local ok, desc = pcall(function() return root:GetDescendants() end)
+            if ok and type(desc) == "table" then
+                for i = 1, #desc do
+                    allItems[#allItems + 1] = desc[i]
+                end
+            end
+        end
+        collectFrom(workspace)
+        collectFrom(Lighting)
+        local cam = workspace.CurrentCamera
+        if cam then collectFrom(cam) end
+
+        local totalCount = #allItems
+        local idx = 1
+        local startT = tick()
+        local lastUiT = 0
+
+        while alive and DeepScan.scanning and DeepScan.token == myToken do
+            local dt = tick() - startT
+            DeepScan.elapsed = math.min(DeepScan.duration, dt)
+            local frac = math.clamp((dt * 2.5) / DeepScan.duration, 0, 1)
+            local targetIdx = (dt >= DeepScan.duration or frac >= 1) and totalCount or math.min(totalCount, math.floor(totalCount * frac))
+            if targetIdx < idx and idx <= totalCount then
+                targetIdx = math.min(totalCount, idx + 70)
+            end
+
+            while idx <= targetIdx do
+                local inst = allItems[idx]
+                allItems[idx] = nil
+                idx = idx + 1
+                if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
+                    DeepScan.total = DeepScan.total + 1
+                    DeepScan.targets[#DeepScan.targets + 1] = inst
+                    local cls = inst.ClassName
+                    if cls == "Model" or inst:IsA("BasePart") then
+                        DeepScan.models = DeepScan.models + 1
+                    elseif EFFECT[cls] or inst:IsA("PostEffect") or cls == "Atmosphere" or cls == "Clouds" then
+                        DeepScan.fx = DeepScan.fx + 1
+                    elseif STRIP[cls] or inst:IsA("DataModelMesh") then
+                        DeepScan.tex = DeepScan.tex + 1
+                    end
+                    if LowGfx.active and State.enabled then
+                        if inst.Parent == Lighting then
+                            pcall(muteLightingChild, inst)
+                        else
+                            pcall(reduce, inst)
+                        end
+                    end
+                end
+            end
+
+            if LowGfx.active and State.enabled and (dt - lastUiT >= 1.5 or idx > totalCount) then
+                pcall(applyLowEnv)
+            end
+
+            if idx > totalCount and dt >= DeepScan.duration then
+                DeepScan.scanning = false
+                DeepScan.done = true
+                saveDeepScanCache()
+                if State.enabled then
+                    if not State.lowGfx and setLowGfx then
+                        pcall(setLowGfx, true)
+                    elseif LowGfx.active then
+                        pcall(applyDeepScanResults)
+                        pcall(applyLowEnv)
+                    end
+                end
+                if refreshUI then pcall(refreshUI) end
+                break
+            end
+
+            if dt - lastUiT >= 0.5 then
+                lastUiT = dt
+                if #DeepScan.targets > 0 then saveDeepScanCache() end
+                if refreshUI then pcall(refreshUI) end
+            end
+            task.wait(0.03)
+        end
+    end)
 end
 
 local ModeScan = {
@@ -1588,7 +1825,7 @@ local function toggleGfxDropdown()
     if not gfxDropdown then return end
     local nextState = not gfxDropdown.Visible
     if nextState then
-        local yPos = math.clamp(82 - left.CanvasPosition.Y, 42, PANEL_H - 220)
+        local yPos = math.clamp(108 - left.CanvasPosition.Y, 68, PANEL_H - 220)
         gfxDropdown.Position = UDim2.fromOffset(154, yPos)
     end
     gfxDropdown.Visible = nextState
@@ -1771,9 +2008,10 @@ end)
 local btnAutoLoad = makeButton("", 146, 126, 142, 38, actAutoLoad)
 local btnMode = makeButton("", 0, 168, 142, 38, actMode)
 local btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, startModeScan)
-local btnHide = makeButton("Ẩn UI", 0, 210, 288, 38, function() setHidden(not State.uiHidden) end)
+local btnDeepScan = makeButton("Quét toàn game", 0, 210, 288, 38, startDeepScan)
+local btnHide = makeButton("Ẩn UI", 0, 252, 288, 38, function() setHidden(not State.uiHidden) end)
 
-label(254, 20, "CHẾ ĐỘ FPS", C.dim)
+label(296, 20, "CHẾ ĐỘ FPS", C.dim)
 
 local fpsButtons = {}
 for i, item in ipairs({
@@ -1783,13 +2021,13 @@ for i, item in ipairs({
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 276 + math.floor((i - 1) / 2) * 42, 142, 38,
+    fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 318 + math.floor((i - 1) / 2) * 42, 142, 38,
         function() setFpsMode(mode) end)
 end
 
-label(364, 34, "FPS tùy chỉnh (gõ số):", C.dim)
+label(406, 34, "FPS tùy chỉnh (gõ số):", C.dim)
 fpsBox = new("TextBox", {
-    Position = UDim2.fromOffset(198, 364), Size = UDim2.fromOffset(90, 34),
+    Position = UDim2.fromOffset(198, 406), Size = UDim2.fromOffset(90, 34),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
@@ -1805,19 +2043,19 @@ track(fpsBox.FocusLost:Connect(function(enterPressed)
     fpsBox.Text = tostring(State.customFps)
 end))
 
-label(404, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
+label(446, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
 
 local levelButtons = {}
 for i, key in ipairs({ "L1", "L2", "L3" }) do
     local x = (i - 1) * 97
-    levelButtons[key] = makeButton(key, x, 426, 94, 38, function()
+    levelButtons[key] = makeButton(key, x, 468, 94, 38, function()
         if State.level == key then return end
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
     end)
     local box = new("TextBox", {
-        Position = UDim2.fromOffset(x, 468), Size = UDim2.fromOffset(94, 34),
+        Position = UDim2.fromOffset(x, 510), Size = UDim2.fromOffset(94, 34),
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
@@ -1833,8 +2071,8 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     levelBoxes[key] = box
 end
 
-label(506, 20, "chọn ngưỡng cảnh báo", C.dim)
-local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 530, 288, 38, actReset)
+label(548, 20, "chọn ngưỡng cảnh báo", C.dim)
+local btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 572, 288, 38, actReset)
 btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -1851,38 +2089,38 @@ local function adjustUiScale(which, delta)
     if refreshUI then pcall(refreshUI) end
 end
 
-label(574, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
+label(616, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 598), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 640), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
-makeButton("-", 122, 598, 44, 32, function() adjustUiScale("main", -0.05) end)
+makeButton("-", 122, 640, 44, 32, function() adjustUiScale("main", -0.05) end)
 mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 598), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 640), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
-makeButton("+", 242, 598, 46, 32, function() adjustUiScale("main", 0.05) end)
+makeButton("+", 242, 640, 46, 32, function() adjustUiScale("main", 0.05) end)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 636), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 678), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng phụ:",
 }, left)
-makeButton("-", 122, 636, 44, 32, function() adjustUiScale("sub", -0.05) end)
+makeButton("-", 122, 678, 44, 32, function() adjustUiScale("sub", -0.05) end)
 subSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 636), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 678), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
-makeButton("+", 242, 636, 46, 32, function() adjustUiScale("sub", 0.05) end)
+makeButton("+", 242, 678, 46, 32, function() adjustUiScale("sub", 0.05) end)
 gfxDropdown = new("Frame", {
     Name = "GfxDropdown",
-    Position = UDim2.fromOffset(154, 82),
+    Position = UDim2.fromOffset(154, 108),
     Size = UDim2.fromOffset(152, 214),
     BackgroundColor3 = Color3.fromRGB(22, 26, 38),
     BorderSizePixel = 0,
@@ -2490,16 +2728,25 @@ refreshUI = function(ram, threshold, extRam)
         scanLine = "Khuyến khích: " .. col(GRAY, "Chưa quét")
     end
 
+    local deepLine
+    if DeepScan.scanning then
+        deepLine = "Quét toàn game (20s): " .. col(YELLOW, ("Đang quét (còn %ds) • %d mục"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total))
+    elseif DeepScan.done then
+        deepLine = "Quét toàn game (20s): " .. col(GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
+    else
+        deepLine = "Quét toàn game (20s): " .. col(GRAY, "Chờ quét")
+    end
+
     local guideNotes = table.concat({
         "",
         col(YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(GREEN, "- Chỉnh sửa:") .. " Giữ nguyên giảm hiệu ứng & bầu trời xám gốc; thêm Mức ĐH chọn trực tiếp (khóa cảm ứng trong bảng), chế độ Combat/Scenery chống quét, quét game 15s & ghi chú UI.",
+        col(GREEN, "- Chỉnh sửa:") .. " Scenery tăng mạnh giảm Model/Mesh/SurfaceAppearance; quét toàn game 20s (+150% tốc độ, đếm ngược) tự động bật Giảm ĐH & lưu thông số quét để tái sử dụng nhanh khi OFF/đổi chế độ không lag; chống chói sàn/tường.",
         col(BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết để thấy, cắt bỏ toàn bộ hiệu ứng, chống quét.",
         col(BLUE, "• Scenery:") .. " Giảm toàn diện map (bầu trời xám, nước, sương mù/Lighting, đổ bóng, texture vật thể, hiệu ứng dư), chống quét, khuyến khích người chơi ĐIỆN THOẠI (MOBILE) sử dụng.",
         col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
     }, "\n")
 
-    info.Text = statsText .. "\n" .. scanLine .. "\n" .. guideNotes
+    info.Text = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. "\n" .. guideNotes
 
     btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
     btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
@@ -2526,6 +2773,8 @@ refreshUI = function(ram, threshold, extRam)
     btnMode.BackgroundColor3 = C.sel
     btnScanMode.Text = ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)"
     btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
+    btnDeepScan.Text = DeepScan.scanning and ("Quét toàn game (%ds)"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))) or "Quét toàn game"
+    btnDeepScan.BackgroundColor3 = DeepScan.scanning and C.reset or C.btn
     for mode, b in pairs(fpsButtons) do
         b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
     end
@@ -2543,6 +2792,7 @@ end
 loadSavedSettings()
 if State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end
 startModeScan()
+startDeepScan()
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
