@@ -694,6 +694,7 @@ end
 
 local OrigSavedQuality = nil
 local OrigRenderQuality = nil
+local OrigRenderDetail = nil
 
 local SAVED_QUALITY_MAP = {
     AUTO = Enum.SavedQualitySetting.Automatic,
@@ -734,6 +735,7 @@ local function captureOrigGfxQuality()
         local rs = renderingSettings()
         if rs then
             pcall(function() OrigRenderQuality = rs.QualityLevel end)
+            pcall(function() OrigRenderDetail = rs.MeshPartDetailLevel end)
         end
     end
 end
@@ -767,6 +769,9 @@ local function restoreRobloxGfxLevel()
         local rs = renderingSettings()
         if rs then
             pcall(function() rs.QualityLevel = OrigRenderQuality end)
+            if OrigRenderDetail ~= nil then
+                pcall(function() rs.MeshPartDetailLevel = OrigRenderDetail end)
+            end
         end
     end
 end
@@ -813,6 +818,7 @@ applyLowEnv = function()
     end
 
     if State.gfxLevel == "AUTO" then
+        captureOrigGfxQuality()
         local rs = renderingSettings()
         if rs then
             setProp(rs, "QualityLevel", Enum.QualityLevel.Level01)
@@ -1184,6 +1190,11 @@ local function stopLow(immediate)
     LowGfx.active = false
     clearQueue()
     restoreAllMods(immediate)
+    if State.gfxLevel == "AUTO" then
+        pcall(restoreRobloxGfxLevel)
+    else
+        pcall(applyRobloxGfxLevel, State.gfxLevel)
+    end
     State.stripped, State.faint, State.parts = 0, 0, 0
 end
 
@@ -2269,7 +2280,6 @@ new("TextButton", {
     BackgroundTransparency = 1,
     Text = "",
     Active = true,
-    Modal = true,
     AutoButtonColor = false,
     ZIndex = 60,
 }, gfxDropdown)
@@ -2306,8 +2316,7 @@ for idx, item in ipairs(GFX_LEVEL_OPTIONS) do
         TextColor3 = C.text,
         AutoButtonColor = false,
         Active = true,
-        Modal = true,
-        ZIndex = 62,
+            ZIndex = 62,
         LayoutOrder = idx,
         Text = item.label,
     }, gfxScroll)
@@ -2712,6 +2721,27 @@ fit = function()
 end
 track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 fit()
+
+local function syncShiftLockPassthrough()
+    local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+    local allow = not locked
+    if main then main.Active = allow end
+    if subFrame then subFrame.Active = allow end
+    if left then
+        left.Active = allow
+        left.ScrollingEnabled = allow
+    end
+    if right then
+        right.Active = allow
+        right.ScrollingEnabled = allow
+    end
+    if subScroll then
+        subScroll.Active = allow
+        subScroll.ScrollingEnabled = allow
+    end
+end
+track(UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(syncShiftLockPassthrough))
+syncShiftLockPassthrough()
 
 local function col(hex, text) return ('<font color="%s">%s</font>'):format(hex, text) end
 local GREEN, RED, YELLOW, GRAY, BLUE = "#4ade80", "#f87171", "#fbbf24", "#9ca3af", "#93c5fd"
