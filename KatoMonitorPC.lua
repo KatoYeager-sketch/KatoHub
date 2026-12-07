@@ -237,6 +237,26 @@ local SKY_GRAY_PROPS = {
 }
 local ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
 
+local GrayConns = {}
+local grayLoopToken = 0
+local GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
+
+local function colorClose(a, b)
+    return math.abs(a.R - b.R) < 0.015 and math.abs(a.G - b.G) < 0.015 and math.abs(a.B - b.B) < 0.015
+end
+
+local function clearGrayConns()
+    grayLoopToken = grayLoopToken + 1
+    GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
+    pcall(function() RunService:UnbindFromRenderStep("KatoGraySkyLock") end)
+    for _, c in ipairs(GrayConns) do
+        pcall(function() c:Disconnect() end)
+    end
+    GrayConns = {}
+end
+
+local enforceGraySkyObjects
+
 local function applyGrayToSkyObj(sky)
     if not sky or not sky:IsA("Sky") or sky == GrayCreatedSky then return end
     if not GraySkyOrig[sky] then
@@ -255,6 +275,7 @@ local function applyGrayToSkyObj(sky)
             pcall(function() sky[face] = tex end)
         end
     end
+    pcall(function() GraySkyAppliedTex[sky] = sky.SkyboxBk end)
 end
 
 local function applyGrayToAtmosphere(atm)
@@ -267,13 +288,14 @@ local function applyGrayToAtmosphere(atm)
         end
         GrayAtmOrig[atm] = t
     end
+    local hasTex = getGraySkyAsset() ~= ""
     pcall(function()
-        atm.Density = 0.58
+        atm.Density = hasTex and 0 or 0.45
         atm.Offset = 0
-        atm.Haze = 10
+        atm.Haze = hasTex and 0 or 2.2
         atm.Glare = 0
-        atm.Color = Color3.fromRGB(64, 66, 70)
-        atm.Decay = Color3.fromRGB(48, 50, 54)
+        atm.Color = Color3.fromRGB(108, 110, 114)
+        atm.Decay = Color3.fromRGB(92, 94, 98)
     end)
 end
 
@@ -303,15 +325,15 @@ local function applyGrayLightingFloor()
         Lighting.Brightness = math.min(GrayLightOrig.Brightness, 1.0)
         Lighting.ExposureCompensation = math.min(GrayLightOrig.ExposureCompensation, -0.25)
         Lighting.FogColor = Color3.fromRGB(108, 110, 114)
-        Lighting.FogStart = math.min(GrayLightOrig.FogStart, 750)
-        Lighting.FogEnd = math.min(GrayLightOrig.FogEnd, 2400)
+        Lighting.FogStart = 900
+        Lighting.FogEnd = 3000
     end)
     grayUpdating = false
 end
 
 local applyLowEnv
 
-local function enforceGraySkyObjects()
+enforceGraySkyObjects = function()
     if not State.graySky then return end
     local hasAtm = false
     for _, child in ipairs(Lighting:GetChildren()) do
@@ -320,13 +342,14 @@ local function enforceGraySkyObjects()
         elseif child:IsA("Atmosphere") then
             hasAtm = true
             if child == GrayCreatedAtm then
+                local hasTex = getGraySkyAsset() ~= ""
                 pcall(function()
-                    child.Density = 0.58
+                    child.Density = hasTex and 0 or 0.45
                     child.Offset = 0
-                    child.Haze = 10
+                    child.Haze = hasTex and 0 or 2.2
                     child.Glare = 0
-                    child.Color = Color3.fromRGB(64, 66, 70)
-                    child.Decay = Color3.fromRGB(48, 50, 54)
+                    child.Color = Color3.fromRGB(108, 110, 114)
+                    child.Decay = Color3.fromRGB(92, 94, 98)
                 end)
             else
                 applyGrayToAtmosphere(child)
@@ -336,12 +359,13 @@ local function enforceGraySkyObjects()
     if not hasAtm and not GrayCreatedAtm then
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
-        a.Density = 0.58
+        local hasTex = getGraySkyAsset() ~= ""
+        a.Density = hasTex and 0 or 0.45
         a.Offset = 0
-        a.Haze = 10
+        a.Haze = hasTex and 0 or 2.2
         a.Glare = 0
-        a.Color = Color3.fromRGB(64, 66, 70)
-        a.Decay = Color3.fromRGB(48, 50, 54)
+        a.Color = Color3.fromRGB(108, 110, 114)
+        a.Decay = Color3.fromRGB(92, 94, 98)
         a.Parent = Lighting
         GrayCreatedAtm = a
     end
@@ -359,6 +383,7 @@ end
 
 local function restoreAllGraySky()
     grayUpdating = true
+    clearGrayConns()
     for sky, props in pairs(GraySkyOrig) do
         if sky and sky.Parent then
             local origParent = sky.Parent
@@ -439,6 +464,74 @@ local function setGraySky(on)
             s.Parent = Lighting
             GrayCreatedSky = s
         end
+        clearGrayConns()
+        local myGrayToken = grayLoopToken
+        local gTop = Color3.fromRGB(108, 110, 114)
+        local gBot = Color3.fromRGB(92, 94, 98)
+        GrayConns[#GrayConns + 1] = Lighting.ChildAdded:Connect(function(ch)
+            if State.graySky and myGrayToken == grayLoopToken and (ch:IsA("Sky") or ch:IsA("Atmosphere") or ch:IsA("Clouds")) then
+                if enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
+            end
+        end)
+        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
+            if not alive or not State.graySky or myGrayToken ~= grayLoopToken or grayUpdating then return end
+            grayUpdating = true
+            pcall(function()
+                if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end
+                if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end
+                if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
+                if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
+                if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
+                if not colorClose(Lighting.OutdoorAmbient, gTop) then Lighting.OutdoorAmbient = gTop end
+                if not colorClose(Lighting.Ambient, gBot) then Lighting.Ambient = gBot end
+                if GrayLightOrig then
+                    local mb = math.min(GrayLightOrig.Brightness, 1.0)
+                    local me = math.min(GrayLightOrig.ExposureCompensation, -0.25)
+                    if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
+                    if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
+                end
+                local tex = getGraySkyAsset()
+                local targetDens = (tex ~= "") and 0 or 0.45
+                local targetHaze = (tex ~= "") and 0 or 2.2
+                local terrain = workspace:FindFirstChildOfClass("Terrain")
+                if terrain then
+                    for _, tc in ipairs(terrain:GetChildren()) do
+                        if tc:IsA("Clouds") and tc.Enabled then
+                            if GrayCloudsOrig[tc] == nil then GrayCloudsOrig[tc] = tc.Enabled end
+                            tc.Enabled = false
+                        end
+                    end
+                end
+                for _, ch in ipairs(Lighting:GetChildren()) do
+                    if ch:IsA("Atmosphere") then
+                        if not GrayAtmOrig[ch] and ch ~= GrayCreatedAtm then
+                            applyGrayToAtmosphere(ch)
+                        else
+                            if not colorClose(ch.Color, gTop) then ch.Color = gTop end
+                            if not colorClose(ch.Decay, gBot) then ch.Decay = gBot end
+                            if math.abs(ch.Density - targetDens) > 0.02 then ch.Density = targetDens end
+                            if math.abs(ch.Haze - targetHaze) > 0.08 then ch.Haze = targetHaze end
+                            if math.abs(ch.Glare) > 0.02 then ch.Glare = 0 end
+                            if math.abs(ch.Offset) > 0.02 then ch.Offset = 0 end
+                        end
+                    elseif ch:IsA("Sky") and ch ~= GrayCreatedSky then
+                        if not GraySkyOrig[ch] then
+                            applyGrayToSkyObj(ch)
+                        else
+                            if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
+                            if ch.StarCount ~= 0 then ch.StarCount = 0 end
+                            if tex ~= "" and GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
+                                for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                                    ch[face] = tex
+                                end
+                                GraySkyAppliedTex[ch] = ch.SkyboxBk
+                            end
+                        end
+                    end
+                end
+            end)
+            grayUpdating = false
+        end)
         enforceGraySkyObjects()
     else
         restoreAllGraySky()
