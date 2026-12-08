@@ -1069,11 +1069,11 @@ end
 
 LowGfx.TransCacheV = setmetatable({}, { __mode = "k" })
 LowGfx.TransCacheT = setmetatable({}, { __mode = "k" })
-local FRUIT_TRANS_NAMES = {
+LowGfx.FRUIT_TRANS_NAMES = {
     "dragon", "kitsune", "leopard", "yeti", "mammoth", "trex", "t-rex",
     "buddha", "venom", "gas", "phoenix", "control", "wolf", "transformed", "transformation", "beast",
 }
-local function isTransformedChar(char)
+function LowGfx.isTransformedChar(char)
     if not char or not char.Parent then return false end
     local now = os.clock()
     local t = LowGfx.TransCacheT[char]
@@ -1089,8 +1089,8 @@ local function isTransformedChar(char)
         for i = 1, #children do
             local ch = children[i]
             local ln = string.lower(ch.Name)
-            for j = 1, #FRUIT_TRANS_NAMES do
-                if string.find(ln, FRUIT_TRANS_NAMES[j], 1, true) then
+            for j = 1, #LowGfx.FRUIT_TRANS_NAMES do
+                if string.find(ln, LowGfx.FRUIT_TRANS_NAMES[j], 1, true) then
                     res = true
                     break
                 end
@@ -1255,7 +1255,7 @@ end
 function LowGfx.lockPlastic(inst)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
-    local isTrans = cm and isTransformedChar(cm)
+    local isTrans = cm and LowGfx.isTransformedChar(cm)
     if cm and not State.plasticSkills and not isTrans then return end
     if #LowGfx.plasticConns >= 250 and not isTrans then return end
     LowGfx.PlasticLocks[inst] = true
@@ -1268,7 +1268,7 @@ function LowGfx.lockPlastic(inst)
                 return
             end
             local m = charModel(inst)
-            if (State.plasticSkills or not m or isTransformedChar(m)) and inst.Material ~= Enum.Material.SmoothPlastic then
+            if (State.plasticSkills or not m or LowGfx.isTransformedChar(m)) and inst.Material ~= Enum.Material.SmoothPlastic then
                 setProp(inst, "Material", Enum.Material.SmoothPlastic)
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             end
@@ -1742,7 +1742,7 @@ local function updateClean(ram)
     end
 end
 
-local function queueCharDescendants(char)
+function LowGfx.queueCharDescendants(char)
     if not char or skipObject(char) then return end
     local okD, desc = pcall(function() return char:GetDescendants() end)
     if okD and type(desc) == "table" then
@@ -1756,21 +1756,21 @@ local function queueCharDescendants(char)
     end
 end
 
-local function queueAllCharsFast()
+function LowGfx.queueAllCharsFast()
     for _, pl in ipairs(Players:GetPlayers()) do
-        if pl.Character then queueCharDescendants(pl.Character) end
+        if pl.Character then LowGfx.queueCharDescendants(pl.Character) end
     end
     for _, folderName in ipairs({ "NPCs", "Enemies", "Characters" }) do
         local f = workspace:FindFirstChild(folderName)
         if f then
             for _, ch in ipairs(f:GetChildren()) do
-                if ch:IsA("Model") then queueCharDescendants(ch) end
+                if ch:IsA("Model") then LowGfx.queueCharDescendants(ch) end
             end
         end
     end
     for _, ch in ipairs(workspace:GetChildren()) do
         if ch:IsA("Model") and ch:FindFirstChildOfClass("Humanoid") then
-            queueCharDescendants(ch)
+            LowGfx.queueCharDescendants(ch)
         end
     end
 end
@@ -1780,7 +1780,7 @@ local function startLow()
     LowGfx.retreat = nil
     LowGfx.active = true
     LowGfx.settleUntil = os.clock() + 2
-    pcall(queueAllCharsFast)
+    pcall(LowGfx.queueAllCharsFast)
     task.defer(function()
         if not alive or not LowGfx.active then return end
         pcall(applyLowEnv)
