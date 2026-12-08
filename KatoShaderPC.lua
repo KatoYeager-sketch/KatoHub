@@ -1212,7 +1212,7 @@ function LowGfx.plasticize(inst, mat, sc)
 end
 
 function LowGfx.isFxPart(p)
-    return p ~= nil and p:IsA("BasePart") and not p.CanCollide and not charModel(p)
+    return p ~= nil and p:IsA("BasePart") and not p.CanCollide and p.Transparency >= 0.9 and not charModel(p)
 end
 
 CONFIG.SAFE_SKIP_CLASSES = {
@@ -1242,7 +1242,7 @@ local function reduce(inst)
     end
     local rule = CONFIG.STRIP[cls]
     if rule then
-        if (cls == "Decal" or cls == "Texture") and LowGfx.isFxPart(inst.Parent) then
+        if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
             return
         end
