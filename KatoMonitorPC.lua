@@ -198,6 +198,7 @@ local STRIP = {
     Shirt = { "ShirtTemplate", "" },
     Pants = { "PantsTemplate", "" },
     ShirtGraphic = { "Graphic", "" },
+    Accessory = { "Parent", nil },
     SurfaceAppearance = { "Parent", nil },
     MaterialVariant = { "Parent", nil },
 }
