@@ -325,7 +325,11 @@ local function put(obj, name, value)
     local needWrite = true
     if okCur then
         if typeof(value) == "number" and typeof(cur) == "number" then
-            if math.abs(cur - value) < 0.0005 then needWrite = false end
+            if math.abs(cur - value) < 0.001 then needWrite = false end
+        elseif typeof(value) == "Color3" and typeof(cur) == "Color3" then
+            if math.abs(cur.R - value.R) < 0.004 and math.abs(cur.G - value.G) < 0.004 and math.abs(cur.B - value.B) < 0.004 then
+                needWrite = false
+            end
         elseif cur == value then
             needWrite = false
         end
@@ -707,7 +711,6 @@ local function applyAll()
     end
 
     makeFx()
-    applyTech()
 
     local nightFloorB = f.nightVision and (combat and 1.38 or 1.30) or 0.25
     local targetB = math.max(b, nightFloorB * nightFactor)
@@ -797,23 +800,22 @@ local function applyAll()
             Fx.terrainBacked = true
         end
         if not combat and (State.Scenery.scenery == 3 or State.future) then
-            local waterRef = ((State.Scenery.scenery == 3) and 0.45 or 0.35) * (1 + futureBoost * 0.12)
-            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.55))
-            put(terrain, "WaterWaveSize", 0.12)
-            put(terrain, "WaterWaveSpeed", 10)
-            if State.future then
-                pcall(function() if not terrain.Decoration then terrain.Decoration = true end end)
-            end
-        else
+            local waterRef = ((State.Scenery.scenery == 3) and 0.38 or 0.30) * (1 + futureBoost * 0.10)
+            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.45))
+            put(terrain, "WaterWaveSize", 0.10)
+            put(terrain, "WaterWaveSpeed", 8)
+            Fx.terrainModified = true
+        elseif Fx.terrainModified then
+            Fx.terrainModified = false
             restoreObj(terrain)
         end
     end
 
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.24) or bloomInt, 0, 0.36)
-        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 20) or p.bloomSize) + math.floor(fpFactor * 2), 8, 16)
-        Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.26) or bloomThrVal
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.22) or bloomInt, 0, 0.28)
+        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 16) or p.bloomSize) + math.floor(fpFactor), 8, 12)
+        Fx.bloom.Threshold = math.max(1.52, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.52) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
@@ -845,17 +847,17 @@ local function applyAll()
         end
         Fx.cc.TintColor = tintCol
 
-        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt >= 0.06 or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.14)
-        Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
+        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.10) and (raysInt >= 0.06 or blueMoonFactor > 0.03)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.08)
+        Fx.rays.Spread = math.clamp((p.raysSpread or 0.65) + sunsetFactor * 0.06, 0.1, 0.72)
 
-        local useAA = (not combat) and f.aa and isFirstPerson and State.future
+        local useAA = (not combat) and f.aa and isFirstPerson and State.future and sceneLevel >= 2
         Fx.dof.Enabled = useAA
         if useAA then
             Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 40)
             Fx.dof.InFocusRadius = 240
             Fx.dof.NearIntensity = 0
-            Fx.dof.FarIntensity = math.clamp(cfg.dofFar * 0.35, 0, 0.055)
+            Fx.dof.FarIntensity = math.clamp(cfg.dofFar * 0.30, 0, 0.025)
         else
             Fx.dof.FarIntensity = 0
         end
@@ -888,9 +890,9 @@ local function applyAll()
                 put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
-                local sunGlare = sunsetFactor * (0.04 + 0.03 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.30), 0.2, 3.0))
-                put(Fx.atm, "Glare", f.rays and (((p.glare or 0.06) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult) or 0.01)
+                local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20), 0.2, 1.35))
+                put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult, 0, 0.08) or 0.01)
             else
                 put(Fx.atm, "Density", math.clamp(cfg.atmDensity + sunsetFactor * 0.03, 0, 1))
                 put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
@@ -945,6 +947,7 @@ local function restoreAll()
     local sky = Lighting:FindFirstChildOfClass("Sky")
     if sky then restoreObj(sky) end
     Fx.terrainBacked = false
+    Fx.terrainModified = false
     for _, e in ipairs(Fx.muted) do restoreObj(e) end
     Fx.muted = {}
     destroyFx()
@@ -1098,12 +1101,13 @@ do
         if not (alive and State.enabled and State.mode == "Combat") then return end
         if Tamed[inst] or not SKILL_CLASSES[inst.ClassName] then return end
         local bNow = os.clock()
-        if bNow - burstClock > 0.03 then
+        if not inst.Parent then return end
+        if bNow - burstClock > 0.04 then
             burstClock = bNow
             burstCount = 0
         end
         burstCount = burstCount + 1
-        if burstCount > 8 then return end
+        if burstCount > 6 then return end
         if bNow - cachedClock >= 0.12 then
             cachedClock = bNow
             local char = LocalPlayer.Character
@@ -1134,10 +1138,10 @@ end))
 do
     local lastClockApply, lastClockVal = 0, -1
     track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
-        if alive and State.enabled then
+        if alive and State.enabled and not (State.mode == "Combat" and State.Combat.lock) then
             local now = os.clock()
             local ct = Lighting.ClockTime
-            if now - lastClockApply >= 2.0 and math.abs(ct - lastClockVal) >= 0.15 then
+            if now - lastClockApply >= 4.0 and math.abs(ct - lastClockVal) >= 0.25 then
                 lastClockApply = now
                 lastClockVal = ct
                 pcall(applyAll)
@@ -1148,7 +1152,7 @@ end
 
 task.spawn(function()
     while alive do
-        task.wait(2.5)
+        task.wait(4.0)
         if not alive then break end
         if State.enabled and State.mode == "Combat" then
             pcall(function()
@@ -1187,14 +1191,7 @@ task.spawn(function()
                         end
                         Fx.cc.TintColor = tc
                     end
-                    local sky = Lighting:FindFirstChildOfClass("Sky")
-                    if sky and State.Combat.features.atmo and nightFactor > 0.05 then
-                        local so = Orig[sky]
-                        local baseStars = (so and tonumber(so.StarCount)) or 2200
-                        local twinkle = 1 + 0.08 * math.sin(t * 3.1) * nightFactor
-                        local targetStars = math.clamp(math.floor(math.max(baseStars, 2500) * twinkle), 0, 5000)
-                        if math.abs(sky.StarCount - targetStars) >= 50 then sky.StarCount = targetStars end
-                    end
+
                 end
             end)
         end
@@ -1230,7 +1227,7 @@ task.spawn(function()
         hbFrames, last = 0, now
         State.ping = getPingMs()
         ramTick = ramTick + 1
-        if ramTick >= 4 then
+        if ramTick >= 6 then
             ramTick = 0
             local ok, v = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
             State.ram = ok and tonumber(v) or 0
@@ -2638,11 +2635,8 @@ startMainLoop = function()
             task.wait(0.5)
             if not alive then break end
             tickCount = tickCount + 1
-            if State.enabled and State.future and tickCount % 16 == 0 then
+            if State.enabled and State.future and tickCount % 30 == 0 then
                 pcall(applyTech)
-            end
-            if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 6 == 0 then
-                pcall(setFpsTarget, State.customFps)
             end
             pcall(refreshStats)
             lastLoopBeat = os.clock()
