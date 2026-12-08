@@ -738,7 +738,7 @@ end
 local function processRestoreQueue()
     if not LowGfx.restoring then return end
     local rq = LowGfx.restoreQueue
-    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.003 or 0.006
+    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.006 or 0.014
     local t0 = os.clock()
     local n = 0
     while LowGfx.restoreHead <= LowGfx.restoreTail do
@@ -1637,6 +1637,7 @@ end
 
 local function stopLow(immediate)
     LowGfx.active = false
+    LowGfx.deepApplyToken = (LowGfx.deepApplyToken or 0) + 1
     LowGfx.retreat = nil
     LowGfx.ScArr, LowGfx.ScN = setmetatable({}, { __mode = "v" }), 0
     LowGfx.ScSeen = setmetatable({}, { __mode = "k" })
@@ -2191,7 +2192,6 @@ function LowGfx.startDeepScan()
     DeepScan.tex = 0
     DeepScan.targets = setmetatable({}, { __mode = "v" })
     DeepScan.n = 0
-    LowGfx.userTouched = false
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 
     task.spawn(function()
@@ -2265,12 +2265,8 @@ function LowGfx.startDeepScan()
                 DeepScan.scanning = false
                 DeepScan.done = true
                 LowGfx.saveDeepScanCache()
-                if State.enabled then
-                    if not State.lowGfx and not LowGfx.userTouched and setLowGfx then
-                        pcall(setLowGfx, true)
-                    elseif LowGfx.active then
-                        pcall(applyLowEnv)
-                    end
+                if State.enabled and LowGfx.active then
+                    pcall(applyLowEnv)
                 end
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
                 break
