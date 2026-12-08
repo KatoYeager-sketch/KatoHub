@@ -431,6 +431,8 @@ local SunsetScan = {
     sunDelta = 0,
 }
 
+local function getSunDir() return Lighting:GetSunDirection() end
+
 local function startSunsetScan()
     SunsetScan.token = SunsetScan.token + 1
     local myToken = SunsetScan.token
@@ -442,12 +444,12 @@ local function startSunsetScan()
     SunsetScan.clockDelta = 0
     SunsetScan.sunDelta = 0
     SunsetScan.lastClock = Lighting.ClockTime % 24
-    local okS0, s0 = pcall(function() return Lighting:GetSunDirection() end)
+    local okS0, s0 = pcall(getSunDir)
     SunsetScan.lastSunY = (okS0 and typeof(s0) == "Vector3") and s0.Y or nil
 
     task.spawn(function()
         while alive and myToken == SunsetScan.token and SunsetScan.scanning do
-            task.wait(0.5)
+            task.wait(1.0)
             if not alive or myToken ~= SunsetScan.token or not SunsetScan.scanning then break end
             local curClock = Lighting.ClockTime % 24
             if SunsetScan.lastClock ~= nil then
@@ -457,7 +459,7 @@ local function startSunsetScan()
             end
             SunsetScan.lastClock = curClock
 
-            local okS, sd = pcall(function() return Lighting:GetSunDirection() end)
+            local okS, sd = pcall(getSunDir)
             if okS and typeof(sd) == "Vector3" then
                 if SunsetScan.lastSunY ~= nil then
                     SunsetScan.sunDelta = SunsetScan.sunDelta + math.abs(sd.Y - SunsetScan.lastSunY)
@@ -495,7 +497,7 @@ local function computeSunsetFactor()
     local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.15, 0, 1)
     local dawn = math.clamp(1 - math.abs(clock - 6.10) / 1.25, 0, 1) * 0.78
     local timeFactor = math.max(evening, dawn)
-    local okSun, sunDir = pcall(function() return Lighting:GetSunDirection() end)
+    local okSun, sunDir = pcall(getSunDir)
     if okSun and typeof(sunDir) == "Vector3" then
         local isHorizonWindow = (clock >= 4.8 and clock <= 8.0) or (clock >= 15.2 and clock <= 20.2)
         if isHorizonWindow then
@@ -902,9 +904,15 @@ local function setEnabled(on)
         backup(Lighting, LIGHT_PROPS)
         Fx.muted = {}
         if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
-            startSunsetScan()
+            task.delay(1.5, function()
+                if alive and State.enabled and activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
+                    startSunsetScan()
+                end
+            end)
         end
-        applyAll()
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
         if State.future then
             task.defer(function()
                 if alive and State.enabled and State.future then pcall(applyTech) end
@@ -1074,7 +1082,7 @@ end
 
 task.spawn(function()
     while alive do
-        task.wait(0.65)
+        task.wait(1.2)
         if not alive then break end
         if State.enabled and State.mode == "Combat" then
             pcall(function()
@@ -2262,7 +2270,8 @@ local miniTag = new("TextLabel", {
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, miniTag)
 new("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1.6 }, miniTag)
 
-task.spawn(function()
+task.delay(1.2, function()
+    if not alive then return end
     local url = loadKatoAvatarAsset()
     if alive and url ~= "" then
         miniImg.Image = url
@@ -2508,7 +2517,7 @@ refreshUI = function()
         and ("FPS đã chọn: " .. col(GREEN, tostring(State.customFps) .. "(ON)"))
         or ("FPS đã chọn: " .. col(YELLOW, "OFF (theo game)"))
 
-    lblPerfSum.Text = table.concat({
+    local nextPerfText = table.concat({
         col(GREEN, "HIỆU NĂNG & TỔNG HỢP"),
         ("FPS: %s  |  RAM: %s MB"):format(col(fpsColor, ("%.0f"):format(State.fps)), col(BLUE, ("%d"):format(State.ram))),
         selectedFpsLine,
@@ -2524,6 +2533,10 @@ refreshUI = function()
             or col(BLUE, "Đang chờ quét...")
         ),
     }, "\n")
+    if nextPerfText ~= Fx.lastPerfText then
+        Fx.lastPerfText = nextPerfText
+        lblPerfSum.Text = nextPerfText
+    end
 
     if not fpsCustomBox:IsFocused() then
         if State.fpsCustomActive and State.customFps then
