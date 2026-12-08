@@ -318,7 +318,7 @@ end
 
 local function muteBlur()
     for _, e in ipairs(Lighting:GetChildren()) do
-        if e:IsA("PostEffect") and e.Name:sub(1, 5) ~= "KATO_" then
+        if (e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF" then
             if not Orig[e] then
                 backup(e, { "Enabled" })
                 Fx.muted[#Fx.muted + 1] = e
@@ -535,8 +535,8 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
         decayColor = decayColor:Lerp(Color3.fromRGB(118, 134, 156), 0.14 * fpFactor)
         haze = haze * (1 + 0.12 * fpFactor)
     end
-    density = math.clamp(density, 0.02, 0.90)
-    haze = math.clamp(haze, 0.20, 2.50)
+    density = math.min(density, 0.30)
+    haze = math.min(haze, 1.75)
     return density, haze, fogColor, decayColor
 end
 
@@ -631,7 +631,7 @@ local function applyAll()
     put(Lighting, "ExposureCompensation", math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5))
 
     local o = Orig[Lighting]
-    if o and f.color then
+    if o then
         local nightAmb = f.nightVision
             and (combat and Color3.fromRGB(128, 142, 178) or Color3.fromRGB(118, 132, 168))
             or (combat and Color3.fromRGB(98, 118, 164) or Color3.fromRGB(78, 92, 128))
@@ -676,21 +676,17 @@ local function applyAll()
             local botMix = combat and (0.18 + sunsetFactor * 0.20) or (0.12 * fpFactor + sunsetFactor * 0.32 * sceneSunsetMult)
             put(Lighting, "ColorShift_Bottom", o.ColorShift_Bottom:Lerp(botTarget, math.clamp(botMix, 0, 0.62)))
         end
-    elseif o and not f.color then
-        pcall(function()
-            if o.Ambient then Lighting.Ambient = o.Ambient end
-            if o.OutdoorAmbient then Lighting.OutdoorAmbient = o.OutdoorAmbient end
-            if o.ColorShift_Top then Lighting.ColorShift_Top = o.ColorShift_Top end
-            if o.ColorShift_Bottom then Lighting.ColorShift_Bottom = o.ColorShift_Bottom end
-        end)
     end
 
     if f.shadows then
         put(Lighting, "GlobalShadows", true)
         local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22), 0, 1)
         put(Lighting, "ShadowSoftness", softVal)
-    else
-        put(Lighting, "GlobalShadows", false)
+    elseif o then
+        pcall(function()
+            if o.GlobalShadows ~= nil then Lighting.GlobalShadows = o.GlobalShadows end
+            if o.ShadowSoftness ~= nil then Lighting.ShadowSoftness = o.ShadowSoftness end
+        end)
     end
 
     if combat then
@@ -702,9 +698,11 @@ local function applyAll()
         local nvBoost = f.nightVision and (nightFactor * 0.10) or 0
         put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.48 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.88))
         put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.54 + nightFactor * 0.06 + nvBoost * 0.5) * futureMult, 0.14, 0.90))
-    else
-        put(Lighting, "EnvironmentDiffuseScale", 0)
-        put(Lighting, "EnvironmentSpecularScale", 0)
+    elseif o then
+        pcall(function()
+            if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
+            if o.EnvironmentSpecularScale ~= nil then Lighting.EnvironmentSpecularScale = o.EnvironmentSpecularScale end
+        end)
     end
 
     local terrain = workspace:FindFirstChildOfClass("Terrain")
@@ -726,13 +724,13 @@ local function applyAll()
 
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.28) or bloomInt, 0, 0.85)
-        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 28) or p.bloomSize) + math.floor(fpFactor * 2), 8, 36)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.26) or bloomInt, 0, 0.42)
+        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 26) or p.bloomSize) + math.floor(fpFactor * 2), 8, 34)
         Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.24) or bloomThrVal
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
-        Fx.cc.Contrast = math.clamp(contrastVal, -0.8, 0.85)
+        Fx.cc.Contrast = math.clamp(contrastVal, -1, 0.18)
         Fx.cc.Saturation = math.clamp(satVal, -1, 1)
         local tintCol = p.tint
         if not combat and f.rays and p.sunGold then
@@ -761,10 +759,10 @@ local function applyAll()
         Fx.cc.TintColor = tintCol
 
         Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt > 0.005 or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.75)
-        Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.14 + fpFactor * 0.05, 0.1, 1)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.38)
+        Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
 
-        local useAA = (not combat) and f.aa
+        local useAA = (not combat) and f.aa and (p.dof or isFirstPerson)
         Fx.dof.Enabled = useAA
         Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 35)
         Fx.dof.InFocusRadius = 180
@@ -986,10 +984,9 @@ local function applySkillEnhancements(inst)
     Tamed[inst] = props
 end
 
-local function tryProcessSkill(inst)
+local function onDescendant(inst)
     if not (alive and State.enabled and State.mode == "Combat") then return end
-    if not inst or not inst.Parent then return end
-    if not SKILL_CLASSES[inst.ClassName] or Tamed[inst] then return end
+    if not SKILL_CLASSES[inst.ClassName] then return end
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
@@ -1001,13 +998,7 @@ local function tryProcessSkill(inst)
     applySkillEnhancements(inst)
 end
 
-local function onDescendant(inst)
-    if not (alive and State.enabled and State.mode == "Combat") then return end
-    if not SKILL_CLASSES[inst.ClassName] then return end
-    task.defer(function()
-        pcall(tryProcessSkill, inst)
-    end)
-end
+
 
 track(workspace.DescendantAdded:Connect(function(inst)
     pcall(onDescendant, inst)
@@ -1041,7 +1032,7 @@ task.spawn(function()
                     local sunOk = cf.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
                     local sunsetFactor = (t3 and cf.warmSunFixed) and 0.88 or (sunOk and rawSun or 0)
                     local blueMoonFactor = (t3 and cf.blueMoonFixed) and 0.90 or 0
-                    if o.ColorShift_Top and (cf.color or sunsetFactor > 0.03 or blueMoonFactor > 0.03) then
+                    if o.ColorShift_Top then
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), k * 0.40)
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), nightFactor * 0.30)
                         if sunsetFactor > 0.03 then
@@ -1357,7 +1348,9 @@ new("UIListLayout", {
     Padding = UDim.new(0, 10),
 }, rightPanel)
 new("UIPadding", {
-    PaddingRight = UDim.new(0, 4),
+    PaddingTop = UDim.new(0, 1),
+    PaddingLeft = UDim.new(0, 1),
+    PaddingRight = UDim.new(0, 8),
     PaddingBottom = UDim.new(0, 14),
 }, rightPanel)
 
@@ -1919,6 +1912,70 @@ subSizeLbl = new("TextLabel", {
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
 makeActionButton(cardUiSize, "+", 208, 66, 34, 26, C.btn, function() adjustShaderScale("sub", 0.05) end, 16)
 
+local cardNotes = makeCard(rightPanel, 3, 0)
+cardNotes.AutomaticSize = Enum.AutomaticSize.Y
+cardNotes.ClipsDescendants = true
+new("UIPadding", {
+    PaddingTop = UDim.new(0, 10),
+    PaddingBottom = UDim.new(0, 12),
+    PaddingLeft = UDim.new(0, 12),
+    PaddingRight = UDim.new(0, 12),
+}, cardNotes)
+new("UIListLayout", {
+    SortOrder = Enum.SortOrder.LayoutOrder,
+    Padding = UDim.new(0, 6),
+}, cardNotes)
+
+new("TextLabel", {
+    LayoutOrder = 1,
+    Size = UDim2.new(1, 0, 0, 18),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 13,
+    TextColor3 = Color3.fromRGB(125, 211, 252),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "GHI CHÚ",
+}, cardNotes)
+
+new("Frame", {
+    LayoutOrder = 2,
+    Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = Color3.fromRGB(52, 58, 78),
+    BorderSizePixel = 0,
+}, cardNotes)
+
+new("TextLabel", {
+    LayoutOrder = 3,
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1,
+    Font = FONT,
+    TextSize = 12,
+    LineHeight = 1.15,
+    TextScaled = false,
+    RichText = true,
+    TextWrapped = true,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+    Text = table.concat({
+        '<b><font color="#fbbf24">- Script có thể áp dụng cho mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)</font></b>',
+        '- Chỉnh sửa: Hiện tại đang là bản mới nhất',
+        '- Combat: Tăng chất lượng hiệu ứng, độ chi tiết, độ sắc nét của chiêu thức, độ sáng của map, đổ bóng, ... (phù hợp cho các tựa game theo phong cách chiến đấu có nhiều chiêu thức, game nhập vai).',
+        '- Scenery 4K: Tăng toàn diện tất cả vào độ đẹp của map.',
+        '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 25%/ Scenery 4K - cấp 1 + 35%, cấp 2 + 42,5%, cấp 3 + 50%).',
+        '- Tính năng quét "HOÀNG HÔN" chỉ hoạt động khi bấm "ON": có công dụng tạo ánh nắng vàng dịu ấm trông giống thật và có 3 cấp độ hoàng hôn.',
+        '- Về 3 cấp độ lần lượt là:',
+        '- Cấp 1: Mốc cố định',
+        '- Khi quét ra cấp 1 ánh hoàng hôn sẽ theo giờ cố định đã được game đặt cố định tại 1 thời gian cụ thể.',
+        '- Cấp 2: Thời gian thực',
+        '- Khi quét ra cấp này ánh hoàng hôn sẽ chạy theo thời gian thực được đặt ở trong game và sẽ dựa vào game đó đặt giờ như nào để có thể hoạt động.',
+        '- Cấp 3: Tùy chỉnh',
+        '- Khi quét ra cấp này sẽ có thêm 2 nút bấm tùy chọn áp dụng cho bầu trời được cố định hiện tại (ban ngày/ban đêm/mặt trời/mặt trăng) hiện ra ở bảng bên trái dòng dưới cùng (Ánh nắng ấm/ Trăng xanh tỏa).',
+        '- Lưu ý khi sài "NÚT BẤM TÙY CHỌN" ở cấp 3: không bật cùng lúc cả 2 chế độ tránh bị ghi đè bầu trời lên nhau làm lỗi map, xấu map.',
+    }, "\n"),
+}, cardNotes)
+
 track(fpsCustomBox.Focused:Connect(function()
     if State.customFps then
         fpsCustomBox.Text = tostring(State.customFps)
@@ -2439,19 +2496,17 @@ local function startMainLoop()
         local tickCount = 0
         while alive and myToken == loopToken do
             lastLoopBeat = os.clock()
-            task.wait(0.25)
+            task.wait(0.5)
         if not alive then break end
         tickCount = tickCount + 1
-        if State.enabled then
+        if State.enabled and tickCount % 2 == 0 then
             pcall(applyAll)
-            if State.future and tickCount % 4 == 0 then pcall(applyTech) end
+            if State.future then pcall(applyTech) end
         end
-        if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 8 == 0 then
+        if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 4 == 0 then
             pcall(setFpsTarget, State.customFps)
         end
-        if tickCount % 2 == 0 then
-            pcall(refreshUI)
-        end
+        pcall(refreshUI)
         lastLoopBeat = os.clock()
     end
 end)
