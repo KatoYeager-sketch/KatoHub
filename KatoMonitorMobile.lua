@@ -138,23 +138,23 @@ function LowGfx.scale()
     if os.clock() < (LowGfx.settleUntil or 0) then s = s * 0.6 end
     return s
 end
-local GraySkyOrig = {}
-local GrayAtmOrig = {}
-local GrayCloudsOrig = {}
-local GrayCreatedSky = nil
-local GrayCreatedAtm = nil
-local GrayLightOrig = nil
-local grayUpdating = false
-local graySkyAssetUrl = nil
-local GRAY_SKY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGOMiU9hIAUwkaR6VMOohiGlAQCg5wE/MpQzQAAAAABJRU5ErkJggg=="
+LowGfx.GraySkyOrig = {}
+LowGfx.GrayAtmOrig = {}
+LowGfx.GrayCloudsOrig = {}
+LowGfx.GrayCreatedSky = nil
+LowGfx.GrayCreatedAtm = nil
+LowGfx.GrayLightOrig = nil
+LowGfx.grayUpdating = false
+LowGfx.graySkyAssetUrl = nil
+CONFIG.GRAY_SKY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGOMiU9hIAUwkaR6VMOohiGlAQCg5wE/MpQzQAAAAABJRU5ErkJggg=="
 
 local function getGraySkyAsset()
-    if graySkyAssetUrl ~= nil then return graySkyAssetUrl end
+    if LowGfx.graySkyAssetUrl ~= nil then return LowGfx.graySkyAssetUrl end
     local assetFn = (type(getcustomasset) == "function" and getcustomasset) or (type(getsynasset) == "function" and getsynasset)
     if assetFn and type(writefile) == "function" then
         local fileName = "KatoGraySky16.png"
         local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-        local data = string.gsub(GRAY_SKY_PNG_B64, "[^" .. b .. "=]", "")
+        local data = string.gsub(CONFIG.GRAY_SKY_PNG_B64, "[^" .. b .. "=]", "")
         local decoded = (data:gsub(".", function(x)
             if x == "=" then return "" end
             local r, f = "", (b:find(x, 1, true) - 1)
@@ -173,19 +173,19 @@ local function getGraySkyAsset()
         pcall(writefile, fileName, decoded)
         local okAsset, url = pcall(assetFn, fileName)
         if okAsset and type(url) == "string" and #url > 0 then
-            graySkyAssetUrl = url
-            return graySkyAssetUrl
+            LowGfx.graySkyAssetUrl = url
+            return LowGfx.graySkyAssetUrl
         end
     end
-    graySkyAssetUrl = ""
+    LowGfx.graySkyAssetUrl = ""
     return ""
 end
 
-local EFFECT = {
+CONFIG.EFFECT = {
     ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true,
     Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true, Explosion = true,
 }
-local STRIP = {
+CONFIG.STRIP = {
     Decal = { "Transparency", 1 },
     Texture = { "Transparency", 1 },
     Shirt = { "ShirtTemplate", "" },
@@ -195,7 +195,7 @@ local STRIP = {
     MaterialVariant = { "Parent", nil },
 }
 
-local BOSS_NAMES = {
+CONFIG.BOSS_NAMES = {
     "leviathan", "seabeast", "sea beast", "terror shark", "terrorshark",
     "piranha", "ship", "ghost ship", "kracken", "kraken", "boss",
 }
@@ -214,7 +214,7 @@ local function isSpecialBossObject(inst)
         if cached ~= nil then result = cached; break end
         local n = string.lower(cur.Name)
         local hit = false
-        for _, kw in ipairs(BOSS_NAMES) do
+        for _, kw in ipairs(CONFIG.BOSS_NAMES) do
             if string.find(n, kw, 1, true) then hit = true; break end
         end
         vn = vn + 1
@@ -269,41 +269,41 @@ local function setRender3D(v)
     pcall(function() RunService:Set3dRenderingEnabled(State.render3d) end)
 end
 
-local SKY_GRAY_PROPS = {
+CONFIG.SKY_GRAY_PROPS = {
     "CelestialBodiesShown", "StarCount",
     "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp",
 }
-local ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
+CONFIG.ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
 
-local GrayConns = {}
-local grayLoopToken = 0
-local GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
+LowGfx.GrayConns = {}
+LowGfx.grayLoopToken = 0
+LowGfx.GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
 
 local function colorClose(a, b)
     return math.abs(a.R - b.R) < 0.015 and math.abs(a.G - b.G) < 0.015 and math.abs(a.B - b.B) < 0.015
 end
 
 local function clearGrayConns()
-    grayLoopToken = grayLoopToken + 1
-    GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
+    LowGfx.grayLoopToken = LowGfx.grayLoopToken + 1
+    LowGfx.GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
     pcall(function() RunService:UnbindFromRenderStep("KatoGraySkyLock") end)
-    for _, c in ipairs(GrayConns) do
+    for _, c in ipairs(LowGfx.GrayConns) do
         pcall(function() c:Disconnect() end)
     end
-    GrayConns = {}
+    LowGfx.GrayConns = {}
 end
 
 local enforceGraySkyObjects
 
 local function applyGrayToSkyObj(sky)
-    if not sky or not sky:IsA("Sky") or sky == GrayCreatedSky then return end
-    if not GraySkyOrig[sky] then
+    if not sky or not sky:IsA("Sky") or sky == LowGfx.GrayCreatedSky then return end
+    if not LowGfx.GraySkyOrig[sky] then
         local t = {}
-        for _, prop in ipairs(SKY_GRAY_PROPS) do
+        for _, prop in ipairs(CONFIG.SKY_GRAY_PROPS) do
             local ok, val = pcall(function() return sky[prop] end)
             if ok then t[prop] = val end
         end
-        GraySkyOrig[sky] = t
+        LowGfx.GraySkyOrig[sky] = t
     end
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
@@ -313,18 +313,18 @@ local function applyGrayToSkyObj(sky)
             pcall(function() sky[face] = tex end)
         end
     end
-    pcall(function() GraySkyAppliedTex[sky] = sky.SkyboxBk end)
+    pcall(function() LowGfx.GraySkyAppliedTex[sky] = sky.SkyboxBk end)
 end
 
 local function applyGrayToAtmosphere(atm)
-    if not atm or not atm:IsA("Atmosphere") or atm == GrayCreatedAtm then return end
-    if not GrayAtmOrig[atm] then
+    if not atm or not atm:IsA("Atmosphere") or atm == LowGfx.GrayCreatedAtm then return end
+    if not LowGfx.GrayAtmOrig[atm] then
         local t = {}
-        for _, prop in ipairs(ATM_GRAY_PROPS) do
+        for _, prop in ipairs(CONFIG.ATM_GRAY_PROPS) do
             local val = LowGfx.origValue(atm, prop)
             if val ~= nil then t[prop] = val end
         end
-        GrayAtmOrig[atm] = t
+        LowGfx.GrayAtmOrig[atm] = t
     end
     local hasTex = getGraySkyAsset() ~= ""
     pcall(function()
@@ -342,10 +342,10 @@ local function floorGrayColor(c, minR, minG, minB)
 end
 
 local function applyGrayLightingFloor()
-    if not State.graySky or grayUpdating then return end
-    grayUpdating = true
-    if not GrayLightOrig then
-        GrayLightOrig = {
+    if not State.graySky or LowGfx.grayUpdating then return end
+    LowGfx.grayUpdating = true
+    if not LowGfx.GrayLightOrig then
+        LowGfx.GrayLightOrig = {
             Ambient = Lighting.Ambient,
             OutdoorAmbient = Lighting.OutdoorAmbient,
             ColorShift_Top = Lighting.ColorShift_Top,
@@ -363,13 +363,13 @@ local function applyGrayLightingFloor()
         Lighting.ColorShift_Bottom = Color3.fromRGB(92, 94, 98)
         Lighting.Ambient = Color3.fromRGB(134, 136, 140)
         Lighting.OutdoorAmbient = Color3.fromRGB(160, 162, 166)
-        Lighting.Brightness = math.clamp(GrayLightOrig.Brightness, 1.05, 1.35)
-        Lighting.ExposureCompensation = math.clamp(GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+        Lighting.Brightness = math.clamp(LowGfx.GrayLightOrig.Brightness, 1.05, 1.35)
+        Lighting.ExposureCompensation = math.clamp(LowGfx.GrayLightOrig.ExposureCompensation, 0.05, 0.25)
         Lighting.FogColor = Color3.fromRGB(108, 110, 114)
         Lighting.FogStart = 900
         Lighting.FogEnd = 3000
     end)
-    grayUpdating = false
+    LowGfx.grayUpdating = false
 end
 
 local applyLowEnv
@@ -378,11 +378,11 @@ enforceGraySkyObjects = function()
     if not State.graySky then return end
     local hasAtm = false
     for _, child in ipairs(Lighting:GetChildren()) do
-        if child:IsA("Sky") and child ~= GrayCreatedSky then
+        if child:IsA("Sky") and child ~= LowGfx.GrayCreatedSky then
             applyGrayToSkyObj(child)
         elseif child:IsA("Atmosphere") then
             hasAtm = true
-            if child == GrayCreatedAtm then
+            if child == LowGfx.GrayCreatedAtm then
                 local hasTex = getGraySkyAsset() ~= ""
                 pcall(function()
                     child.Density = hasTex and 0 or 0.45
@@ -397,7 +397,7 @@ enforceGraySkyObjects = function()
             end
         end
     end
-    if not hasAtm and not GrayCreatedAtm then
+    if not hasAtm and not LowGfx.GrayCreatedAtm then
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
         local hasTex = getGraySkyAsset() ~= ""
@@ -408,13 +408,13 @@ enforceGraySkyObjects = function()
         a.Color = Color3.fromRGB(108, 110, 114)
         a.Decay = Color3.fromRGB(92, 94, 98)
         a.Parent = Lighting
-        GrayCreatedAtm = a
+        LowGfx.GrayCreatedAtm = a
     end
     local terrain = workspace:FindFirstChildOfClass("Terrain")
     if terrain then
         for _, c in ipairs(terrain:GetChildren()) do
             if c:IsA("Clouds") then
-                if GrayCloudsOrig[c] == nil then GrayCloudsOrig[c] = LowGfx.origValue(c, "Enabled") end
+                if LowGfx.GrayCloudsOrig[c] == nil then LowGfx.GrayCloudsOrig[c] = LowGfx.origValue(c, "Enabled") end
                 pcall(function() c.Enabled = false end)
             end
         end
@@ -423,45 +423,45 @@ enforceGraySkyObjects = function()
 end
 
 local function restoreAllGraySky()
-    grayUpdating = true
+    LowGfx.grayUpdating = true
     clearGrayConns()
-    for sky, props in pairs(GraySkyOrig) do
+    for sky, props in pairs(LowGfx.GraySkyOrig) do
         if sky and sky.Parent then
             for prop, val in pairs(props) do
                 pcall(function() sky[prop] = val end)
             end
         end
     end
-    GraySkyOrig = {}
-    if GrayCreatedSky then
-        pcall(function() GrayCreatedSky:Destroy() end)
-        GrayCreatedSky = nil
+    LowGfx.GraySkyOrig = {}
+    if LowGfx.GrayCreatedSky then
+        pcall(function() LowGfx.GrayCreatedSky:Destroy() end)
+        LowGfx.GrayCreatedSky = nil
     end
-    for atm, props in pairs(GrayAtmOrig) do
+    for atm, props in pairs(LowGfx.GrayAtmOrig) do
         if atm and atm.Parent then
             for prop, val in pairs(props) do
                 pcall(function() atm[prop] = val end)
             end
         end
     end
-    GrayAtmOrig = {}
-    if GrayCreatedAtm then
-        pcall(function() GrayCreatedAtm:Destroy() end)
-        GrayCreatedAtm = nil
+    LowGfx.GrayAtmOrig = {}
+    if LowGfx.GrayCreatedAtm then
+        pcall(function() LowGfx.GrayCreatedAtm:Destroy() end)
+        LowGfx.GrayCreatedAtm = nil
     end
-    for cl, origEnabled in pairs(GrayCloudsOrig) do
+    for cl, origEnabled in pairs(LowGfx.GrayCloudsOrig) do
         if cl and cl.Parent then
             pcall(function() cl.Enabled = origEnabled end)
         end
     end
-    GrayCloudsOrig = {}
-    if GrayLightOrig then
-        for prop, val in pairs(GrayLightOrig) do
+    LowGfx.GrayCloudsOrig = {}
+    if LowGfx.GrayLightOrig then
+        for prop, val in pairs(LowGfx.GrayLightOrig) do
             pcall(function() Lighting[prop] = val end)
         end
-        GrayLightOrig = nil
+        LowGfx.GrayLightOrig = nil
     end
-    grayUpdating = false
+    LowGfx.grayUpdating = false
     if LowGfx.active and applyLowEnv then
         pcall(applyLowEnv)
     end
@@ -476,12 +476,12 @@ local function setGraySky(on)
     if State.graySky then
         local hasSky = false
         for _, child in ipairs(Lighting:GetChildren()) do
-            if child:IsA("Sky") and child ~= GrayCreatedSky then
+            if child:IsA("Sky") and child ~= LowGfx.GrayCreatedSky then
                 hasSky = true
                 break
             end
         end
-        if not hasSky and not GrayCreatedSky then
+        if not hasSky and not LowGfx.GrayCreatedSky then
             local s = Instance.new("Sky")
             s.Name = "BFM_GraySky"
             s.CelestialBodiesShown = false
@@ -493,14 +493,14 @@ local function setGraySky(on)
                 end
             end
             s.Parent = Lighting
-            GrayCreatedSky = s
+            LowGfx.GrayCreatedSky = s
         end
         clearGrayConns()
-        local myGrayToken = grayLoopToken
+        local myGrayToken = LowGfx.grayLoopToken
         local gTop = Color3.fromRGB(108, 110, 114)
         local gBot = Color3.fromRGB(92, 94, 98)
-        GrayConns[#GrayConns + 1] = Lighting.ChildAdded:Connect(function(ch)
-            if State.graySky and myGrayToken == grayLoopToken and (ch:IsA("Sky") or ch:IsA("Atmosphere") or ch:IsA("Clouds")) then
+        LowGfx.GrayConns[#LowGfx.GrayConns + 1] = Lighting.ChildAdded:Connect(function(ch)
+            if State.graySky and myGrayToken == LowGfx.grayLoopToken and (ch:IsA("Sky") or ch:IsA("Atmosphere") or ch:IsA("Clouds")) then
                 if enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
             end
         end)
@@ -509,7 +509,7 @@ local function setGraySky(on)
                 if cachedTerrain and cachedTerrain.Parent then
                     for _, tc in ipairs(cachedTerrain:GetChildren()) do
                         if tc:IsA("Clouds") and tc.Enabled then
-                            if GrayCloudsOrig[tc] == nil then GrayCloudsOrig[tc] = LowGfx.origValue(tc, "Enabled") end
+                            if LowGfx.GrayCloudsOrig[tc] == nil then LowGfx.GrayCloudsOrig[tc] = LowGfx.origValue(tc, "Enabled") end
                             tc.Enabled = false
                         end
                     end
@@ -523,9 +523,9 @@ local function setGraySky(on)
                 local gOutAmb = Color3.fromRGB(160, 162, 166)
                 if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
                 if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
-                if GrayLightOrig then
-                    local mb = math.clamp(GrayLightOrig.Brightness, 1.05, 1.35)
-                    local me = math.clamp(GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+                if LowGfx.GrayLightOrig then
+                    local mb = math.clamp(LowGfx.GrayLightOrig.Brightness, 1.05, 1.35)
+                    local me = math.clamp(LowGfx.GrayLightOrig.ExposureCompensation, 0.05, 0.25)
                     if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
                     if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
                 end
@@ -534,7 +534,7 @@ local function setGraySky(on)
                 local targetHaze = (tex ~= "") and 0 or 2.2
                 for _, ch in ipairs(Lighting:GetChildren()) do
                     if ch:IsA("Atmosphere") then
-                        if not GrayAtmOrig[ch] and ch ~= GrayCreatedAtm then
+                        if not LowGfx.GrayAtmOrig[ch] and ch ~= LowGfx.GrayCreatedAtm then
                             applyGrayToAtmosphere(ch)
                         else
                             if not colorClose(ch.Color, gTop) then ch.Color = gTop end
@@ -544,27 +544,27 @@ local function setGraySky(on)
                             if math.abs(ch.Glare) > 0.02 then ch.Glare = 0 end
                             if math.abs(ch.Offset) > 0.02 then ch.Offset = 0 end
                         end
-                    elseif ch:IsA("Sky") and ch ~= GrayCreatedSky then
-                        if not GraySkyOrig[ch] then
+                    elseif ch:IsA("Sky") and ch ~= LowGfx.GrayCreatedSky then
+                        if not LowGfx.GraySkyOrig[ch] then
                             applyGrayToSkyObj(ch)
                         else
                             if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                             if ch.StarCount ~= 0 then ch.StarCount = 0 end
-                            if tex ~= "" and GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
+                            if tex ~= "" and LowGfx.GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
                                 for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
                                     ch[face] = tex
                                 end
-                                GraySkyAppliedTex[ch] = ch.SkyboxBk
+                                LowGfx.GraySkyAppliedTex[ch] = ch.SkyboxBk
                             end
                         end
                     end
                 end
         end
         RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
-            if not alive or not State.graySky or myGrayToken ~= grayLoopToken or grayUpdating then return end
-            grayUpdating = true
+            if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
+            LowGfx.grayUpdating = true
             pcall(grayStep)
-            grayUpdating = false
+            LowGfx.grayUpdating = false
         end)
         enforceGraySkyObjects()
     else
@@ -782,7 +782,7 @@ end
 local OrigSavedQuality = nil
 local OrigRenderQuality = nil
 
-local SAVED_QUALITY_MAP = {
+CONFIG.SAVED_QUALITY_MAP = {
     AUTO = Enum.SavedQualitySetting.Automatic,
     [1] = Enum.SavedQualitySetting.QualityLevel1,
     [2] = Enum.SavedQualitySetting.QualityLevel2,
@@ -796,7 +796,7 @@ local SAVED_QUALITY_MAP = {
     [10] = Enum.SavedQualitySetting.QualityLevel10,
 }
 
-local RENDER_QUALITY_MAP = {
+CONFIG.RENDER_QUALITY_MAP = {
     AUTO = Enum.QualityLevel.Automatic,
     [1] = Enum.QualityLevel.Level01,
     [2] = Enum.QualityLevel.Level02,
@@ -828,8 +828,8 @@ LowGfx.gfxApplyToken = 0
 
 local function applyRobloxGfxLevel(lvl)
     captureOrigGfxQuality()
-    local savedEnum = SAVED_QUALITY_MAP[lvl]
-    local renderEnum = RENDER_QUALITY_MAP[lvl]
+    local savedEnum = CONFIG.SAVED_QUALITY_MAP[lvl]
+    local renderEnum = CONFIG.RENDER_QUALITY_MAP[lvl]
     LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
     local myTok = LowGfx.gfxApplyToken
     task.spawn(function()
@@ -987,8 +987,8 @@ local function charModel(inst)
 end
 
 local cachedChar = nil
-local WATER_FX_KEYWORDS = { "splash", "foam", "ripple", "wake", "bubble", "spray", "mist", "waterfall", "surf", "droplet" }
-local WATER_SURFACE_KEYWORDS = { "water", "sea", "ocean", "river", "lake", "pond", "pool", "wave" }
+CONFIG.WATER_FX_KEYWORDS = { "splash", "foam", "ripple", "wake", "bubble", "spray", "mist", "waterfall", "surf", "droplet" }
+CONFIG.WATER_SURFACE_KEYWORDS = { "water", "sea", "ocean", "river", "lake", "pond", "pool", "wave" }
 
 LowGfx.nameCache = {}
 LowGfx.nameCacheN = 0
@@ -1202,7 +1202,7 @@ function LowGfx.isFxPart(p)
     return p ~= nil and p:IsA("BasePart") and not p.CanCollide and not charModel(p)
 end
 
-local SAFE_SKIP_CLASSES = {
+CONFIG.SAFE_SKIP_CLASSES = {
     Script = true, LocalScript = true, ModuleScript = true,
     RemoteEvent = true, RemoteFunction = true, BindableEvent = true, BindableFunction = true,
     Humanoid = true, Animator = true, Sound = true,
@@ -1217,17 +1217,17 @@ local SAFE_SKIP_CLASSES = {
 }
 
 local function reduce(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    if not LowGfx.active or Done[inst] or Counted[inst] or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
     local cls = inst.ClassName
 
-    if EFFECT[cls] then
+    if CONFIG.EFFECT[cls] then
         if Done[inst] then return end
         Done[inst] = true
         LowGfx.treatEffect(inst)
         State.stripped = State.stripped + 1
         return
     end
-    local rule = STRIP[cls]
+    local rule = CONFIG.STRIP[cls]
     if rule then
         if (cls == "Decal" or cls == "Texture") and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
@@ -1245,8 +1245,8 @@ local function reduce(inst)
         if skipObject(inst) then return end
         local isBoss = isSpecialBossObject(inst)
         local isCharPart = charModel(inst) ~= nil
-        local isWaterFx = (not isCharPart) and (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
-        local isWaterSurf = nameHasKeyword(inst.Name, WATER_SURFACE_KEYWORDS)
+        local isWaterFx = (not isCharPart) and (not inst.CanCollide) and nameHasKeyword(inst.Name, CONFIG.WATER_FX_KEYWORDS)
+        local isWaterSurf = nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS)
         if isWaterFx then
             if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
@@ -1425,7 +1425,7 @@ local function stepSweep(deadline, sweepBudget)
                     push(ch)
                 end
                 local cls = ch.ClassName
-                if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] and ch:FindFirstChildWhichIsA("Instance") ~= nil then
+                if cls ~= "Terrain" and not CONFIG.EFFECT[cls] and not CONFIG.STRIP[cls] and ch:FindFirstChildWhichIsA("Instance") ~= nil then
                     pushScan(ch)
                 end
             end
@@ -1511,17 +1511,17 @@ local function processQueue()
     State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remFast + remScan)
 end
 
-local addedBurstFrame = 0
-local addedBurstCount = 0
+LowGfx.addedBurstFrame = 0
+LowGfx.addedBurstCount = 0
 
 local function onAdded(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    if not LowGfx.active or Done[inst] or Counted[inst] or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
     local nowClock = os.clock()
-    if nowClock - addedBurstFrame > 0.016 then
-        addedBurstFrame = nowClock
-        addedBurstCount = 0
+    if nowClock - LowGfx.addedBurstFrame > 0.016 then
+        LowGfx.addedBurstFrame = nowClock
+        LowGfx.addedBurstCount = 0
     end
-    addedBurstCount = addedBurstCount + 1
+    LowGfx.addedBurstCount = LowGfx.addedBurstCount + 1
     local cls = inst.ClassName
     if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Highlight" or cls == "Sparkles" then
         Done[inst] = true
@@ -1537,24 +1537,24 @@ local function onAdded(inst)
         Done[inst] = true
         if inst.Visible then setProp(inst, "Visible", false) end
         State.stripped = State.stripped + 1
-    elseif EFFECT[cls] then
+    elseif CONFIG.EFFECT[cls] then
         Done[inst] = true
         LowGfx.treatEffect(inst)
         State.stripped = State.stripped + 1
-    elseif STRIP[cls] and (State.mode == "Combat" or State.plasticSkills) then
+    elseif CONFIG.STRIP[cls] and (State.mode == "Combat" or State.plasticSkills) then
         if (cls == "Decal" or cls == "Texture") and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
         elseif not skipObject(inst) then
             Done[inst] = true
             State.stripped = State.stripped + 1
-            setProp(inst, STRIP[cls][1], STRIP[cls][2])
+            setProp(inst, CONFIG.STRIP[cls][1], CONFIG.STRIP[cls][2])
         end
     elseif (State.mode == "Combat" or State.plasticSkills) and inst:IsA("DataModelMesh") then
         local okV, vc = pcall(LowGfx.rawGet, inst, "VertexColor")
         if okV and typeof(vc) == "Vector3" and (vc.X > 1 or vc.Y > 1 or vc.Z > 1) then
             setProp(inst, "VertexColor", Vector3.new(math.min(vc.X, 1), math.min(vc.Y, 1), math.min(vc.Z, 1)))
         end
-    elseif addedBurstCount > 40 and inst:IsA("BasePart") and inst.CanCollide and not inst:IsA("Terrain") then
+    elseif LowGfx.addedBurstCount > 40 and inst:IsA("BasePart") and inst.CanCollide and not inst:IsA("Terrain") then
         LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
         LowGfx.fastQueue[LowGfx.fastTail] = inst
     elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and (State.mode == "Combat" or State.plasticSkills or inst.Material == Enum.Material.Neon) then
@@ -1757,7 +1757,7 @@ do
 end
 
 local saveSettings
-local teleportQueued = false
+LowGfx.teleportQueued = false
 
 local function getQueueOnTeleport()
     if type(queue_on_teleport) == "function" then return queue_on_teleport end
@@ -1768,7 +1768,7 @@ local function getQueueOnTeleport()
 end
 
 local function queueAutoLoad()
-    if not State.autoLoad or teleportQueued then return end
+    if not State.autoLoad or LowGfx.teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
     local baseCode = nil
@@ -1789,7 +1789,7 @@ local function queueAutoLoad()
     if baseCode then
         ENV.BF_Monitor_AutoLoadCode = baseCode
         local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;local f=loadstring(E.BF_Monitor_AutoLoadCode);if f then pcall(f)end end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
-        teleportQueued = true
+        LowGfx.teleportQueued = true
         pcall(qot, payload)
     end
 end
@@ -1802,7 +1802,7 @@ pcall(function()
                 queueAutoLoad()
             end
         elseif state == Enum.TeleportState.Failed then
-            teleportQueued = false
+            LowGfx.teleportQueued = false
         end
     end))
 end)
@@ -1865,12 +1865,12 @@ local C = {
     save = Color3.fromRGB(42, 118, 152),
     text = Color3.fromRGB(230, 232, 240), dim = Color3.fromRGB(160, 165, 185),
 }
-local FONT = Enum.Font.SourceSansSemibold
+LowGfx.FONT = Enum.Font.SourceSansSemibold
 local PANEL_W, PANEL_H = 590, 360
 local SUB_W, SUB_H_COLLAPSED, SUB_H_EXPANDED = 264, 236, 502
-local START_POS = UDim2.fromOffset(60, 40)
-local SUB_START_POS = UDim2.fromOffset(666, 40)
-local MINI_POS = UDim2.fromOffset(8, 64)
+CONFIG.START_POS = UDim2.fromOffset(60, 40)
+CONFIG.SUB_START_POS = UDim2.fromOffset(666, 40)
+CONFIG.MINI_POS = UDim2.fromOffset(8, 64)
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -1960,7 +1960,7 @@ local function onClick(b, _, fn)
 end
 
 local main = new("Frame", {
-    Name = "Main", Size = UDim2.fromOffset(PANEL_W, PANEL_H), Position = START_POS,
+    Name = "Main", Size = UDim2.fromOffset(PANEL_W, PANEL_H), Position = CONFIG.START_POS,
     BackgroundColor3 = C.bg, BorderSizePixel = 0, Active = true,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, main)
@@ -1969,7 +1969,7 @@ local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("TextButton", {
     Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = C.bar, BorderSizePixel = 0,
-    Font = FONT, TextSize = 17, TextColor3 = C.text, AutoButtonColor = false,
+    Font = LowGfx.FONT, TextSize = 17, TextColor3 = C.text, AutoButtonColor = false,
     Text = "  KATO MONITOR AFK  (kéo để di chuyển)", TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, titleBar)
@@ -1980,7 +1980,7 @@ local pinnedNotice = new("TextLabel", {
     Size = UDim2.new(1, -16, 0, 26),
     BackgroundColor3 = Color3.fromRGB(28, 34, 52),
     BorderSizePixel = 0,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 12,
     TextWrapped = true,
     TextColor3 = Color3.fromRGB(255, 224, 130),
@@ -2005,7 +2005,7 @@ local right = column(314, PANEL_W - 322)
 local function label(y, h, text, color)
     return new("TextLabel", {
         Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(284, h),
-        BackgroundTransparency = 1, Font = FONT, TextSize = 15,
+        BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 15,
         RichText = true, TextColor3 = color or C.text, TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center, Text = text,
     }, left)
@@ -2013,7 +2013,7 @@ end
 
 local info = new("TextLabel", {
     Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundTransparency = 1, Font = FONT, TextSize = 14, RichText = true, TextWrapped = true,
+    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14, RichText = true, TextWrapped = true,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 }, right)
@@ -2021,7 +2021,7 @@ local info = new("TextLabel", {
 local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
@@ -2149,27 +2149,27 @@ local function saveDeepScanCache()
     }
 end
 
-local deepApplyToken = 0
+LowGfx.deepApplyToken = 0
 
 local function applyDeepScanResults()
     if not (LowGfx.active and State.enabled) then return end
     local targets = (DeepScan.savedCache and DeepScan.savedCache.targets) or DeepScan.targets
     local n = (DeepScan.savedCache and DeepScan.savedCache.n) or DeepScan.n or #targets
     if n == 0 then return end
-    deepApplyToken = deepApplyToken + 1
-    local myApplyToken = deepApplyToken
+    LowGfx.deepApplyToken = LowGfx.deepApplyToken + 1
+    local myApplyToken = LowGfx.deepApplyToken
     task.spawn(function()
         local i = 1
         local tStart = os.clock()
         local totalDur = 5.0
-        while alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken and i <= n do
+        while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
             local elapsed = os.clock() - tStart
             local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
             local deadline = os.clock() + ((State.fps > 0 and State.fps < 22) and 0.0009 or 0.0018)
             while i <= targetIdx and os.clock() < deadline do
                 local inst = targets[i]
                 i = i + 1
-                if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
+                if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
                     if inst.Parent == Lighting then
                         pcall(muteLightingChild, inst)
                     elseif not Done[inst] and not Counted[inst] then
@@ -2179,7 +2179,7 @@ local function applyDeepScanResults()
             end
             task.wait()
         end
-        if alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken then
+        if alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken then
             pcall(applyLowEnv)
         end
     end)
@@ -2236,19 +2236,19 @@ local function startDeepScan()
                 bfs[head] = nil
                 head = head + 1
                 processed = processed + 1
-                if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
+                if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
                     DeepScan.total = DeepScan.total + 1
                     DeepScan.n = DeepScan.n + 1
                     DeepScan.targets[DeepScan.n] = inst
                     local cls = inst.ClassName
                     if cls == "Model" or inst:IsA("BasePart") then
                         DeepScan.models = DeepScan.models + 1
-                    elseif EFFECT[cls] or inst:IsA("PostEffect") or cls == "Atmosphere" or cls == "Clouds" then
+                    elseif CONFIG.EFFECT[cls] or inst:IsA("PostEffect") or cls == "Atmosphere" or cls == "Clouds" then
                         DeepScan.fx = DeepScan.fx + 1
-                    elseif STRIP[cls] or inst:IsA("DataModelMesh") then
+                    elseif CONFIG.STRIP[cls] or inst:IsA("DataModelMesh") then
                         DeepScan.tex = DeepScan.tex + 1
                     end
-                    if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] then
+                    if cls ~= "Terrain" and not CONFIG.EFFECT[cls] and not CONFIG.STRIP[cls] then
                         local okC, children = pcall(function() return inst:GetChildren() end)
                         if okC and type(children) == "table" then
                             for j = 1, #children do
@@ -2413,7 +2413,7 @@ end
 local gfxDropdown
 local gfxOptionBtns = {}
 
-local GFX_LEVEL_OPTIONS = {
+CONFIG.GFX_LEVEL_OPTIONS = {
     { value = "AUTO", label = "Tự động (Auto)" },
     { value = 1, label = "Mức 1 (Thấp nhất)" },
     { value = 2, label = "Mức 2" },
@@ -2614,9 +2614,9 @@ local function actReset()
     Clean.nextAllowed = 0
     for key, box in pairs(levelBoxes) do box.Text = tostring(State.levels[key]) end
     for key, box in pairs(subLevelBoxes) do box.Text = tostring(State.levels[key]) end
-    place(main, START_POS.X.Offset, START_POS.Y.Offset)
-    place(subFrame, SUB_START_POS.X.Offset, SUB_START_POS.Y.Offset)
-    place(mini, MINI_POS.X.Offset, MINI_POS.Y.Offset)
+    place(main, CONFIG.START_POS.X.Offset, CONFIG.START_POS.Y.Offset)
+    place(subFrame, CONFIG.SUB_START_POS.X.Offset, CONFIG.SUB_START_POS.Y.Offset)
+    place(mini, CONFIG.MINI_POS.X.Offset, CONFIG.MINI_POS.Y.Offset)
     setHidden(false)
     setRender3D(true)
     applyEnabled(true)
@@ -2664,7 +2664,7 @@ end
 label(406, 34, "FPS tùy chỉnh (gõ số):", C.dim)
 fpsBox = new("TextBox", {
     Position = UDim2.fromOffset(198, 406), Size = UDim2.fromOffset(90, 34),
-    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, fpsBox)
@@ -2692,7 +2692,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     end)
     local box = new("TextBox", {
         Position = UDim2.fromOffset(x, 510), Size = UDim2.fromOffset(94, 34),
-        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 15,
+        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 6) }, box)
@@ -2729,13 +2729,13 @@ label(616, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
 
 new("TextLabel", {
     Position = UDim2.fromOffset(2, 640), Size = UDim2.fromOffset(116, 32),
-    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
 makeButton("-", 122, 640, 44, 32, function() adjustUiScale("main", -0.05) end)
 mainSizeLbl = new("TextLabel", {
     Position = UDim2.fromOffset(170, 640), Size = UDim2.fromOffset(68, 32),
-    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
@@ -2743,13 +2743,13 @@ makeButton("+", 242, 640, 46, 32, function() adjustUiScale("main", 0.05) end)
 
 new("TextLabel", {
     Position = UDim2.fromOffset(2, 678), Size = UDim2.fromOffset(116, 32),
-    BackgroundTransparency = 1, Font = FONT, TextSize = 14,
+    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng phụ:",
 }, left)
 makeButton("-", 122, 678, 44, 32, function() adjustUiScale("sub", -0.05) end)
 subSizeLbl = new("TextLabel", {
     Position = UDim2.fromOffset(170, 678), Size = UDim2.fromOffset(68, 32),
-    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 14,
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, Text = "100%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
@@ -2779,6 +2779,7 @@ new("TextButton", {
     ZIndex = 60,
 }, gfxDropdown)
 
+do
 local gfxScroll = new("ScrollingFrame", {
     Name = "GfxScroll",
     Position = UDim2.fromOffset(4, 4),
@@ -2799,14 +2800,14 @@ new("UIListLayout", {
     SortOrder = Enum.SortOrder.LayoutOrder,
 }, gfxScroll)
 
-for idx, item in ipairs(GFX_LEVEL_OPTIONS) do
+for idx, item in ipairs(CONFIG.GFX_LEVEL_OPTIONS) do
     local val = item.value
     local optBtn = new("TextButton", {
         Name = "GfxOpt_" .. tostring(val),
         Size = UDim2.new(1, -6, 0, 28),
         BackgroundColor3 = C.btn,
         BorderSizePixel = 0,
-        Font = FONT,
+        Font = LowGfx.FONT,
         TextSize = 13,
         TextColor3 = C.text,
         AutoButtonColor = false,
@@ -2821,6 +2822,7 @@ for idx, item in ipairs(GFX_LEVEL_OPTIONS) do
         setGfxLevel(val)
     end)
     gfxOptionBtns[val] = optBtn
+end
 end
 
 local function isPosInGfxDropdown(pos)
@@ -2852,7 +2854,7 @@ end))
 subFrame = new("Frame", {
     Name = "SubPanel",
     Size = UDim2.fromOffset(SUB_W, SUB_H_COLLAPSED),
-    Position = SUB_START_POS,
+    Position = CONFIG.SUB_START_POS,
     BackgroundColor3 = C.bg,
     BackgroundTransparency = 0.58,
     BorderSizePixel = 0,
@@ -2868,7 +2870,7 @@ subTitleBar = new("TextButton", {
     Size = UDim2.new(1, 0, 0, 30),
     BackgroundColor3 = C.bar,
     BorderSizePixel = 0,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 14,
     TextColor3 = C.text,
     AutoButtonColor = false,
@@ -2883,7 +2885,7 @@ local subCloseBtn = new("TextButton", {
     Size = UDim2.fromOffset(24, 24),
     BackgroundColor3 = C.off,
     BorderSizePixel = 0,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 13,
     TextColor3 = C.text,
     Text = "X",
@@ -2929,7 +2931,7 @@ subInfo = new("TextLabel", {
     Size = UDim2.new(1, 0, 0, 0),
     AutomaticSize = Enum.AutomaticSize.Y,
     BackgroundTransparency = 1,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 12,
     RichText = true,
     TextWrapped = true,
@@ -2955,7 +2957,7 @@ subResetBtn = new("TextButton", {
     Size = UDim2.new(0.5, -9, 0, 25),
     BackgroundColor3 = C.reset,
     BorderSizePixel = 0,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 12,
     TextColor3 = C.text,
     Text = "RESET cài đặt",
@@ -2970,7 +2972,7 @@ subSaveBtn = new("TextButton", {
     Size = UDim2.new(0.5, -9, 0, 25),
     BackgroundColor3 = C.save,
     BorderSizePixel = 0,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 12,
     TextColor3 = C.text,
     Text = "Lưu cài đặt",
@@ -2985,7 +2987,7 @@ subExpandBtn = new("TextButton", {
     Size = UDim2.new(1, -12, 0, 23),
     BackgroundColor3 = C.sel,
     BorderSizePixel = 0,
-    Font = FONT,
+    Font = LowGfx.FONT,
     TextSize = 12,
     TextColor3 = C.text,
     Text = "▼ Mở rộng điều khiển",
@@ -3008,7 +3010,7 @@ new("UIStroke", { Color = Color3.fromRGB(58, 64, 88), Thickness = 1 }, subExtraH
 local function makeSubBtn(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = FONT, TextSize = 12,
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 12,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
         ZIndex = 23,
     }, subExtraHolder)
@@ -3039,13 +3041,13 @@ end
 
 new("TextLabel", {
     Position = UDim2.fromOffset(6, 202), Size = UDim2.fromOffset(114, 26),
-    BackgroundTransparency = 1, Font = FONT, TextSize = 12, TextColor3 = C.dim,
+    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 12, TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left, Text = "FPS tùy chỉnh:", ZIndex = 23,
 }, subExtraHolder)
 
 subFpsBox = new("TextBox", {
     Position = UDim2.fromOffset(124, 202), Size = UDim2.fromOffset(114, 26),
-    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 12,
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 12,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
     ZIndex = 23,
 }, subExtraHolder)
@@ -3073,7 +3075,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     end)
     local b = new("TextBox", {
         Position = UDim2.fromOffset(x, 266), Size = UDim2.fromOffset(74, 26),
-        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = FONT, TextSize = 12,
+        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 12,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
         ZIndex = 23,
     }, subExtraHolder)
@@ -3153,7 +3155,7 @@ local function loadKatoAvatarAsset()
 end
 
 mini = new("TextButton", {
-    Name = "Mini", Position = MINI_POS, Size = UDim2.fromOffset(58, 58),
+    Name = "Mini", Position = CONFIG.MINI_POS, Size = UDim2.fromOffset(58, 58),
     BackgroundColor3 = Color3.fromRGB(16, 18, 28), BorderSizePixel = 0,
     Text = "", AutoButtonColor = true, Active = true, ZIndex = 30,
 }, gui)
@@ -3265,47 +3267,47 @@ track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 fit()
 
 local function col(hex, text) return ('<font color="%s">%s</font>'):format(hex, text) end
-local GREEN, RED, YELLOW, GRAY, BLUE = "#4ade80", "#f87171", "#fbbf24", "#9ca3af", "#93c5fd"
+LowGfx.GREEN, LowGfx.RED, LowGfx.YELLOW, LowGfx.GRAY, LowGfx.BLUE = "#4ade80", "#f87171", "#fbbf24", "#9ca3af", "#93c5fd"
 
-local lastInfoRendered = ""
+LowGfx.lastInfoRendered = ""
 refreshUI = function(ram, threshold, extRam)
     local r = ram or currentRam()
     local key = State.level
     local th = threshold or State.levels[key]
 
     local capText
-    if not HAS_FPSCAP then capText = col(YELLOW, "N/A")
-    elseif State.enabled and State.fpsMode == "DEFAULT" then capText = col(GREEN, "theo game")
-    elseif State.enabled then capText = col(GREEN, targetFps() .. " khóa")
-    else capText = col(GRAY, "nhả") end
+    if not HAS_FPSCAP then capText = col(LowGfx.YELLOW, "N/A")
+    elseif State.enabled and State.fpsMode == "DEFAULT" then capText = col(LowGfx.GREEN, "theo game")
+    elseif State.enabled then capText = col(LowGfx.GREEN, targetFps() .. " khóa")
+    else capText = col(LowGfx.GRAY, "nhả") end
 
     local ramLine = ("RAM: %s / %d MB (%s)"):format(
-        col(r >= th and RED or GREEN, ("%d"):format(r)), th, key)
+        col(r >= th and LowGfx.RED or LowGfx.GREEN, ("%d"):format(r)), th, key)
     if extRam then ramLine = ramLine .. (" | Tiến trình: %d MB"):format(extRam) end
 
     local holdLine
     if Clean.active then
-        holdLine = col(YELLOW, ("ĐANG DỌN (%s)"):format(Clean.level))
+        holdLine = col(LowGfx.YELLOW, ("ĐANG DỌN (%s)"):format(Clean.level))
     elseif State.overSince and not LowGfx.active then
-        holdLine = col(RED, ("VƯỢT %s (bật Giảm ĐH)"):format(key))
+        holdLine = col(LowGfx.RED, ("VƯỢT %s (bật Giảm ĐH)"):format(key))
     elseif State.overSince then
-        holdLine = col(RED, ("VƯỢT %s (%.0fs)"):format(key, tick() - State.overSince))
+        holdLine = col(LowGfx.RED, ("VƯỢT %s (%.0fs)"):format(key, tick() - State.overSince))
     else
-        holdLine = col(GREEN, "Ổn định")
+        holdLine = col(LowGfx.GREEN, "Ổn định")
     end
 
     local lowOn = State.lowGfx and State.enabled
     local statsText = table.concat({
-        col(GREEN, "HIỆU NĂNG") .. " | " .. (State.enabled and col(GREEN, "BẬT") or col(RED, "TẮT")) .. " | 3D: " .. (State.render3d and col(GREEN, "ON") or col(RED, "OFF")),
-        ("FPS: %s | Khóa: %s"):format(col(BLUE, ("%.0f"):format(State.fps)), capText),
+        col(LowGfx.GREEN, "HIỆU NĂNG") .. " | " .. (State.enabled and col(LowGfx.GREEN, "BẬT") or col(LowGfx.RED, "TẮT")) .. " | 3D: " .. (State.render3d and col(LowGfx.GREEN, "ON") or col(LowGfx.RED, "OFF")),
+        ("FPS: %s | Khóa: %s"):format(col(LowGfx.BLUE, ("%.0f"):format(State.fps)), capText),
         ramLine,
         "Cảnh báo: " .. holdLine,
         ("Đã dọn (%s): %s MB | %s lần | %s"):format(
-            key, col(GREEN, ("%.1f"):format(State.freed[key])), col(BLUE, State.counts[key]), State.lastClean[key] or "--:--:--"),
-        "Chế độ: " .. col(BLUE, State.mode) .. " | Giảm ĐH: " .. (lowOn and col(GREEN, "ON") or col(RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(GREEN, "ON") or col(GRAY, "OFF")),
+            key, col(LowGfx.GREEN, ("%.1f"):format(State.freed[key])), col(LowGfx.BLUE, State.counts[key]), State.lastClean[key] or "--:--:--"),
+        "Chế độ: " .. col(LowGfx.BLUE, State.mode) .. " | Giảm ĐH: " .. (lowOn and col(LowGfx.GREEN, "ON") or col(LowGfx.RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(LowGfx.GREEN, "ON") or col(LowGfx.GRAY, "OFF")),
         ("Chờ: %s | Ẩn: %s | Nhạt: %s | Part: %s"):format(
-            col(State.pending > 0 and YELLOW or GREEN, State.pending),
-            col(BLUE, State.stripped), col(BLUE, State.faint), col(BLUE, State.parts)),
+            col(State.pending > 0 and LowGfx.YELLOW or LowGfx.GREEN, State.pending),
+            col(LowGfx.BLUE, State.stripped), col(LowGfx.BLUE, State.faint), col(LowGfx.BLUE, State.parts)),
     }, "\n")
 
     local savedFlash = tick() < State.saveStatusUntil
@@ -3346,8 +3348,8 @@ refreshUI = function(ram, threshold, extRam)
     if fpsHud then
         fpsHud.Visible = State.uiHidden
         if State.uiHidden then
-            local fc = State.fps >= 45 and GREEN or (State.fps >= 25 and YELLOW or RED)
-            local rc = r >= th and RED or GREEN
+            local fc = State.fps >= 45 and LowGfx.GREEN or (State.fps >= 25 and LowGfx.YELLOW or LowGfx.RED)
+            local rc = r >= th and LowGfx.RED or LowGfx.GREEN
             fpsHud.Text = ("FPS: %s | RAM(%s): %s"):format(col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d"):format(r)))
         end
     end
@@ -3357,8 +3359,8 @@ refreshUI = function(ram, threshold, extRam)
         if showAlert then
             local freedNow = Clean.active and Clean.gain or Clean.autoHudFreed
             ramAlertHud.Text = ("%s\n%s"):format(
-                col(RED, ("⚠ VƯỢT NGƯỠNG RAM (%s): %d / %d MB"):format(key, r, th)),
-                col(YELLOW, "Đang tự động dọn RAM: ") .. col(GREEN, ("+%.1f MB"):format(math.max(0, freedNow)))
+                col(LowGfx.RED, ("⚠ VƯỢT NGƯỠNG RAM (%s): %d / %d MB"):format(key, r, th)),
+                col(LowGfx.YELLOW, "Đang tự động dọn RAM: ") .. col(LowGfx.GREEN, ("+%.1f MB"):format(math.max(0, freedNow)))
             )
         end
     end
@@ -3366,35 +3368,35 @@ refreshUI = function(ram, threshold, extRam)
     if State.uiHidden then return end
     local scanLine
     if ModeScan.scanning then
-        scanLine = "Khuyến khích: " .. col(YELLOW, ("Đang quét game (%d/%ds)..."):format(math.min(ModeScan.duration, math.floor(ModeScan.elapsed + 0.5)), ModeScan.duration))
+        scanLine = "Khuyến khích: " .. col(LowGfx.YELLOW, ("Đang quét game (%d/%ds)..."):format(math.min(ModeScan.duration, math.floor(ModeScan.elapsed + 0.5)), ModeScan.duration))
     elseif ModeScan.done and ModeScan.recommended then
-        scanLine = "Khuyến khích: " .. col(GREEN, ModeScan.recommended) .. " (" .. ModeScan.reason .. ")"
+        scanLine = "Khuyến khích: " .. col(LowGfx.GREEN, ModeScan.recommended) .. " (" .. ModeScan.reason .. ")"
     else
-        scanLine = "Khuyến khích: " .. col(GRAY, "Chưa quét")
+        scanLine = "Khuyến khích: " .. col(LowGfx.GRAY, "Chưa quét")
     end
 
     local deepLine
     if DeepScan.scanning then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(YELLOW, ("Đang quét (còn %ds) • %d mục"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total))
+        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.YELLOW, ("Đang quét (còn %ds) • %d mục"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total))
     elseif DeepScan.done then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
+        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
     else
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(GRAY, "Chờ quét")
+        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.GRAY, "Chờ quét")
     end
 
     local guideNotes = table.concat({
         "",
-        col(YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(GREEN, "- Chỉnh sửa (Mobile):") .. " OFF Giảm ĐH trả đúng cài đặt gốc của game (kể cả mức ĐH Roblox, không mất giá trị gốc khi bật/tắt nhanh); đổi Combat/Scenery giữ nguyên nút Giảm ĐH, không tắt-bật lại map mà chỉ áp dụng phần khác biệt chia nhỏ từng frame nên không lag; thêm bộ điều tiết frame-time giữ FPS ổn định khi load script/đổi chế độ (quét toàn game bắt đầu muộn & nhẹ hơn, giải mã ảnh chia nhỏ); quét xong không tự bật lại Giảm ĐH nếu bạn đã bấm tay; sửa ô vuông đen nháy do hiệu ứng ẩn; OFF trả TOÀN BỘ cài đặt gốc (kể cả khi bấm lúc đang quét toàn game): giữ giá trị gốc của object bị gỡ tạm, giữ tham chiếu RenderSettings, khôi phục nhanh hơn không bị tạm dừng.",
-        col(GREEN, "- Chỉnh sửa (PC):") .. " chia hiệu ứng thành 2 chế độ Combat/Scenery như bản Mobile (không còn ô vuông đen nháy); OFF Giảm ĐH trả đúng cài đặt gốc của game; đổi chế độ không lag, nút Giảm ĐH giữ nguyên; quét toàn game 15s, tốc độ 200% (Mobile: 12s, 250%); OFF trả TOÀN BỘ cài đặt gốc (kể cả khi bấm lúc đang quét toàn game).",
-        col(BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
-        col(BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
-        col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
+        col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
+        col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " OFF Giảm ĐH trả đúng cài đặt gốc của game (kể cả mức ĐH Roblox, không mất giá trị gốc khi bật/tắt nhanh); đổi Combat/Scenery giữ nguyên nút Giảm ĐH, không tắt-bật lại map mà chỉ áp dụng phần khác biệt chia nhỏ từng frame nên không lag; thêm bộ điều tiết frame-time giữ FPS ổn định khi load script/đổi chế độ (quét toàn game bắt đầu muộn & nhẹ hơn, giải mã ảnh chia nhỏ); quét xong không tự bật lại Giảm ĐH nếu bạn đã bấm tay; sửa ô vuông đen nháy do hiệu ứng ẩn; OFF trả TOÀN BỘ cài đặt gốc (kể cả khi bấm lúc đang quét toàn game): giữ giá trị gốc của object bị gỡ tạm, giữ tham chiếu RenderSettings, khôi phục nhanh hơn không bị tạm dừng.",
+        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " chia hiệu ứng thành 2 chế độ Combat/Scenery như bản Mobile (không còn ô vuông đen nháy); OFF Giảm ĐH trả đúng cài đặt gốc của game; đổi chế độ không lag, nút Giảm ĐH giữ nguyên; quét toàn game 15s, tốc độ 200% (Mobile: 12s, 250%); OFF trả TOÀN BỘ cài đặt gốc (kể cả khi bấm lúc đang quét toàn game).",
+        col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
+        col(LowGfx.BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
+        col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
     }, "\n")
 
     local nextInfoTxt = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. "\n" .. guideNotes
-    if nextInfoTxt ~= lastInfoRendered then
-        lastInfoRendered = nextInfoTxt
+    if nextInfoTxt ~= LowGfx.lastInfoRendered then
+        LowGfx.lastInfoRendered = nextInfoTxt
         info.Text = nextInfoTxt
     end
 
@@ -3455,15 +3457,15 @@ LowGfx.settleUntil = os.clock() + 6
 setSubOpen(State.subOpen)
 pcall(refreshUI)
 
-local lastLoopBeat = os.clock()
-local loopToken = 0
+LowGfx.lastLoopBeat = os.clock()
+LowGfx.loopToken = 0
 local function startMainLoop()
-    loopToken = loopToken + 1
-    local myToken = loopToken
+    LowGfx.loopToken = LowGfx.loopToken + 1
+    local myToken = LowGfx.loopToken
     task.spawn(function()
         local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
-        while alive and myToken == loopToken do
-            lastLoopBeat = os.clock()
+        while alive and myToken == LowGfx.loopToken do
+            LowGfx.lastLoopBeat = os.clock()
         pcall(function()
         local threshold = State.levels[State.level]
         local ram, extRam = currentRam()
@@ -3526,7 +3528,7 @@ local function startMainLoop()
 
         pcall(refreshUI, ram, threshold, extRam)
         end)
-        lastLoopBeat = os.clock()
+        LowGfx.lastLoopBeat = os.clock()
         task.wait(1.0)
     end
 end)
@@ -3543,7 +3545,7 @@ do
         if gui and not gui.Parent then pcall(mountGui) end
         if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
         if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
-        if now - lastLoopBeat > 6 then
+        if now - LowGfx.lastLoopBeat > 6 then
             pcall(startMainLoop)
         end
     end))
