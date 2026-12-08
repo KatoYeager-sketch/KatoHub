@@ -26,10 +26,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 55,
-        SWEEP_BUDGET = 100,
-        FRAME_TIME_BUDGET = 0.0014,
-        LOW_FPS_BUDGET = 0.0008,
+        BUDGET = 28,
+        SWEEP_BUDGET = 40,
+        FRAME_TIME_BUDGET = 0.0008,
+        LOW_FPS_BUDGET = 0.0004,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -748,6 +748,47 @@ local function restoreAllMods(immediate)
         LowGfx.Restoring[terrain] = nil
         pcall(restoreOneMod, terrain, tp)
     end
+    if LowGfx.rsRef and LowGfx.Restoring[LowGfx.rsRef] then
+        local rp = LowGfx.Restoring[LowGfx.rsRef]
+        LowGfx.Restoring[LowGfx.rsRef] = nil
+        pcall(restoreOneMod, LowGfx.rsRef, rp)
+    end
+    for _, lc in ipairs(Lighting:GetChildren()) do
+        if LowGfx.Restoring[lc] then
+            local cp = LowGfx.Restoring[lc]
+            LowGfx.Restoring[lc] = nil
+            pcall(restoreOneMod, lc, cp)
+        end
+    end
+    local cam = workspace.CurrentCamera
+    if cam then
+        for _, cc in ipairs(cam:GetChildren()) do
+            if LowGfx.Restoring[cc] then
+                local cp = LowGfx.Restoring[cc]
+                LowGfx.Restoring[cc] = nil
+                pcall(restoreOneMod, cc, cp)
+            end
+        end
+    end
+    if t > 1 then
+        local prio, rest, pn, rn = {}, {}, 0, 0
+        for i = 1, t do
+            local o = rq[i]
+            local props = o and LowGfx.Restoring[o]
+            if props then
+                if props.Parent or o:IsA("Shirt") or o:IsA("Pants") or o:IsA("ShirtGraphic") then
+                    pn = pn + 1
+                    prio[pn] = o
+                else
+                    rn = rn + 1
+                    rest[rn] = o
+                end
+            end
+        end
+        for i = 1, pn do rq[i] = prio[i] end
+        for i = 1, rn do rq[pn + i] = rest[i] end
+        t = pn + rn
+    end
     LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail = rq, 1, t
     LowGfx.restoring = t > 0
     DetachedMods = {}
@@ -757,7 +798,7 @@ end
 local function processRestoreQueue()
     if not LowGfx.restoring then return end
     local rq = LowGfx.restoreQueue
-    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.008 or 0.016
+    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.010 or 0.020
     local t0 = os.clock()
     local n = 0
     while LowGfx.restoreHead <= LowGfx.restoreTail do
@@ -1077,12 +1118,12 @@ function LowGfx.isTransformedChar(char)
     if not char or not char.Parent then return false end
     local now = os.clock()
     local t = LowGfx.TransCacheT[char]
-    if t and now - t < 0.5 then
+    if t and now - t < 1.5 then
         return LowGfx.TransCacheV[char]
     end
     local res = false
-    local okAttr, attr = pcall(function() return char:GetAttribute("Transformed") end)
-    if okAttr and attr then
+    local attr = char.GetAttribute and char:GetAttribute("Transformed")
+    if attr then
         res = true
     else
         local children = char:GetChildren()
@@ -1565,10 +1606,10 @@ local function processQueue()
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
-    if curFps > 0 and curFps < 22 then
+    if curFps > 0 and curFps < 45 then
         budgetTime = CONFIG.LOW.LOW_FPS_BUDGET
-        itemBudget = 20
-        sweepBudget = 35
+        itemBudget = 16
+        sweepBudget = 20
     elseif curFps >= 110 then
         budgetTime = 0.0005
         itemBudget = 24
@@ -1684,24 +1725,19 @@ local function onAdded(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
         end
-    elseif inst:IsA("Model") or inst:IsA("Folder") then
+    elseif inst:IsA("Model") then
         if not skipObject(inst) then
-            local isChar = inst:FindFirstChildOfClass("Humanoid") ~= nil or charModel(inst) ~= nil
-            if isChar then
-                local okD, desc = pcall(function() return inst:GetDescendants() end)
-                if okD and type(desc) == "table" then
-                    for i = 1, #desc do
-                        local d = desc[i]
-                        if not Done[d] and not Counted[d] then
-                            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
-                            LowGfx.fastQueue[LowGfx.fastTail] = d
-                        end
+            if inst:FindFirstChildOfClass("Humanoid") ~= nil then
+                local desc = inst:GetDescendants()
+                for i = 1, #desc do
+                    local d = desc[i]
+                    if not Done[d] and not Counted[d] then
+                        LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+                        LowGfx.fastQueue[LowGfx.fastTail] = d
                     end
                 end
-            else
+            elseif State.mode == "Scenery" then
                 push(inst)
-                pushScan(inst)
-                LowGfx.sweeping = true
             end
         end
     elseif State.mode == "Combat" then
@@ -1744,8 +1780,8 @@ end
 
 function LowGfx.queueCharDescendants(char)
     if not char or skipObject(char) then return end
-    local okD, desc = pcall(function() return char:GetDescendants() end)
-    if okD and type(desc) == "table" then
+    local desc = char:GetDescendants()
+    if type(desc) == "table" then
         for i = 1, #desc do
             local d = desc[i]
             if not Done[d] and not Counted[d] then
