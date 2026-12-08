@@ -76,6 +76,7 @@ local State = {
     render3d = true,
     lowGfx = false,
     graySky = false,
+    plasticSkills = false,
     level = CONFIG.DEFAULT_LEVEL,
     fpsMode = CONFIG.DEFAULT_FPS_MODE,
     customFps = CONFIG.DEFAULT_CUSTOM,
@@ -747,12 +748,14 @@ local function processRestoreQueue()
 end
 
 local function pruneMods()
-    local nextMissing = {}
-    for obj, props in pairs(Mods) do
-        -- giữ nguyên giá trị gốc kể cả object tạm thời bị gỡ (pool); bảng weak-key tự dọn khi object bị hủy thật
-        if false then nextMissing[obj] = true end
+    Missing = {}
+    if #LowGfx.plasticConns > 300 then
+        local aliveConns = {}
+        for _, c in ipairs(LowGfx.plasticConns) do
+            if c and c.Connected then aliveConns[#aliveConns + 1] = c end
+        end
+        LowGfx.plasticConns = aliveConns
     end
-    Missing = nextMissing
     if LowGfx.ScN > 0 and not LowGfx.retreat then
         local old = LowGfx.ScArr
         local out, m = setmetatable({}, { __mode = "v" }), 0
@@ -929,11 +932,11 @@ applyLowEnv = function()
 
     local terrain = workspace:FindFirstChildOfClass("Terrain")
     if terrain then
-        setProp(terrain, "WaterWaveSize", 0)
-        setProp(terrain, "WaterWaveSpeed", 0)
-        setProp(terrain, "WaterReflectance", 0)
-        setProp(terrain, "WaterTransparency", 0)
-        setProp(terrain, "Decoration", false)
+        if terrain.WaterWaveSize ~= 0 then setProp(terrain, "WaterWaveSize", 0) end
+        if terrain.WaterWaveSpeed ~= 0 then setProp(terrain, "WaterWaveSpeed", 0) end
+        if terrain.WaterReflectance ~= 0 then setProp(terrain, "WaterReflectance", 0) end
+        if terrain.WaterTransparency ~= 0 then setProp(terrain, "WaterTransparency", 0) end
+        pcall(function() if terrain.Decoration then setProp(terrain, "Decoration", false) end end)
         for _, c in ipairs(terrain:GetChildren()) do
             if c:IsA("Clouds") and not State.graySky then
                 setProp(c, "Enabled", false)
@@ -1070,26 +1073,39 @@ end
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        local glow = inst.LightEmission > 0.2
-        if CONFIG.LOW.HIDE_SPARKS and glow and LowGfx.maxSeq(inst.Size) <= LowGfx.SPARK_MAX_SIZE then
-            hideEffect(inst)
-        elseif glow then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, CONFIG.LOW.FX_GLOW_VISIBLE))
-            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
-        end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+        setProp(inst, "Rate", inst.Rate * 0.22)
+        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
     elseif cls == "Beam" or cls == "Trail" then
-        if inst.LightEmission > 0.2 then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, CONFIG.LOW.FX_GLOW_VISIBLE))
-        end
-        if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
-    elseif cls == "Smoke" or cls == "Fire" then
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+    elseif cls == "Smoke" then
+        setProp(inst, "Opacity", inst.Opacity * 0.20)
+    elseif cls == "Fire" then
+        setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
     else
         hideEffect(inst)
     end
 end
 
 function LowGfx.treatEffect(inst)
-    if State.mode == "Combat" and not isSpecialBossObject(inst) then
+    if State.plasticSkills and not isSpecialBossObject(inst) then
+        local cls = inst.ClassName
+        if cls == "ParticleEmitter" then
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+            setProp(inst, "Rate", math.min(inst.Rate * 0.3, 12))
+            if inst.Brightness > 0.8 then setProp(inst, "Brightness", 0.8) end
+        elseif cls == "Beam" or cls == "Trail" then
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
+            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+        elseif cls == "Smoke" then
+            setProp(inst, "Opacity", inst.Opacity * 0.2)
+        elseif cls == "Fire" then
+            setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
+        else
+            hideEffect(inst)
+        end
+    elseif State.mode == "Combat" and not isSpecialBossObject(inst) then
         LowGfx.softenEffect(inst)
     else
         LowGfx.sc = (State.mode == "Scenery")
@@ -1126,27 +1142,42 @@ local function nearPlayer(inst)
 end
 
 LowGfx.PlasticLocks = setmetatable({}, { __mode = "k" })
+LowGfx.plasticConns = LowGfx.plasticConns or {}
+function LowGfx.clearPlasticLocks()
+    for _, c in ipairs(LowGfx.plasticConns) do
+        pcall(function() c:Disconnect() end)
+    end
+    LowGfx.plasticConns = {}
+    LowGfx.PlasticLocks = setmetatable({}, { __mode = "k" })
+end
 function LowGfx.lockPlastic(inst)
     if LowGfx.PlasticLocks[inst] then return end
-    if charModel(inst) then return end
+    if charModel(inst) and not State.plasticSkills then return end
     LowGfx.PlasticLocks[inst] = true
-    pcall(function()
-        inst:GetPropertyChangedSignal("Material"):Connect(function()
-            if alive and LowGfx.active and inst.Material ~= Enum.Material.SmoothPlastic then
+    local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
+    if okSig and sig then
+        local c
+        c = sig:Connect(function()
+            if not alive or not LowGfx.active or not inst.Parent then
+                if c then pcall(function() c:Disconnect() end) end
+                return
+            end
+            if (State.plasticSkills or not charModel(inst)) and inst.Material ~= Enum.Material.SmoothPlastic then
                 setProp(inst, "Material", Enum.Material.SmoothPlastic)
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             end
         end)
-    end)
+        LowGfx.plasticConns[#LowGfx.plasticConns + 1] = c
+    end
 end
 
-LowGfx.GLOW_MATERIALS = { [Enum.Material.Neon] = true, [Enum.Material.ForceField] = true }
+LowGfx.GLOW_MATERIALS = { [Enum.Material.Neon] = true, [Enum.Material.ForceField] = true, [Enum.Material.Glass] = true }
 
 LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
     local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
-    if wasGlow then
+    if wasGlow and not State.plasticSkills then
         local sz = inst.Size
         if math.max(sz.X, sz.Y, sz.Z) > CONFIG.LOW.NEON_PLASTIC_MAX then
             LowGfx.NeonKept[inst] = true
@@ -1154,12 +1185,16 @@ function LowGfx.plasticize(inst, mat, sc)
         end
     end
     if inst.Material ~= mat then setProp(inst, "Material", mat, sc) end
-    if wasGlow then
-        local h, sat, v = inst.Color:ToHSV()
-        if v > 0.12 and v < 0.999 then
-            setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
+    if wasGlow or State.plasticSkills then
+        if wasGlow then
+            local h, sat, v = inst.Color:ToHSV()
+            if v > 0.12 and v < 0.999 then
+                setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
+            end
         end
-        LowGfx.lockPlastic(inst)
+        if not inst.CanCollide then
+            LowGfx.lockPlastic(inst)
+        end
     end
 end
 
@@ -1506,15 +1541,15 @@ local function onAdded(inst)
         Done[inst] = true
         LowGfx.treatEffect(inst)
         State.stripped = State.stripped + 1
-    elseif STRIP[cls] and State.mode == "Combat" then
-        if (cls == "Decal" or cls == "Texture") and LowGfx.isFxPart(inst.Parent) then
+    elseif STRIP[cls] and (State.mode == "Combat" or State.plasticSkills) then
+        if (cls == "Decal" or cls == "Texture") and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
         elseif not skipObject(inst) then
             Done[inst] = true
             State.stripped = State.stripped + 1
             setProp(inst, STRIP[cls][1], STRIP[cls][2])
         end
-    elseif State.mode == "Combat" and inst:IsA("DataModelMesh") then
+    elseif (State.mode == "Combat" or State.plasticSkills) and inst:IsA("DataModelMesh") then
         local okV, vc = pcall(LowGfx.rawGet, inst, "VertexColor")
         if okV and typeof(vc) == "Vector3" and (vc.X > 1 or vc.Y > 1 or vc.Z > 1) then
             setProp(inst, "VertexColor", Vector3.new(math.min(vc.X, 1), math.min(vc.Y, 1), math.min(vc.Z, 1)))
@@ -1522,22 +1557,15 @@ local function onAdded(inst)
     elseif addedBurstCount > 40 and inst:IsA("BasePart") and inst.CanCollide and not inst:IsA("Terrain") then
         LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
         LowGfx.fastQueue[LowGfx.fastTail] = inst
-    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and (State.mode == "Combat" or inst.Material == Enum.Material.Neon) then
-        local selfNeon = (inst.Material == Enum.Material.Neon) and (not inst:FindFirstAncestorOfClass("Accessory"))
-        if selfNeon or not skipObject(inst) then
+    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and (State.mode == "Combat" or State.plasticSkills or inst.Material == Enum.Material.Neon) then
+        local selfSkill = (State.plasticSkills or inst.Material == Enum.Material.Neon) and (not inst:FindFirstAncestorOfClass("Accessory")) and (not inst.CanCollide)
+        if selfSkill or not skipObject(inst) then
             local mat = isSpecialBossObject(inst) and Enum.Material.Plastic or Enum.Material.SmoothPlastic
             LowGfx.plasticize(inst, mat)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" and inst.CanCollide and (not charModel(inst)) then
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" and (State.plasticSkills or inst.CanCollide) and (not charModel(inst)) then
                 setProp(inst, "TextureID", "")
-            end
-            if not inst.CanCollide then
-                task.defer(function()
-                    if alive and LowGfx.active and inst.Parent and inst.Material ~= mat and not LowGfx.NeonKept[inst] then
-                        setProp(inst, "Material", mat)
-                    end
-                end)
             end
             Counted[inst] = true
             State.parts = State.parts + 1
@@ -1604,6 +1632,7 @@ local function stopLow(immediate)
     LowGfx.ScArr, LowGfx.ScN = setmetatable({}, { __mode = "v" }), 0
     LowGfx.ScSeen = setmetatable({}, { __mode = "k" })
     clearQueue()
+    if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
     restoreAllMods(immediate)
     pcall(restoreRobloxGfxLevel)
     State.gfxLevel = "AUTO"
@@ -2131,15 +2160,15 @@ local function applyDeepScanResults()
     local myApplyToken = deepApplyToken
     task.spawn(function()
         local i = 1
+        local tStart = os.clock()
+        local totalDur = 5.0
         while alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken and i <= n do
-            local cf = State.fps or 0
-            local maxStep = (cf >= 90) and 12 or ((cf > 0 and cf < 25) and 10 or 16)
-            local deadline = os.clock() + ((cf >= 90) and 0.0004 or ((cf > 0 and cf < 25) and 0.0004 or 0.0006))
-            local step = 0
-            while i <= n and step < maxStep and os.clock() < deadline do
+            local elapsed = os.clock() - tStart
+            local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 22) and 0.0009 or 0.0018)
+            while i <= targetIdx and os.clock() < deadline do
                 local inst = targets[i]
                 i = i + 1
-                step = step + 1
                 if inst and inst.Parent and not SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
                     if inst.Parent == Lighting then
                         pcall(muteLightingChild, inst)
@@ -2148,7 +2177,7 @@ local function applyDeepScanResults()
                     end
                 end
             end
-            task.wait(0.02)
+            task.wait()
         end
         if alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken then
             pcall(applyLowEnv)
@@ -2448,6 +2477,7 @@ saveSettings = function()
             Scenery = { lowGfx = State.modeSettings.Scenery.lowGfx, graySky = State.modeSettings.Scenery.graySky },
         },
         gfxLevel = State.gfxLevel,
+        plasticSkills = State.plasticSkills,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -2538,6 +2568,9 @@ pcall(fit)
     if data.gfxLevel == "AUTO" or (tonumber(data.gfxLevel) and tonumber(data.gfxLevel) >= 1 and tonumber(data.gfxLevel) <= 10) then
         State.gfxLevel = (data.gfxLevel == "AUTO") and "AUTO" or math.floor(tonumber(data.gfxLevel))
     end
+    if type(data.plasticSkills) == "boolean" then
+        State.plasticSkills = data.plasticSkills
+    end
     if type(data.autoLoad) == "boolean" then
         State.autoLoad = data.autoLoad
     end
@@ -2603,7 +2636,15 @@ end)
 local btnAutoLoad = makeButton("", 146, 126, 142, 38, actAutoLoad)
 local btnMode = makeButton("", 0, 168, 142, 38, actMode)
 local btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, startModeScan)
-local btnDeepScan = makeButton("Quét toàn game", 0, 210, 288, 38, startDeepScan)
+local btnDeepScan = makeButton("Quét toàn game", 0, 210, 142, 38, startDeepScan)
+LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 146, 210, 142, 38, function()
+    State.plasticSkills = not State.plasticSkills
+    if LowGfx.active and State.enabled then
+        stopLow(false)
+        startLow()
+    end
+    if refreshUI then pcall(refreshUI) end
+end)
 local btnHide = makeButton("Ẩn UI", 0, 252, 288, 38, function() setHidden(not State.uiHidden) end)
 
 label(296, 20, "CHẾ ĐỘ FPS", C.dim)
@@ -3384,6 +3425,10 @@ refreshUI = function(ram, threshold, extRam)
     btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
     btnDeepScan.Text = DeepScan.scanning and ("Quét toàn game (%ds)"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))) or "Quét toàn game"
     btnDeepScan.BackgroundColor3 = DeepScan.scanning and C.reset or C.btn
+    if LowGfx.btnPlasticize then
+        LowGfx.btnPlasticize.Text = "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF")
+        LowGfx.btnPlasticize.BackgroundColor3 = State.plasticSkills and C.on or C.btn
+    end
     for mode, b in pairs(fpsButtons) do
         b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
     end
