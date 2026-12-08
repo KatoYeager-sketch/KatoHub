@@ -2246,7 +2246,7 @@ local function startDeepScan()
                 break
             end
 
-            if math.floor(dt) > math.floor(lastUiT) then
+            if dt - lastUiT >= 0.6 then
                 lastUiT = dt
                 if DeepScan.n > 0 then saveDeepScanCache() end
                 if refreshUI then pcall(refreshUI) end
@@ -3296,7 +3296,7 @@ refreshUI = function(ram, threshold, extRam)
 
     local deepLine
     if DeepScan.scanning then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(YELLOW, ("%ds"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))))
+        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(YELLOW, ("Đang quét (còn %ds) • %d mục"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total))
     elseif DeepScan.done then
         deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
     else
@@ -3313,7 +3313,7 @@ refreshUI = function(ram, threshold, extRam)
         col(BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện bot dọn RAM tự động.",
     }, "\n")
 
-    local nextInfoTxt = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. "\n" .. guideNotes .. "\n\n" .. hotkeyNotes
+    local nextInfoTxt = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. guideNotes .. "\n\n" .. hotkeyNotes
     if nextInfoTxt ~= lastInfoRendered then
         lastInfoRendered = nextInfoTxt
         info.Text = nextInfoTxt
