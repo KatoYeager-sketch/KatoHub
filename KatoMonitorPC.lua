@@ -517,11 +517,15 @@ local function setGraySky(on)
             end
         end)
         local cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
+        local lastGrayScan = 0
         RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
             if not alive or not State.graySky or myGrayToken ~= grayLoopToken or grayUpdating then return end
             grayUpdating = true
+            local nowG = os.clock()
+            local scanChildren = (nowG - lastGrayScan) >= 0.25
+            if scanChildren then lastGrayScan = nowG end
             pcall(function()
-                if cachedTerrain and cachedTerrain.Parent then
+                if scanChildren and cachedTerrain and cachedTerrain.Parent then
                     for _, tc in ipairs(cachedTerrain:GetChildren()) do
                         if tc:IsA("Clouds") and tc.Enabled then
                             if GrayCloudsOrig[tc] == nil then GrayCloudsOrig[tc] = LowGfx.origValue(tc, "Enabled") end
@@ -544,6 +548,7 @@ local function setGraySky(on)
                     if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
                     if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
                 end
+                if scanChildren then
                 local tex = getGraySkyAsset()
                 local targetDens = (tex ~= "") and 0 or 0.45
                 local targetHaze = (tex ~= "") and 0 or 2.2
@@ -573,6 +578,7 @@ local function setGraySky(on)
                             end
                         end
                     end
+                end
                 end
             end)
             grayUpdating = false
@@ -760,12 +766,36 @@ end
 
 local function pruneMods()
     Missing = {}
-    if #LowGfx.plasticConns > 300 then
+    if #LowGfx.plasticConns > 0 then
         local aliveConns = {}
-        for _, c in ipairs(LowGfx.plasticConns) do
-            if c and c.Connected then aliveConns[#aliveConns + 1] = c end
+        for _, entry in ipairs(LowGfx.plasticConns) do
+            if type(entry) == "table" then
+                local c, inst = entry.conn, entry.inst
+                if c and c.Connected and inst and inst.Parent then
+                    aliveConns[#aliveConns + 1] = entry
+                else
+                    if c then pcall(function() c:Disconnect() end) end
+                    if inst then LowGfx.PlasticLocks[inst] = nil end
+                end
+            elseif entry and entry.Connected then
+                aliveConns[#aliveConns + 1] = entry
+            end
         end
         LowGfx.plasticConns = aliveConns
+    end
+    for obj in pairs(DetachedMods) do
+        local props = Mods[obj]
+        local pRec = props and props.Parent
+        local origParent = pRec and pRec.orig
+        local inGame = false
+        if origParent then
+            local okD, resD = pcall(function() return origParent:IsDescendantOf(game) end)
+            inGame = okD and resD
+        end
+        if not inGame then
+            DetachedMods[obj] = nil
+            Mods[obj] = nil
+        end
     end
     if LowGfx.ScN > 0 and not LowGfx.retreat then
         local old = LowGfx.ScArr
@@ -1073,7 +1103,7 @@ end
 local function skipObject(inst)
     if not CONFIG.LOW.INCLUDE_SELF then
         local c = cachedChar or LocalPlayer.Character
-        if c and inst:IsDescendantOf(c) and not isTransformedChar(c) then return true end
+        if c and inst:IsDescendantOf(c) then return true end
     end
     if not CONFIG.LOW.INCLUDE_PLAYERS then
         local m = charModel(inst)
@@ -1202,8 +1232,9 @@ end
 LowGfx.PlasticLocks = setmetatable({}, { __mode = "k" })
 LowGfx.plasticConns = LowGfx.plasticConns or {}
 function LowGfx.clearPlasticLocks()
-    for _, c in ipairs(LowGfx.plasticConns) do
-        pcall(function() c:Disconnect() end)
+    for _, entry in ipairs(LowGfx.plasticConns) do
+        local c = (type(entry) == "table") and entry.conn or entry
+        if c then pcall(function() c:Disconnect() end) end
     end
     LowGfx.plasticConns = {}
     LowGfx.PlasticLocks = setmetatable({}, { __mode = "k" })
@@ -1211,7 +1242,9 @@ end
 function LowGfx.lockPlastic(inst)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
-    if cm and not State.plasticSkills and not isTransformedChar(cm) then return end
+    local isTrans = cm and isTransformedChar(cm)
+    if cm and not State.plasticSkills and not isTrans then return end
+    if #LowGfx.plasticConns >= 250 and not isTrans then return end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
     if okSig and sig then
@@ -1227,7 +1260,7 @@ function LowGfx.lockPlastic(inst)
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             end
         end)
-        LowGfx.plasticConns[#LowGfx.plasticConns + 1] = c
+        LowGfx.plasticConns[#LowGfx.plasticConns + 1] = { conn = c, inst = inst }
     end
 end
 
@@ -1624,7 +1657,7 @@ local function onAdded(inst)
     elseif addedBurstCount > 40 and inst:IsA("BasePart") and inst.CanCollide and not inst:IsA("Terrain") then
         LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
         LowGfx.fastQueue[LowGfx.fastTail] = inst
-    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") then
+    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and (State.mode == "Combat" or State.plasticSkills or inst.Material == Enum.Material.Neon or charModel(inst) ~= nil) then
         local selfSkill = (State.plasticSkills or inst.Material == Enum.Material.Neon) and (not inst:FindFirstAncestorOfClass("Accessory")) and (not inst.CanCollide)
         if selfSkill or not skipObject(inst) then
             local mat = isSpecialBossObject(inst) and Enum.Material.Plastic or Enum.Material.SmoothPlastic
