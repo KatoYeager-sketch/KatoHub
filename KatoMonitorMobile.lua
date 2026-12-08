@@ -9,7 +9,7 @@ local CONFIG = {
     DEFAULT_FPS_MODE = "DEFAULT",
     DEFAULT_CUSTOM   = 45,
     CUSTOM_MIN       = 5,
-    CUSTOM_MAX       = 240,
+    CUSTOM_MAX       = 120,
     RESTORE_FPS      = 60,
     FPS_SAMPLE       = 0.5,
 
@@ -19,10 +19,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 55,
-        SWEEP_BUDGET = 100,
-        FRAME_TIME_BUDGET = 0.0014,
-        LOW_FPS_BUDGET = 0.0008,
+        BUDGET = 28,
+        SWEEP_BUDGET = 45,
+        FRAME_TIME_BUDGET = 0.0007,
+        LOW_FPS_BUDGET = 0.0004,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -57,7 +57,7 @@ local alive = true
 local connections = {}
 local function track(c) connections[#connections + 1] = c; return c end
 
-local HAS_FPSCAP = (typeof(setfpscap) == "function")
+local HAS_FPSCAP = (typeof(setfpscap) == "function") or (typeof(set_fps_cap) == "function") or (typeof(setfps) == "function")
 
 if not ENV.BF_OrigFps then
     local ok, v = pcall(function() return getfpscap() end)
@@ -203,7 +203,10 @@ local function isShaderObject(inst)
 end
 
 local function setFpsCap(n)
-    if HAS_FPSCAP then pcall(setfpscap, n) end
+    if not HAS_FPSCAP or not tonumber(n) then return end
+    local v = math.clamp(math.floor(tonumber(n)), CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX)
+    local fn = (typeof(setfpscap) == "function" and setfpscap) or (typeof(set_fps_cap) == "function" and set_fps_cap) or (typeof(setfps) == "function" and setfps)
+    if fn then pcall(fn, v) end
 end
 
 local function targetFps()
@@ -219,6 +222,7 @@ end
 local function setFpsMode(mode)
     State.fpsMode = mode
     applyFps()
+    if refreshUI then pcall(refreshUI) end
 end
 
 local function setRender3D(v)
@@ -902,10 +906,10 @@ local function fade(inst)
     if cls == "ParticleEmitter" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
         setProp(inst, "Rate", inst.Rate * k)
-        if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+        if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
     elseif cls == "Beam" or cls == "Trail" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
-        if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+        if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", inst.Opacity * k)
     elseif cls == "Fire" then
@@ -913,11 +917,12 @@ local function fade(inst)
     elseif cls == "Sparkles" then
         setProp(inst, "Enabled", false)
     elseif cls == "Highlight" then
-        setProp(inst, "FillTransparency", 1 - (1 - inst.FillTransparency) * k)
-        setProp(inst, "OutlineTransparency", 1 - (1 - inst.OutlineTransparency) * k)
+        setProp(inst, "FillTransparency", 1 - (1 - inst.FillTransparency) * 0.15)
+        setProp(inst, "OutlineTransparency", 1 - (1 - inst.OutlineTransparency) * 0.15)
     else
-        setProp(inst, "Brightness", inst.Brightness * 0.25)
-        setProp(inst, "Range", inst.Range * 0.5)
+        setProp(inst, "Brightness", math.min(inst.Brightness * 0.08, 0.2))
+        setProp(inst, "Range", math.min(inst.Range * 0.35, 8))
+        if inst.Shadows then setProp(inst, "Shadows", false) end
     end
 end
 
@@ -1146,18 +1151,18 @@ local function processQueue()
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
-    if curFps > 0 and curFps < 22 then
+    if curFps > 0 and curFps < 25 then
         budgetTime = CONFIG.LOW.LOW_FPS_BUDGET
-        itemBudget = 20
-        sweepBudget = 35
-    elseif curFps >= 110 then
-        budgetTime = 0.0005
+        itemBudget = 12
+        sweepBudget = 14
+    elseif curFps >= 90 then
+        budgetTime = 0.0004
+        itemBudget = 16
+        sweepBudget = 14
+    elseif curFps >= 50 then
+        budgetTime = 0.0006
         itemBudget = 24
-        sweepBudget = 18
-    elseif curFps >= 55 then
-        budgetTime = 0.0009
-        itemBudget = 36
-        sweepBudget = 30
+        sweepBudget = 24
     end
     local deadline = os.clock() + budgetTime
     if LowGfx.sweeping then stepSweep(deadline, sweepBudget) end
@@ -1203,7 +1208,7 @@ local function onAdded(inst)
         addedBurstCount = 0
     end
     addedBurstCount = addedBurstCount + 1
-    if EFFECT[inst.ClassName] and addedBurstCount <= 3 then
+    if EFFECT[inst.ClassName] and addedBurstCount <= 2 then
         Done[inst] = true
         if isSpecialBossObject(inst) then
             hideEffect(inst)
@@ -1216,7 +1221,7 @@ local function onAdded(inst)
             State.stripped = State.stripped + 1
         end
     elseif State.mode == "Combat" and inst:IsA("BasePart") and not inst:IsA("Terrain") then
-        if addedBurstCount <= 4 and not skipObject(inst) then
+        if addedBurstCount <= 3 and not skipObject(inst) then
             if inst.Transparency < 1 then
                 local mat = isSpecialBossObject(inst) and Enum.Material.Plastic or Enum.Material.SmoothPlastic
                 if inst.Material ~= mat then setProp(inst, "Material", mat) end
@@ -1793,8 +1798,8 @@ local function applyDeepScanResults()
         local i = 1
         while alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken and i <= n do
             local cf = State.fps or 0
-            local maxStep = (cf >= 110) and 16 or ((cf > 0 and cf < 25) and 18 or 24)
-            local deadline = os.clock() + ((cf >= 110) and 0.0005 or ((cf > 0 and cf < 25) and 0.0007 or 0.0010))
+            local maxStep = (cf >= 90) and 12 or ((cf > 0 and cf < 25) and 10 or 16)
+            local deadline = os.clock() + ((cf >= 90) and 0.0004 or ((cf > 0 and cf < 25) and 0.0004 or 0.0006))
             local step = 0
             while i <= n and step < maxStep and os.clock() < deadline do
                 local inst = targets[i]
@@ -1852,9 +1857,9 @@ local function startDeepScan()
         while alive and DeepScan.scanning and DeepScan.token == myToken do
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
-            local budgetDeadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016)
+            local budgetDeadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0005 or 0.0008)
             local processed = 0
-            local maxBatch = 95
+            local maxBatch = 45
 
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
@@ -3068,9 +3073,9 @@ end
 
 loadSavedSettings()
 if State.autoLoad then pcall(queueAutoLoad) end
-if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
-task.delay(0.6, function() if alive then startModeScan() end end)
-task.delay(1.2, function() if alive then startDeepScan() end end)
+if State.gfxLevel ~= "AUTO" then task.delay(0.4, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
+task.delay(1.0, function() if alive then startModeScan() end end)
+task.delay(2.0, function() if alive then startDeepScan() end end)
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
