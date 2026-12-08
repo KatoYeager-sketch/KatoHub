@@ -201,8 +201,10 @@ local Fx = { muted = {}, atmOwn = false, terrainBacked = false, techOn = false, 
 local function setFpsTarget(fpsVal)
     if not HAS_FPSCAP then return end
     if fpsVal and tonumber(fpsVal) then
+        Fx.fpsTouched = true
         pcall(setfpscap, math.clamp(math.floor(tonumber(fpsVal)), CONFIG.FPS_MIN, CONFIG.FPS_MAX))
-    else
+    elseif Fx.fpsTouched then
+        Fx.fpsTouched = false
         pcall(setfpscap, ENV.Kato_OrigFps)
     end
 end
@@ -730,8 +732,8 @@ local function applyAll()
     elseif f.reflect then
         local refVal = math.clamp(cfg.envReflect + fpFactor * 0.10 + (p.envDiff - 0.38) * 0.45, 0, 1)
         local nvBoost = f.nightVision and (nightFactor * 0.10) or 0
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.48 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.88))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.54 + nightFactor * 0.06 + nvBoost * 0.5) * futureMult, 0.14, 0.90))
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.34 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.42))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.36 + nightFactor * 0.05 + nvBoost * 0.5) * futureMult, 0.12, 0.38))
     elseif o then
         pcall(function()
             if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
@@ -746,11 +748,13 @@ local function applyAll()
             Fx.terrainBacked = true
         end
         if not combat and (State.Scenery.scenery == 3 or State.future) then
-            local waterRef = ((State.Scenery.scenery == 3) and 0.82 or (0.55 + 0.25 * fpFactor)) * (1 + futureBoost * 0.18)
-            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.9))
-            put(terrain, "WaterWaveSize", 0.18 + 0.06 * fpFactor)
-            put(terrain, "WaterWaveSpeed", 12 + 2 * fpFactor)
-            pcall(function() if not terrain.Decoration then terrain.Decoration = true end end)
+            local waterRef = ((State.Scenery.scenery == 3) and 0.45 or 0.35) * (1 + futureBoost * 0.12)
+            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.55))
+            put(terrain, "WaterWaveSize", 0.12)
+            put(terrain, "WaterWaveSpeed", 10)
+            if State.future then
+                pcall(function() if not terrain.Decoration then terrain.Decoration = true end end)
+            end
         else
             restoreObj(terrain)
         end
@@ -793,10 +797,10 @@ local function applyAll()
         Fx.cc.TintColor = tintCol
 
         Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt >= 0.06 or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.24)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.14)
         Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
 
-        local useAA = (not combat) and f.aa and isFirstPerson
+        local useAA = (not combat) and f.aa and isFirstPerson and State.future
         Fx.dof.Enabled = useAA
         if useAA then
             Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 40)
