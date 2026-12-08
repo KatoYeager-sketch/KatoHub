@@ -235,11 +235,14 @@ local function softenTransparency(inst, props, amount)
     pcall(function() inst.Transparency = NumberSequence.new(kps) end)
 end
 
+local function rawGet(obj, name) return obj[name] end
+local function rawSet(obj, name, value) obj[name] = value end
+
 local function backup(obj, names)
     if not obj or Orig[obj] then return end
     local t = {}
     for _, n in ipairs(names) do
-        local ok, v = pcall(function() return obj[n] end)
+        local ok, v = pcall(rawGet, obj, n)
         if ok then t[n] = v end
     end
     Orig[obj] = t
@@ -250,7 +253,7 @@ local function restoreObj(obj)
     local t = Orig[obj]
     if not t then return end
     for n, v in pairs(t) do
-        pcall(function() obj[n] = v end)
+        pcall(rawSet, obj, n, v)
     end
 end
 
@@ -258,7 +261,7 @@ local function put(obj, name, value)
     if not obj then return end
     local o = Orig[obj]
     local old = o and o[name]
-    local okCur, cur = pcall(function() return obj[name] end)
+    local okCur, cur = pcall(rawGet, obj, name)
     local needWrite = true
     if okCur then
         if typeof(value) == "number" and typeof(cur) == "number" then
@@ -268,7 +271,7 @@ local function put(obj, name, value)
         end
     end
     if needWrite then
-        pcall(function() obj[name] = value end)
+        pcall(rawSet, obj, name, value)
     end
     if old ~= nil then
         if typeof(value) == "number" and typeof(old) == "number" then
@@ -753,9 +756,9 @@ local function applyAll()
 
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.26) or bloomInt, 0, 0.42)
-        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 26) or p.bloomSize) + math.floor(fpFactor * 2), 8, 34)
-        Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.24) or bloomThrVal
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.24) or bloomInt, 0, 0.36)
+        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 20) or p.bloomSize) + math.floor(fpFactor * 2), 8, 22)
+        Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.26) or bloomThrVal
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
@@ -788,15 +791,19 @@ local function applyAll()
         Fx.cc.TintColor = tintCol
 
         Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt > 0.005 or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.38)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.24)
         Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
 
-        local useAA = (not combat) and f.aa and (p.dof or isFirstPerson)
+        local useAA = (not combat) and f.aa and isFirstPerson
         Fx.dof.Enabled = useAA
-        Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 35)
-        Fx.dof.InFocusRadius = 180
-        Fx.dof.NearIntensity = 0
-        Fx.dof.FarIntensity = useAA and math.clamp(cfg.dofFar * 0.45 * (1 - fpFactor * 0.50), 0, 0.12) or 0
+        if useAA then
+            Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 40)
+            Fx.dof.InFocusRadius = 240
+            Fx.dof.NearIntensity = 0
+            Fx.dof.FarIntensity = math.clamp(cfg.dofFar * 0.35, 0, 0.055)
+        else
+            Fx.dof.FarIntensity = 0
+        end
     end)
 
     local sky = Lighting:FindFirstChildOfClass("Sky")
@@ -824,7 +831,6 @@ local function applyAll()
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 put(Fx.atm, "Density", dens)
                 put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
-                put(Fx.atm, "Haze", hz)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.04 + 0.03 * sceneLevel)
@@ -899,7 +905,11 @@ local function setEnabled(on)
             startSunsetScan()
         end
         applyAll()
-        if State.future then applyTech() end
+        if State.future then
+            task.defer(function()
+                if alive and State.enabled and State.future then pcall(applyTech) end
+            end)
+        end
     else
         State.enabled = false
         restoreAll()
@@ -1015,10 +1025,17 @@ end
 
 local onDescendant
 do
-    local cachedPos, cachedClock = nil, 0
+    local cachedPos, cachedClock, burstClock, burstCount = nil, 0, 0, 0
     onDescendant = function(inst)
         if not (alive and State.enabled and State.mode == "Combat") then return end
         if Tamed[inst] or not SKILL_CLASSES[inst.ClassName] then return end
+        local bNow = os.clock()
+        if bNow - burstClock > 0.016 then
+            burstClock = bNow
+            burstCount = 0
+        end
+        burstCount = burstCount + 1
+        if burstCount > 16 then return end
         local now = os.clock()
         if now - cachedClock >= 0.1 then
             cachedClock = now
@@ -1041,12 +1058,14 @@ track(workspace.DescendantAdded:Connect(function(inst)
 end))
 
 do
-    local lastClockApply = 0
+    local lastClockApply, lastClockVal = 0, -1
     track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
         if alive and State.enabled then
             local now = os.clock()
-            if now - lastClockApply >= 0.5 then
+            local ct = Lighting.ClockTime
+            if now - lastClockApply >= 0.8 and math.abs(ct - lastClockVal) >= 0.04 then
                 lastClockApply = now
+                lastClockVal = ct
                 pcall(applyAll)
             end
         end
@@ -1054,9 +1073,8 @@ do
 end
 
 task.spawn(function()
-    local sceneryTick = 0
     while alive do
-        task.wait(0.4)
+        task.wait(0.65)
         if not alive then break end
         if State.enabled and State.mode == "Combat" then
             pcall(function()
@@ -1106,12 +1124,6 @@ task.spawn(function()
                     end
                 end
             end)
-        elseif State.enabled and State.mode == "Scenery" then
-            sceneryTick = sceneryTick + 1
-            if sceneryTick >= 3 then
-                sceneryTick = 0
-                pcall(applyAll)
-            end
         end
     end
 end)
@@ -1122,14 +1134,19 @@ do
         frames = frames + 1
     end))
     task.spawn(function()
+        local ramTick = 0
         while alive do
             task.wait(0.5)
             if not alive then break end
             local now = tick()
             State.fps = frames / math.max(0.001, now - last)
             frames, last = 0, now
-            local ok, v = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
-            State.ram = ok and tonumber(v) or 0
+            ramTick = ramTick + 1
+            if not State.hidden and ramTick >= 4 then
+                ramTick = 0
+                local ok, v = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
+                State.ram = ok and tonumber(v) or 0
+            end
         end
     end)
 end
@@ -2538,14 +2555,14 @@ local function startMainLoop()
             task.wait(0.5)
         if not alive then break end
         tickCount = tickCount + 1
-        if State.enabled and tickCount % 2 == 0 then
+        if State.enabled and tickCount % 12 == 0 then
             pcall(applyAll)
             if State.future then pcall(applyTech) end
         end
-        if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 4 == 0 then
+        if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 6 == 0 then
             pcall(setFpsTarget, State.customFps)
         end
-        if not State.uiHidden then pcall(refreshUI) end
+        if not State.hidden then pcall(refreshUI) end
         lastLoopBeat = os.clock()
     end
 end)
