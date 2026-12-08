@@ -19,10 +19,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 90,
-        SWEEP_BUDGET = 160,
-        FRAME_TIME_BUDGET = 0.0025,
-        LOW_FPS_BUDGET = 0.0012,
+        BUDGET = 55,
+        SWEEP_BUDGET = 100,
+        FRAME_TIME_BUDGET = 0.0014,
+        LOW_FPS_BUDGET = 0.0008,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -33,6 +33,7 @@ local CONFIG = {
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
     SCRIPT_FILE = "KatoMonitorMobile.lua",
+    RAW_URL = "https://raw.githubusercontent.com/KatoYeager-sketch/KatoHub/refs/heads/master/KatoMonitorMobile.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
 }
@@ -106,6 +107,7 @@ local LowGfx = {
     queue = {}, head = 1, tail = 0, active = false,
     scanStack = {}, scanHead = 1, scanTail = 0, sweeping = false,
     restoreQueue = {}, restoreHead = 1, restoreTail = 0, restoring = false,
+    fastQueue = {}, fastHead = 1, fastTail = 0,
 }
 local Mods = setmetatable({}, { __mode = "k" })
 local DetachedMods = {}
@@ -544,8 +546,11 @@ local function currentRam()
     return (USE_EXTERNAL_RAM and extRam) or statsRam, extRam
 end
 
+LowGfx.rawGet = function(obj, name) return obj[name] end
+LowGfx.rawSet = function(obj, name, value) obj[name] = value end
+
 local function readProp(obj, name)
-    local ok, v = pcall(function() return obj[name] end)
+    local ok, v = pcall(LowGfx.rawGet, obj, name)
     if ok then return true, v, false end
     if type(gethiddenproperty) == "function" then
         local ok2, v2 = pcall(gethiddenproperty, obj, name)
@@ -557,7 +562,7 @@ end
 local function writeProp(obj, name, value, hidden)
     if hidden then
         if type(sethiddenproperty) == "function" then pcall(sethiddenproperty, obj, name, value) end
-    elseif not pcall(function() obj[name] = value end) and type(sethiddenproperty) == "function" then
+    elseif not pcall(LowGfx.rawSet, obj, name, value) and type(sethiddenproperty) == "function" then
         pcall(sethiddenproperty, obj, name, value)
     end
 end
@@ -722,37 +727,63 @@ local function captureOrigGfxQuality()
     end
 end
 
+LowGfx.gfxApplyToken = 0
+
 local function applyRobloxGfxLevel(lvl)
     captureOrigGfxQuality()
     local savedEnum = SAVED_QUALITY_MAP[lvl]
     local renderEnum = RENDER_QUALITY_MAP[lvl]
-    if savedEnum then
-        pcall(function()
-            local ugs = UserSettings():GetService("UserGameSettings")
-            if ugs then ugs.SavedQualityLevel = savedEnum end
-        end)
-    end
-    if renderEnum then
-        local rs = renderingSettings()
-        if rs then
-            pcall(function() rs.QualityLevel = renderEnum end)
+    LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
+    local myTok = LowGfx.gfxApplyToken
+    task.spawn(function()
+        if savedEnum then
+            pcall(function()
+                local ugs = UserSettings():GetService("UserGameSettings")
+                if ugs and ugs.SavedQualityLevel ~= savedEnum then
+                    ugs.SavedQualityLevel = savedEnum
+                end
+            end)
         end
-    end
+        task.wait()
+        if not alive or myTok ~= LowGfx.gfxApplyToken then return end
+        if renderEnum then
+            local rs = renderingSettings()
+            if rs then
+                pcall(function()
+                    if rs.QualityLevel ~= renderEnum then
+                        rs.QualityLevel = renderEnum
+                    end
+                end)
+            end
+        end
+    end)
 end
 
 local function restoreRobloxGfxLevel()
-    if OrigSavedQuality ~= nil then
-        pcall(function()
-            local ugs = UserSettings():GetService("UserGameSettings")
-            if ugs then ugs.SavedQualityLevel = OrigSavedQuality end
-        end)
-    end
-    if OrigRenderQuality ~= nil then
-        local rs = renderingSettings()
-        if rs then
-            pcall(function() rs.QualityLevel = OrigRenderQuality end)
+    LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
+    local myTok = LowGfx.gfxApplyToken
+    task.spawn(function()
+        if OrigSavedQuality ~= nil then
+            pcall(function()
+                local ugs = UserSettings():GetService("UserGameSettings")
+                if ugs and ugs.SavedQualityLevel ~= OrigSavedQuality then
+                    ugs.SavedQualityLevel = OrigSavedQuality
+                end
+            end)
         end
-    end
+        task.wait()
+        if myTok ~= LowGfx.gfxApplyToken then return end
+        if OrigRenderQuality ~= nil then
+            local rs = renderingSettings()
+            if rs then
+                pcall(function()
+                    if rs.QualityLevel ~= OrigRenderQuality then
+                        rs.QualityLevel = OrigRenderQuality
+                    end
+                end)
+            end
+        end
+    end)
 end
 
 local function muteLightingChild(e)
@@ -781,6 +812,14 @@ applyLowEnv = function()
     for _, e in ipairs(Lighting:GetChildren()) do
         pcall(muteLightingChild, e)
     end
+    local cam = workspace.CurrentCamera
+    if cam then
+        for _, e in ipairs(cam:GetChildren()) do
+            if e:IsA("PostEffect") then
+                pcall(muteLightingChild, e)
+            end
+        end
+    end
 
     local terrain = workspace:FindFirstChildOfClass("Terrain")
     if terrain then
@@ -799,8 +838,19 @@ applyLowEnv = function()
     if State.gfxLevel == "AUTO" then
         local rs = renderingSettings()
         if rs then
-            setProp(rs, "QualityLevel", Enum.QualityLevel.Level01)
-            setProp(rs, "MeshPartDetailLevel", Enum.MeshPartDetailLevel.Level04)
+            task.spawn(function()
+                if not alive or not LowGfx.active or State.gfxLevel ~= "AUTO" then return end
+                local okQ, curQ = pcall(function() return rs.QualityLevel end)
+                if okQ and curQ ~= Enum.QualityLevel.Level01 then
+                    setProp(rs, "QualityLevel", Enum.QualityLevel.Level01)
+                    task.wait()
+                end
+                if not alive or not LowGfx.active or State.gfxLevel ~= "AUTO" then return end
+                local okM, curM = pcall(function() return rs.MeshPartDetailLevel end)
+                if okM and curM ~= Enum.MeshPartDetailLevel.Level04 then
+                    setProp(rs, "MeshPartDetailLevel", Enum.MeshPartDetailLevel.Level04)
+                end
+            end)
         end
     end
 end
@@ -852,8 +902,10 @@ local function fade(inst)
     if cls == "ParticleEmitter" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
         setProp(inst, "Rate", inst.Rate * k)
+        if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
     elseif cls == "Beam" or cls == "Trail" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, k))
+        if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", inst.Opacity * k)
     elseif cls == "Fire" then
@@ -895,12 +947,17 @@ local function effectPosition(inst)
 end
 
 local function nearPlayer(inst)
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return true end
+    local now = os.clock()
+    if now - (LowGfx.cachedRootClock or 0) >= 0.08 then
+        LowGfx.cachedRootClock = now
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        LowGfx.cachedRootPos = root and root.Position or nil
+    end
+    if not LowGfx.cachedRootPos then return true end
     local pos = effectPosition(inst)
     if not pos then return false end
-    return (pos - root.Position).Magnitude <= CONFIG.LOW.FAINT_RADIUS
+    return (pos - LowGfx.cachedRootPos).Magnitude <= CONFIG.LOW.FAINT_RADIUS
 end
 
 local SAFE_SKIP_CLASSES = {
@@ -941,7 +998,8 @@ local function reduce(inst)
     if inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if skipObject(inst) then return end
         local isBoss = isSpecialBossObject(inst)
-        local isWaterFx = (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
+        local isCharPart = charModel(inst) ~= nil
+        local isWaterFx = (not isCharPart) and (not inst.CanCollide) and nameHasKeyword(inst.Name, WATER_FX_KEYWORDS)
         local isWaterSurf = nameHasKeyword(inst.Name, WATER_SURFACE_KEYWORDS)
         if isWaterFx then
             if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
@@ -977,9 +1035,7 @@ local function reduce(inst)
                     end)
                 end
             end
-            if inst.Transparency < 1 and inst:FindFirstAncestorOfClass("Accessory") and charModel(inst) then
-                setProp(inst, "Transparency", 1)
-            end
+
         end
         if not Counted[inst] then
             Counted[inst] = true
@@ -1009,6 +1065,7 @@ end
 
 local function clearQueue()
     LowGfx.queue, LowGfx.head, LowGfx.tail = {}, 1, 0
+    LowGfx.fastQueue, LowGfx.fastHead, LowGfx.fastTail = {}, 1, 0
     LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
     LowGfx.sweeping = false
     State.pending = 0
@@ -1039,11 +1096,12 @@ local function sweep()
     State.pending = LowGfx.tail - LowGfx.head + 1
 end
 
-local function stepSweep(deadline)
+local function stepSweep(deadline, sweepBudget)
     if not LowGfx.sweeping then return end
     local st = LowGfx.scanStack
+    local lim = sweepBudget or CONFIG.LOW.SWEEP_BUDGET
     local n = 0
-    while n < CONFIG.LOW.SWEEP_BUDGET and LowGfx.scanHead <= LowGfx.scanTail do
+    while n < lim and LowGfx.scanHead <= LowGfx.scanTail do
         if os.clock() >= deadline then break end
         local parentInst = st[LowGfx.scanHead]
         st[LowGfx.scanHead] = nil
@@ -1070,12 +1128,55 @@ local function stepSweep(deadline)
 end
 
 local function processQueue()
+    local fHead, fTail = LowGfx.fastHead or 1, LowGfx.fastTail or 0
+    if not LowGfx.sweeping and LowGfx.head > LowGfx.tail and fHead > fTail then
+        State.pending = 0
+        return
+    end
     cachedChar = LocalPlayer.Character
-    local budgetTime = (State.fps > 0 and State.fps < 22) and CONFIG.LOW.LOW_FPS_BUDGET or CONFIG.LOW.FRAME_TIME_BUDGET
+    do
+        local now = os.clock()
+        if now - (LowGfx.cachedRootClock or 0) >= 0.08 then
+            LowGfx.cachedRootClock = now
+            local root = cachedChar and cachedChar:FindFirstChild("HumanoidRootPart")
+            LowGfx.cachedRootPos = root and root.Position or nil
+        end
+    end
+    local curFps = State.fps or 0
+    local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
+    local itemBudget = CONFIG.LOW.BUDGET
+    local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
+    if curFps > 0 and curFps < 22 then
+        budgetTime = CONFIG.LOW.LOW_FPS_BUDGET
+        itemBudget = 20
+        sweepBudget = 35
+    elseif curFps >= 110 then
+        budgetTime = 0.0005
+        itemBudget = 24
+        sweepBudget = 18
+    elseif curFps >= 55 then
+        budgetTime = 0.0009
+        itemBudget = 36
+        sweepBudget = 30
+    end
     local deadline = os.clock() + budgetTime
-    if LowGfx.sweeping then stepSweep(deadline) end
-    local q, n = LowGfx.queue, 0
-    while n < CONFIG.LOW.BUDGET and LowGfx.head <= LowGfx.tail do
+    if LowGfx.sweeping then stepSweep(deadline, sweepBudget) end
+    local fq, n = LowGfx.fastQueue, 0
+    if fq then
+        while n < itemBudget and LowGfx.fastHead <= LowGfx.fastTail do
+            if os.clock() >= deadline then break end
+            local inst = fq[LowGfx.fastHead]
+            fq[LowGfx.fastHead] = nil
+            LowGfx.fastHead = LowGfx.fastHead + 1
+            n = n + 1
+            if inst and inst.Parent then pcall(reduce, inst) end
+        end
+        if LowGfx.fastHead > LowGfx.fastTail then
+            LowGfx.fastHead, LowGfx.fastTail = 1, 0
+        end
+    end
+    local q = LowGfx.queue
+    while n < itemBudget and LowGfx.head <= LowGfx.tail do
         if os.clock() >= deadline then break end
         local inst = q[LowGfx.head]
         q[LowGfx.head] = nil
@@ -1087,22 +1188,22 @@ local function processQueue()
         LowGfx.head, LowGfx.tail = 1, 0
     end
     local remScan = LowGfx.sweeping and math.max(0, LowGfx.scanTail - LowGfx.scanHead + 1) or 0
-    State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remScan)
+    local remFast = math.max(0, (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) + 1)
+    State.pending = math.max(0, (LowGfx.tail - LowGfx.head + 1) + remFast + remScan)
 end
 
 local addedBurstFrame = 0
 local addedBurstCount = 0
 
 local function onAdded(inst)
-    if not LowGfx.active or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    if not LowGfx.active or Done[inst] or Counted[inst] or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
     local nowClock = os.clock()
     if nowClock - addedBurstFrame > 0.016 then
         addedBurstFrame = nowClock
         addedBurstCount = 0
     end
     addedBurstCount = addedBurstCount + 1
-    if EFFECT[inst.ClassName] and addedBurstCount <= 8 then
-        if Done[inst] then return end
+    if EFFECT[inst.ClassName] and addedBurstCount <= 3 then
         Done[inst] = true
         if isSpecialBossObject(inst) then
             hideEffect(inst)
@@ -1114,6 +1215,23 @@ local function onAdded(inst)
             hideEffect(inst)
             State.stripped = State.stripped + 1
         end
+    elseif State.mode == "Combat" and inst:IsA("BasePart") and not inst:IsA("Terrain") then
+        if addedBurstCount <= 4 and not skipObject(inst) then
+            if inst.Transparency < 1 then
+                local mat = isSpecialBossObject(inst) and Enum.Material.Plastic or Enum.Material.SmoothPlastic
+                if inst.Material ~= mat then setProp(inst, "Material", mat) end
+                if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+                if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            end
+            Counted[inst] = true
+            State.parts = State.parts + 1
+        else
+            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+            LowGfx.fastQueue[LowGfx.fastTail] = inst
+        end
+    elseif State.mode == "Combat" then
+        LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+        LowGfx.fastQueue[LowGfx.fastTail] = inst
     else
         push(inst)
     end
@@ -1155,13 +1273,17 @@ local function startLow()
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
     end
     LowGfx.active = true
-    applyLowEnv()
-    if DeepScan and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and applyDeepScanResults then
-        pcall(applyDeepScanResults)
-    else
-        sweep()
-        if DeepScan and #DeepScan.targets > 0 and applyDeepScanResults then pcall(applyDeepScanResults) end
-    end
+    task.defer(function()
+        if not alive or not LowGfx.active then return end
+        pcall(applyLowEnv)
+        if DeepScan and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and applyDeepScanResults then
+            pcall(applyDeepScanResults)
+        elseif DeepScan and #DeepScan.targets > 0 and applyDeepScanResults then
+            pcall(applyDeepScanResults)
+        else
+            sweep()
+        end
+    end)
 end
 
 local function stopLow(immediate)
@@ -1178,12 +1300,12 @@ local function setLowGfx(on)
     end
     if State.lowGfx and State.enabled then
         if LowGfx.restoring then
-            stopLow(true)
+            stopLow(false)
         end
         startLow()
     else
         Clean.active = false
-        stopLow(true)
+        stopLow(false)
     end
     if refreshUI then pcall(refreshUI) end
 end
@@ -1198,7 +1320,7 @@ local function applyEnabled(on)
         setRender3D(true)
         State.overSince = nil
         Clean.active = false
-        stopLow(true)
+        stopLow(false)
     end
 end
 
@@ -1256,7 +1378,8 @@ do
         frames = frames + 1
         local now = tick()
         if now - last >= CONFIG.FPS_SAMPLE then
-            State.fps = frames / (now - last)
+            local rawFps = frames / (now - last)
+            State.fps = (State.fps <= 0) and rawFps or (State.fps * 0.7 + rawFps * 0.3)
             frames, last = 0, now
             if fpsHud and State.uiHidden then
                 local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
@@ -1286,21 +1409,26 @@ local function queueAutoLoad()
     if not State.autoLoad or teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
-    local code = nil
+    local baseCode = nil
     if type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
-        code = ENV.BF_Monitor_AutoLoadCode
+        baseCode = ENV.BF_Monitor_AutoLoadCode
     elseif type(isfile) == "function" and type(readfile) == "function" then
         for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                code = ('task.spawn(function() if not game:IsLoaded() then game.Loaded:Wait() end pcall(function() loadstring(readfile(%q))() end) end)'):format(path)
+                baseCode = ('loadstring(readfile(%q))()'):format(path)
                 break
             end
         end
     end
-    if code then
+    if not baseCode and type(CONFIG.RAW_URL) == "string" and #CONFIG.RAW_URL > 0 then
+        baseCode = ('loadstring(game:HttpGet(%q))()'):format(CONFIG.RAW_URL)
+    end
+    if baseCode then
+        ENV.BF_Monitor_AutoLoadCode = baseCode
+        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;local f=loadstring(E.BF_Monitor_AutoLoadCode);if f then pcall(f)end end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
         teleportQueued = true
-        pcall(qot, code)
+        pcall(qot, payload)
     end
 end
 
@@ -1618,6 +1746,9 @@ local function actLow() setLowGfx(not State.lowGfx) end
 local function actAutoLoad()
     State.autoLoad = not State.autoLoad
     if saveSettings then pcall(saveSettings) end
+    if State.autoLoad then
+        pcall(queueAutoLoad)
+    end
     if refreshUI then pcall(refreshUI) end
 end
 local function actGraySky()
@@ -1661,9 +1792,11 @@ local function applyDeepScanResults()
     task.spawn(function()
         local i = 1
         while alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken and i <= n do
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016)
+            local cf = State.fps or 0
+            local maxStep = (cf >= 110) and 16 or ((cf > 0 and cf < 25) and 18 or 24)
+            local deadline = os.clock() + ((cf >= 110) and 0.0005 or ((cf > 0 and cf < 25) and 0.0007 or 0.0010))
             local step = 0
-            while i <= n and step < 60 and os.clock() < deadline do
+            while i <= n and step < maxStep and os.clock() < deadline do
                 local inst = targets[i]
                 i = i + 1
                 step = step + 1
@@ -1675,7 +1808,7 @@ local function applyDeepScanResults()
                     end
                 end
             end
-            task.wait()
+            task.wait(0.02)
         end
         if alive and LowGfx.active and State.enabled and myApplyToken == deepApplyToken then
             pcall(applyLowEnv)
@@ -1719,12 +1852,12 @@ local function startDeepScan()
         while alive and DeepScan.scanning and DeepScan.token == myToken do
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
-            local budgetDeadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0012 or 0.0022)
+            local budgetDeadline = os.clock() + ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016)
             local processed = 0
-            local maxBatch = (dt >= DeepScan.duration) and 220 or 95
+            local maxBatch = 95
 
             while head <= tail and processed < maxBatch do
-                if dt < DeepScan.duration and os.clock() >= budgetDeadline then break end
+                if os.clock() >= budgetDeadline then break end
                 local inst = bfs[head]
                 bfs[head] = nil
                 head = head + 1
@@ -1907,7 +2040,7 @@ local function actMode()
         }
     end
     Clean.active = false
-    pcall(stopLow, true)
+    pcall(stopLow, false)
     pcall(setGraySky, false)
     State.mode = newMode
     local nextCfg = State.modeSettings and State.modeSettings[newMode] or { lowGfx = false, graySky = false }
@@ -1948,6 +2081,13 @@ local function setGfxLevel(lvl)
         restoreRobloxGfxLevel()
     else
         applyRobloxGfxLevel(lvl)
+    end
+    if LowGfx.active and State.enabled then
+        task.delay(0.1, function()
+            if alive and LowGfx.active and State.enabled then
+                pcall(applyLowEnv)
+            end
+        end)
     end
     if gfxDropdown then gfxDropdown.Visible = false end
     if refreshUI then pcall(refreshUI) end
@@ -1990,7 +2130,7 @@ saveSettings = function()
     if okJson and type(encoded) == "string" then
         ENV.BF_Monitor_SavedConfig = encoded
         if type(writefile) == "function" then
-            pcall(writefile, CONFIG.SAVE_FILE, encoded)
+            task.defer(pcall, writefile, CONFIG.SAVE_FILE, encoded)
         end
         State.saveStatusUntil = tick() + 1.8
     end
@@ -2757,7 +2897,6 @@ local GREEN, RED, YELLOW, GRAY, BLUE = "#4ade80", "#f87171", "#fbbf24", "#9ca3af
 
 local lastInfoRendered = ""
 refreshUI = function(ram, threshold, extRam)
-    if State.uiHidden then return end
     local r = ram or currentRam()
     local key = State.level
     local th = threshold or State.levels[key]
@@ -2928,9 +3067,10 @@ refreshUI = function(ram, threshold, extRam)
 end
 
 loadSavedSettings()
-if State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end
-startModeScan()
-startDeepScan()
+if State.autoLoad then pcall(queueAutoLoad) end
+if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
+task.delay(0.6, function() if alive then startModeScan() end end)
+task.delay(1.2, function() if alive then startDeepScan() end end)
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
@@ -2951,7 +3091,14 @@ local function startMainLoop()
         local ram, extRam = currentRam()
 
         if State.enabled and State.fpsMode ~= "DEFAULT" and tick() - lastCap >= 10 then
-            applyFps()
+            if type(getfpscap) == "function" then
+                local tgt = targetFps()
+                local okC, curC = pcall(getfpscap)
+                local numC = tonumber(curC)
+                if okC and numC and numC > 0 and tgt and math.abs(numC - tgt) >= 1 then
+                    applyFps()
+                end
+            end
             lastCap = tick()
         end
 
@@ -2998,9 +3145,7 @@ local function startMainLoop()
             pcall(enforceGraySkyObjects)
         end
 
-        if not State.uiHidden then
-            pcall(refreshUI, ram, threshold, extRam)
-        end
+        pcall(refreshUI, ram, threshold, extRam)
         end)
         lastLoopBeat = os.clock()
         task.wait(1.0)
