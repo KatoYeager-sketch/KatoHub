@@ -1784,11 +1784,11 @@ local function queueAutoLoad()
         end
     end
     if not baseCode and type(CONFIG.RAW_URL) == "string" and #CONFIG.RAW_URL > 0 then
-        baseCode = ('loadstring(game:HttpGet(%q))()'):format(CONFIG.RAW_URL)
+        baseCode = ('loadstring(game:HttpGet(%q.."?v="..os.time()))()'):format(CONFIG.RAW_URL)
     end
     if baseCode then
         ENV.BF_Monitor_AutoLoadCode = baseCode
-        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;local f=loadstring(E.BF_Monitor_AutoLoadCode);if f then pcall(f)end end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
+        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(1.5);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;for i=1,3 do local f=loadstring(E.BF_Monitor_AutoLoadCode);if f and pcall(f) then return end;task.wait(1.2) end end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
         LowGfx.teleportQueued = true
         pcall(qot, payload)
     end
@@ -2483,7 +2483,7 @@ saveSettings = function()
     if okJson and type(encoded) == "string" then
         ENV.BF_Monitor_SavedConfig = encoded
         if type(writefile) == "function" then
-            task.defer(pcall, writefile, CONFIG.SAVE_FILE, encoded)
+            pcall(writefile, CONFIG.SAVE_FILE, encoded)
         end
         State.saveStatusUntil = tick() + 1.8
     end
