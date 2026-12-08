@@ -22,12 +22,12 @@ local CONFIG = {
 local PRESETS = {
     Combat = {
         bright = 1.94, exposure = 0.02, sat = 0.25, contrast = 0.12,
-        bloom = 0.16, bloomSize = 20, bloomThr = 1.50, rays = 0.04, raysSpread = 0.68,
+        bloom = 0.14, bloomSize = 12, bloomThr = 1.55, rays = 0.04, raysSpread = 0.68,
         tint = Color3.fromRGB(255, 251, 245), warm = Color3.fromRGB(255, 237, 210), warmMix = 0.16,
         sunGold = Color3.fromRGB(255, 214, 132), sunMix = 0.16, glare = 0.035,
         ambient = Color3.fromRGB(126, 132, 148), ambMix = 0.18,
         atmDensity = 0.16, atmOffset = 0.14, atmHaze = 0.76, shadowSoft = 0.22,
-        envDiff = 0.36, envSpec = 0.28, dof = false, autoFog = false,
+        envDiff = 0.22, envSpec = 0.16, dof = false, autoFog = false,
     },
     [1] = {
         bright = 2.24, exposure = 0.02, sat = 0.16, contrast = 0.10,
@@ -109,7 +109,7 @@ local function makeModeSettings(modeName)
                 rays = true,
                 color = true,
                 atmo = true,
-                shadows = true,
+                shadows = false,
                 tame = true,
                 skillLightOn = true,
                 skillDetailOn = true,
@@ -151,12 +151,12 @@ local State = {
     desiredEnabled = true,
     mode = "Combat",
     hidden = false,
-    subPanelOpen = false,
     future = false,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
     Scenery = makeModeSettings("Scenery"),
     fps = 0,
+    ping = 0,
     ram = 0,
     skills = 0,
     fpsCustomActive = false,
@@ -166,7 +166,8 @@ local State = {
     saveStatusUntil = 0,
     autoLoad = false,
     uiScaleMain = 1,
-    uiScaleSub = 1,
+    robloxGfxAuto = true,
+    robloxGfxLevel = 5,
 }
 
 task.spawn(function()
@@ -191,8 +192,10 @@ local Fx = { muted = {}, atmOwn = false, terrainBacked = false, techOn = false, 
 local function setFpsTarget(fpsVal)
     if not HAS_FPSCAP then return end
     if fpsVal and tonumber(fpsVal) then
+        Fx.fpsTouched = true
         pcall(setfpscap, math.clamp(math.floor(tonumber(fpsVal)), CONFIG.FPS_MIN, CONFIG.FPS_MAX))
-    else
+    elseif Fx.fpsTouched then
+        Fx.fpsTouched = false
         pcall(setfpscap, ENV.Kato_OrigFps)
     end
 end
@@ -207,6 +210,64 @@ local function applyCustomFps(fpsVal, enableCustom)
         State.fpsCustomActive = false
         setFpsTarget(nil)
     end
+end
+
+local UserGameSettings = nil
+pcall(function() UserGameSettings = UserSettings():GetService("UserGameSettings") end)
+
+local function getPingMs()
+    local ok, val = pcall(function()
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and tonumber(val) then
+        return math.max(0, math.floor(tonumber(val) + 0.5))
+    end
+    local ok2, p = pcall(function() return LocalPlayer:GetNetworkPing() * 1000 end)
+    if ok2 and tonumber(p) then
+        return math.max(0, math.floor(tonumber(p) + 0.5))
+    end
+    return 0
+end
+
+local function syncRobloxGraphicsFromGame()
+    if not UserGameSettings then return end
+    pcall(function()
+        local sq = UserGameSettings.SavedQualityLevel
+        if sq == Enum.SavedQualitySetting.Automatic then
+            State.robloxGfxAuto = true
+        else
+            local num = tonumber(tostring(sq.Name):match("%d+"))
+            if num then
+                State.robloxGfxAuto = false
+                State.robloxGfxLevel = math.clamp(num, 1, 10)
+            end
+        end
+    end)
+end
+
+local function applyRobloxGraphics(isAuto, level)
+    State.robloxGfxAuto = isAuto and true or false
+    if tonumber(level) then
+        State.robloxGfxLevel = math.clamp(math.floor(tonumber(level)), 1, 10)
+    end
+    if UserGameSettings then
+        pcall(function()
+            if State.robloxGfxAuto then
+                UserGameSettings.SavedQualityLevel = Enum.SavedQualitySetting.Automatic
+            else
+                UserGameSettings.SavedQualityLevel = Enum.SavedQualitySetting["QualityLevel" .. State.robloxGfxLevel]
+            end
+        end)
+    end
+    pcall(function()
+        if State.robloxGfxAuto then
+            settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+        else
+            local lv = math.clamp(State.robloxGfxLevel * 2, 1, 21)
+            if State.robloxGfxLevel == 10 then lv = 21 end
+            settings().Rendering.QualityLevel = Enum.QualityLevel[("Level%02d"):format(lv)]
+        end
+    end)
 end
 
 local function floorColor(c, fl)
@@ -225,11 +286,14 @@ local function softenTransparency(inst, props, amount)
     pcall(function() inst.Transparency = NumberSequence.new(kps) end)
 end
 
+local function rawGet(obj, name) return obj[name] end
+local function rawSet(obj, name, value) obj[name] = value end
+
 local function backup(obj, names)
     if not obj or Orig[obj] then return end
     local t = {}
     for _, n in ipairs(names) do
-        local ok, v = pcall(function() return obj[n] end)
+        local ok, v = pcall(rawGet, obj, n)
         if ok then t[n] = v end
     end
     Orig[obj] = t
@@ -240,7 +304,7 @@ local function restoreObj(obj)
     local t = Orig[obj]
     if not t then return end
     for n, v in pairs(t) do
-        pcall(function() obj[n] = v end)
+        pcall(rawSet, obj, n, v)
     end
 end
 
@@ -248,7 +312,22 @@ local function put(obj, name, value)
     if not obj then return end
     local o = Orig[obj]
     local old = o and o[name]
-    pcall(function() obj[name] = value end)
+    local okCur, cur = pcall(rawGet, obj, name)
+    local needWrite = true
+    if okCur then
+        if typeof(value) == "number" and typeof(cur) == "number" then
+            if math.abs(cur - value) < 0.001 then needWrite = false end
+        elseif typeof(value) == "Color3" and typeof(cur) == "Color3" then
+            if math.abs(cur.R - value.R) < 0.004 and math.abs(cur.G - value.G) < 0.004 and math.abs(cur.B - value.B) < 0.004 then
+                needWrite = false
+            end
+        elseif cur == value then
+            needWrite = false
+        end
+    end
+    if needWrite then
+        pcall(rawSet, obj, name, value)
+    end
     if old ~= nil then
         if typeof(value) == "number" and typeof(old) == "number" then
             if value > old + 0.0001 then
@@ -359,6 +438,14 @@ local function applyTech()
             local ok, v = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
             if ok and v ~= nil then Fx.techOrig = v end
         end
+        if Fx.techOn then
+            if type(gethiddenproperty) == "function" then
+                local ok, curT = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
+                if ok and curT == Enum.Technology.Future then return end
+            else
+                return
+            end
+        end
         if forceFutureTechnology() then
             Fx.techOn = true
         end
@@ -399,6 +486,8 @@ local SunsetScan = {
     sunDelta = 0,
 }
 
+local function getSunDir() return Lighting:GetSunDirection() end
+
 local function startSunsetScan()
     SunsetScan.token = SunsetScan.token + 1
     local myToken = SunsetScan.token
@@ -410,12 +499,12 @@ local function startSunsetScan()
     SunsetScan.clockDelta = 0
     SunsetScan.sunDelta = 0
     SunsetScan.lastClock = Lighting.ClockTime % 24
-    local okS0, s0 = pcall(function() return Lighting:GetSunDirection() end)
+    local okS0, s0 = pcall(getSunDir)
     SunsetScan.lastSunY = (okS0 and typeof(s0) == "Vector3") and s0.Y or nil
 
     task.spawn(function()
         while alive and myToken == SunsetScan.token and SunsetScan.scanning do
-            task.wait(0.5)
+            task.wait(1.0)
             if not alive or myToken ~= SunsetScan.token or not SunsetScan.scanning then break end
             local curClock = Lighting.ClockTime % 24
             if SunsetScan.lastClock ~= nil then
@@ -425,7 +514,7 @@ local function startSunsetScan()
             end
             SunsetScan.lastClock = curClock
 
-            local okS, sd = pcall(function() return Lighting:GetSunDirection() end)
+            local okS, sd = pcall(getSunDir)
             if okS and typeof(sd) == "Vector3" then
                 if SunsetScan.lastSunY ~= nil then
                     SunsetScan.sunDelta = SunsetScan.sunDelta + math.abs(sd.Y - SunsetScan.lastSunY)
@@ -437,18 +526,10 @@ local function startSunsetScan()
             if SunsetScan.elapsed >= SunsetScan.duration then
                 SunsetScan.scanning = false
                 SunsetScan.done = true
-                local sky = Lighting:FindFirstChildOfClass("Sky")
-                local hasCelestial = (not sky) or sky.CelestialBodiesShown
                 if SunsetScan.clockDelta >= 0.005 or SunsetScan.sunDelta >= 0.002 then
                     SunsetScan.tier = 2
                 else
-                    local inHorizonClock = (curClock >= 5.0 and curClock <= 8.0) or (curClock >= 15.2 and curClock <= 20.0)
-                    local inHorizonSun = SunsetScan.lastSunY ~= nil and math.abs(SunsetScan.lastSunY - 0.08) <= 0.42
-                    if hasCelestial and (inHorizonClock or inHorizonSun) then
-                        SunsetScan.tier = 1
-                    else
-                        SunsetScan.tier = 3
-                    end
+                    SunsetScan.tier = 1
                 end
                 if State.enabled then pcall(applyAll) end
                 if refreshUI then pcall(refreshUI) end
@@ -463,7 +544,7 @@ local function computeSunsetFactor()
     local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.15, 0, 1)
     local dawn = math.clamp(1 - math.abs(clock - 6.10) / 1.25, 0, 1) * 0.78
     local timeFactor = math.max(evening, dawn)
-    local okSun, sunDir = pcall(function() return Lighting:GetSunDirection() end)
+    local okSun, sunDir = pcall(getSunDir)
     if okSun and typeof(sunDir) == "Vector3" then
         local isHorizonWindow = (clock >= 4.8 and clock <= 8.0) or (clock >= 15.2 and clock <= 20.2)
         if isHorizonWindow then
@@ -551,10 +632,9 @@ local function applyAll()
     local dayFactor, duskFactor, nightFactor = computeTimeProfile()
     local fpFactor, isFirstPerson, camDist = getFirstPersonFactor()
     local rawSunset, isSunrise = computeSunsetFactor()
-    local tier3Custom = f.sunset and SunsetScan.done and SunsetScan.tier == 3
-    local warmSunFixed = tier3Custom and f.warmSunFixed
-    local blueMoonFixed = tier3Custom and f.blueMoonFixed
-    local sunsetAllowed = f.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
+    local warmSunFixed = f.warmSunFixed
+    local blueMoonFixed = f.blueMoonFixed
+    local sunsetAllowed = f.sunset and (not warmSunFixed) and (not blueMoonFixed)
     local sunsetFactor = warmSunFixed and 0.88 or (sunsetAllowed and rawSunset or 0)
     local blueMoonFactor = blueMoonFixed and 0.90 or 0
     local sceneLevel = State.Scenery.scenery
@@ -622,7 +702,6 @@ local function applyAll()
     end
 
     makeFx()
-    applyTech()
 
     local nightFloorB = f.nightVision and (combat and 1.38 or 1.30) or 0.25
     local targetB = math.max(b, nightFloorB * nightFactor)
@@ -696,8 +775,8 @@ local function applyAll()
     elseif f.reflect then
         local refVal = math.clamp(cfg.envReflect + fpFactor * 0.10 + (p.envDiff - 0.38) * 0.45, 0, 1)
         local nvBoost = f.nightVision and (nightFactor * 0.10) or 0
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.48 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.88))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.54 + nightFactor * 0.06 + nvBoost * 0.5) * futureMult, 0.14, 0.90))
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((refVal * 0.34 * (1 - nightFactor * 0.10) + nvBoost) * futureMult, 0.14, 0.42))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((refVal * 0.36 + nightFactor * 0.05 + nvBoost * 0.5) * futureMult, 0.12, 0.38))
     elseif o then
         pcall(function()
             if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
@@ -711,22 +790,23 @@ local function applyAll()
             backup(terrain, TERRAIN_PROPS)
             Fx.terrainBacked = true
         end
-        if not combat and (State.Scenery.scenery == 3 or isFirstPerson or State.future) then
-            local waterRef = ((State.Scenery.scenery == 3) and 0.82 or (0.55 + 0.25 * fpFactor)) * (1 + futureBoost * 0.18)
-            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.9))
-            put(terrain, "WaterWaveSize", 0.18 + 0.06 * fpFactor)
-            put(terrain, "WaterWaveSpeed", 12 + 2 * fpFactor)
-            pcall(function() terrain.Decoration = true end)
-        else
+        if not combat and (State.Scenery.scenery == 3 or State.future) then
+            local waterRef = ((State.Scenery.scenery == 3) and 0.38 or 0.30) * (1 + futureBoost * 0.10)
+            put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.45))
+            put(terrain, "WaterWaveSize", 0.10)
+            put(terrain, "WaterWaveSpeed", 8)
+            Fx.terrainModified = true
+        elseif Fx.terrainModified then
+            Fx.terrainModified = false
             restoreObj(terrain)
         end
     end
 
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.26) or bloomInt, 0, 0.42)
-        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 26) or p.bloomSize) + math.floor(fpFactor * 2), 8, 34)
-        Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.24) or bloomThrVal
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.20) or bloomInt, 0, 0.25)
+        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + math.floor(fpFactor), 8, 10)
+        Fx.bloom.Threshold = math.max(1.55, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.55) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = 0.03 + (f.nightVision and (nightFactor * 0.045) or 0) + ((not combat) and (nightFactor * 0.02 + fpFactor * 0.015) or (nightFactor * 0.015 + sunsetFactor * 0.01))
@@ -758,16 +838,20 @@ local function applyAll()
         end
         Fx.cc.TintColor = tintCol
 
-        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt > 0.005 or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.38)
-        Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
+        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.10) and (raysInt >= 0.06 or blueMoonFactor > 0.03)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, 0.06)
+        Fx.rays.Spread = math.clamp((p.raysSpread or 0.62) + sunsetFactor * 0.05, 0.1, 0.68)
 
-        local useAA = (not combat) and f.aa and (p.dof or isFirstPerson)
+        local useAA = (not combat) and f.aa and isFirstPerson and State.future and sceneLevel >= 2
         Fx.dof.Enabled = useAA
-        Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 35)
-        Fx.dof.InFocusRadius = 180
-        Fx.dof.NearIntensity = 0
-        Fx.dof.FarIntensity = useAA and math.clamp(cfg.dofFar * 0.45 * (1 - fpFactor * 0.50), 0, 0.12) or 0
+        if useAA then
+            Fx.dof.FocusDistance = math.max(12, (camDist or 18) + 40)
+            Fx.dof.InFocusRadius = 240
+            Fx.dof.NearIntensity = 0
+            Fx.dof.FarIntensity = math.clamp(cfg.dofFar * 0.25, 0, 0.02)
+        else
+            Fx.dof.FarIntensity = 0
+        end
     end)
 
     local sky = Lighting:FindFirstChildOfClass("Sky")
@@ -795,12 +879,11 @@ local function applyAll()
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 put(Fx.atm, "Density", dens)
                 put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
-                put(Fx.atm, "Haze", hz)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
-                local sunGlare = sunsetFactor * (0.04 + 0.03 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.30), 0.2, 3.0))
-                put(Fx.atm, "Glare", f.rays and (((p.glare or 0.06) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult) or 0.01)
+                local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20), 0.2, 1.35))
+                put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult, 0, 0.08) or 0.01)
             else
                 put(Fx.atm, "Density", math.clamp(cfg.atmDensity + sunsetFactor * 0.03, 0, 1))
                 put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
@@ -830,7 +913,11 @@ local function applyAll()
         end
     end
 
-    muteBlur()
+    local nowMute = tick()
+    if nowMute - (Fx.lastMute or 0) >= 3 then
+        Fx.lastMute = nowMute
+        muteBlur()
+    end
 end
 
 local Tamed = setmetatable({}, { __mode = "k" })
@@ -851,6 +938,7 @@ local function restoreAll()
     local sky = Lighting:FindFirstChildOfClass("Sky")
     if sky then restoreObj(sky) end
     Fx.terrainBacked = false
+    Fx.terrainModified = false
     for _, e in ipairs(Fx.muted) do restoreObj(e) end
     Fx.muted = {}
     destroyFx()
@@ -866,11 +954,22 @@ local function setEnabled(on)
         State.enabled = true
         backup(Lighting, LIGHT_PROPS)
         Fx.muted = {}
+        Fx.lastMute = 0
         if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
-            startSunsetScan()
+            task.delay(1.5, function()
+                if alive and State.enabled and activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
+                    startSunsetScan()
+                end
+            end)
         end
-        applyAll()
-        if State.future then applyTech() end
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+        if State.future then
+            task.defer(function()
+                if alive and State.enabled and State.future then pcall(applyTech) end
+            end)
+        end
     else
         State.enabled = false
         restoreAll()
@@ -895,13 +994,12 @@ local function effectPosition(inst)
     return nil
 end
 
-local function applySkillEnhancements(inst)
+local function applySkillEnhancements(inst, nightBoost)
     local c = State.Combat
     local f = c.features
     if Tamed[inst] then return end
     local props = {}
-    local _, _, nightFactor = computeTimeProfile()
-    local nightBoost = 1 + nightFactor * 0.16
+    nightBoost = nightBoost or 1
 
     if inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") then
         local le = inst.LightEmission
@@ -925,21 +1023,23 @@ local function applySkillEnhancements(inst)
             local detMult = math.clamp(c.skillDetail, 0.25, 2.2)
             local sizeMult = math.min(1.08, 0.88 + detMult * 0.15)
             if inst:IsA("ParticleEmitter") then
-                local okS, seq = pcall(function() return inst.Size end)
-                if okS and typeof(seq) == "NumberSequence" then
-                    props.Size = seq
-                    local kps = {}
-                    for idx, kp in ipairs(seq.Keypoints) do
-                        local val = math.max(0, kp.Value * sizeMult)
-                        local env = math.clamp(kp.Envelope * (0.76 + detMult * 0.11), 0, val)
-                        kps[idx] = NumberSequenceKeypoint.new(kp.Time, val, env)
+                if math.abs(sizeMult - 1) > 0.02 then
+                    local okS, seq = pcall(function() return inst.Size end)
+                    if okS and typeof(seq) == "NumberSequence" then
+                        props.Size = seq
+                        local kps = {}
+                        for idx, kp in ipairs(seq.Keypoints) do
+                            local val = math.max(0, kp.Value * sizeMult)
+                            local env = math.clamp(kp.Envelope * (0.76 + detMult * 0.11), 0, val)
+                            kps[idx] = NumberSequenceKeypoint.new(kp.Time, val, env)
+                        end
+                        pcall(function() inst.Size = NumberSequence.new(kps) end)
                     end
-                    pcall(function() inst.Size = NumberSequence.new(kps) end)
                 end
                 local okR, rate = pcall(function() return inst.Rate end)
                 if okR and typeof(rate) == "number" and rate > 0 then
                     props.Rate = rate
-                    pcall(function() inst.Rate = math.clamp(rate * (0.82 + detMult * 0.16), 1, 190) end)
+                    pcall(function() inst.Rate = math.clamp(rate * (0.82 + detMult * 0.16), 1, 120) end)
                 end
             elseif inst:IsA("Beam") then
                 local okW0, w0 = pcall(function() return inst.Width0 end)
@@ -984,35 +1084,68 @@ local function applySkillEnhancements(inst)
     Tamed[inst] = props
 end
 
-local function onDescendant(inst)
-    if not (alive and State.enabled and State.mode == "Combat") then return end
-    if not SKILL_CLASSES[inst.ClassName] then return end
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-    local pos = effectPosition(inst)
-    if not pos then return end
-    if (pos - root.Position).Magnitude > State.Combat.skillRadius then return end
+local onDescendant
+do
+    local cachedPos, cachedClock, burstClock, burstCount = nil, 0, 0, 0
+    local cachedNightBoost, nightClock = 1, 0
+    onDescendant = function(inst)
+        if not (alive and State.enabled and State.mode == "Combat") then return end
+        if Tamed[inst] or not SKILL_CLASSES[inst.ClassName] then return end
+        local bNow = os.clock()
+        if not inst.Parent then return end
+        if bNow - burstClock > 0.04 then
+            burstClock = bNow
+            burstCount = 0
+        end
+        burstCount = burstCount + 1
+        if burstCount > 6 then return end
+        if bNow - cachedClock >= 0.12 then
+            cachedClock = bNow
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            cachedPos = root and root.Position or nil
+        end
+        if bNow - nightClock >= 1.0 then
+            nightClock = bNow
+            local _, _, nf = computeTimeProfile()
+            cachedNightBoost = 1 + nf * 0.16
+        end
+        if not cachedPos then return end
+        local pos = effectPosition(inst)
+        if not pos then return end
+        if (pos - cachedPos).Magnitude > State.Combat.skillRadius then return end
 
-    State.skills = State.skills + 1
-    applySkillEnhancements(inst)
+        State.skills = State.skills + 1
+        applySkillEnhancements(inst, cachedNightBoost)
+    end
 end
 
 
 
 track(workspace.DescendantAdded:Connect(function(inst)
+    if not (alive and State.enabled and State.mode == "Combat") then return end
+    if not SKILL_CLASSES[inst.ClassName] then return end
     pcall(onDescendant, inst)
 end))
 
-track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
-    if alive and State.enabled then
-        pcall(applyAll)
-    end
-end))
+do
+    local lastClockApply, lastClockVal = 0, -1
+    track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
+        if alive and State.enabled and not (State.mode == "Combat" and State.Combat.lock) then
+            local now = os.clock()
+            local ct = Lighting.ClockTime
+            if now - lastClockApply >= 4.0 and math.abs(ct - lastClockVal) >= 0.25 then
+                lastClockApply = now
+                lastClockVal = ct
+                pcall(applyAll)
+            end
+        end
+    end))
+end
 
 task.spawn(function()
     while alive do
-        task.wait(0.2)
+        task.wait(4.0)
         if not alive then break end
         if State.enabled and State.mode == "Combat" then
             pcall(function()
@@ -1027,11 +1160,10 @@ task.spawn(function()
                     local k = (math.sin(t * 0.35) + 1) / 2
                     local _, _, nightFactor = computeTimeProfile()
                     local cf = State.Combat.features
-                    local t3 = cf.sunset and SunsetScan.done and SunsetScan.tier == 3
                     local rawSun = computeSunsetFactor()
-                    local sunOk = cf.sunset and (not SunsetScan.done or SunsetScan.tier ~= 3)
-                    local sunsetFactor = (t3 and cf.warmSunFixed) and 0.88 or (sunOk and rawSun or 0)
-                    local blueMoonFactor = (t3 and cf.blueMoonFixed) and 0.90 or 0
+                    local sunOk = cf.sunset and (not cf.warmSunFixed) and (not cf.blueMoonFixed)
+                    local sunsetFactor = cf.warmSunFixed and 0.88 or (sunOk and rawSun or 0)
+                    local blueMoonFactor = cf.blueMoonFixed and 0.90 or 0
                     if o.ColorShift_Top then
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), k * 0.40)
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), nightFactor * 0.30)
@@ -1052,38 +1184,49 @@ task.spawn(function()
                         end
                         Fx.cc.TintColor = tc
                     end
-                    local sky = Lighting:FindFirstChildOfClass("Sky")
-                    if sky and State.Combat.features.atmo and nightFactor > 0.05 then
-                        local so = Orig[sky]
-                        local baseStars = (so and tonumber(so.StarCount)) or 2200
-                        local twinkle = 1 + 0.08 * math.sin(t * 3.1) * nightFactor
-                        sky.StarCount = math.clamp(math.floor(math.max(baseStars, 2500) * twinkle), 0, 5000)
-                    end
+
                 end
             end)
-        elseif State.enabled and State.mode == "Scenery" then
-            pcall(applyAll)
         end
     end
 end)
 
-do
-    local frames, last = 0, tick()
-    track(RunService.Heartbeat:Connect(function()
-        frames = frames + 1
-    end))
-    task.spawn(function()
-        while alive do
-            task.wait(0.5)
-            if not alive then break end
-            local now = tick()
-            State.fps = frames / math.max(0.001, now - last)
-            frames, last = 0, now
+local hbFrames = 0
+local lastWatch = 0
+local lastLoopBeat = os.clock()
+local startMainLoop
+track(RunService.Heartbeat:Connect(function()
+    if not alive then return end
+    hbFrames = hbFrames + 1
+    local now = os.clock()
+    if now - lastWatch >= 3 then
+        lastWatch = now
+        if gui and not gui.Parent then pcall(mountGui) end
+        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
+        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
+        if now - lastLoopBeat > 6 and startMainLoop then
+            pcall(startMainLoop)
+        end
+    end
+end))
+task.spawn(function()
+    local last = tick()
+    local ramTick = 0
+    while alive do
+        task.wait(0.5)
+        if not alive then break end
+        local now = tick()
+        State.fps = hbFrames / math.max(0.001, now - last)
+        hbFrames, last = 0, now
+        State.ping = getPingMs()
+        ramTick = ramTick + 1
+        if ramTick >= 6 then
+            ramTick = 0
             local ok, v = pcall(function() return Stats:GetTotalMemoryUsageMb() end)
             State.ram = ok and tonumber(v) or 0
         end
-    end)
-end
+    end
+end)
 
 local C = {
     bg = Color3.fromRGB(15, 17, 24),
@@ -1103,7 +1246,6 @@ local C = {
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
 local MAIN_W, MAIN_H = 704, 650
-local SUB_W, SUB_H = 236, 408
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -1404,6 +1546,7 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
 end
 
 local refreshUI
+local refreshStats
 
 local function serializeMode(cfg)
     local featCopy = {}
@@ -1472,10 +1615,10 @@ saveGraphicsSettings = function()
         enabled = State.enabled,
         mode = State.mode,
         future = State.future,
-        subPanelOpen = State.subPanelOpen,
         autoLoad = State.autoLoad,
         uiScaleMain = State.uiScaleMain,
-        uiScaleSub = State.uiScaleSub,
+        robloxGfxAuto = State.robloxGfxAuto,
+        robloxGfxLevel = State.robloxGfxLevel,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
         Combat = serializeMode(State.Combat),
@@ -1515,13 +1658,10 @@ pcall(fit)
     if type(data.enabled) == "boolean" then State.desiredEnabled = data.enabled end
     if data.mode == "Combat" or data.mode == "Scenery" then State.mode = data.mode end
     if type(data.future) == "boolean" then State.future = data.future end
-    if type(data.subPanelOpen) == "boolean" then State.subPanelOpen = data.subPanelOpen end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
-    if tonumber(data.uiScaleMain) then
-        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
-    end
-    if tonumber(data.uiScaleSub) then
-        State.uiScaleSub = math.clamp(math.floor(tonumber(data.uiScaleSub) * 100 + 0.5) / 100, 0.5, 1.4)
+    if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
+    if type(data.robloxGfxAuto) == "boolean" then
+        applyRobloxGraphics(data.robloxGfxAuto, tonumber(data.robloxGfxLevel) or State.robloxGfxLevel)
     end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then
         applyCustomFps(tonumber(data.customFps), data.fpsCustomActive)
@@ -1553,8 +1693,10 @@ local function actHide()
     if not State.hidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
         gui.DisplayOrder = ENV.Kato_Z
+        if refreshUI then pcall(refreshUI) end
+    else
+        if refreshStats then pcall(refreshStats) end
     end
-    if refreshUI then pcall(refreshUI) end
 end
 
 local function actAutoLoad()
@@ -1563,8 +1705,11 @@ local function actAutoLoad()
     refreshUI()
 end
 
-local function actSubPanel()
-    State.subPanelOpen = not State.subPanelOpen
+local function actRescanSunset()
+    local cfg = activeCfg()
+    cfg.features.sunset = true
+    startSunsetScan()
+    applyAll()
     refreshUI()
 end
 
@@ -1656,7 +1801,6 @@ local function actReset()
     local cur = State.mode
     State[cur] = makeModeSettings(cur)
     State.uiScaleMain = 1
-    State.uiScaleSub = 1
     if fit then pcall(fit) end
     State.lockVals = nil
     if cur == "Combat" then
@@ -1730,7 +1874,7 @@ local btnLock = makeActionButton(cardCtrl, "", 10, 54, 384, 36, C.btn, actLock, 
 local btnReset = makeActionButton(cardCtrl, "", 10, 98, 248, 38, C.reset, actReset, 14)
 makeActionButton(cardCtrl, "Ẩn bảng", 266, 98, 128, 38, C.btn, actHide, 13)
 
-local btnSubPanel = makeActionButton(cardCtrl, "", 10, 144, 186, 38, C.sel, actSubPanel, 14)
+local btnRescanSunset = makeActionButton(cardCtrl, "Quét hoàng hôn", 10, 144, 186, 38, C.sel, actRescanSunset, 14)
 local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 204, 144, 190, 38, C.save, saveGraphicsSettings, 14)
 local btnAutoLoad = makeActionButton(cardCtrl, "", 10, 190, 384, 34, C.btn, actAutoLoad, 14)
 
@@ -1776,7 +1920,7 @@ for idx, def in ipairs(sceneryStepDefs) do
     buildNumberRow(cardAdjust, "Scenery", def, 34 + (idx - 1) * 36)
 end
 
-local cardFx = makeCard(scroll, 4, 228)
+local cardFx = makeCard(scroll, 4, 266)
 new("TextLabel", {
     Position = UDim2.fromOffset(12, 8),
     Size = UDim2.fromOffset(380, 22),
@@ -1822,8 +1966,8 @@ end
 local btnFuture = makeActionButton(cardFx, "", 10, 186, 384, 32, C.btn, actFuture, 15)
 local btnWarmSunFixed = makeActionButton(cardFx, "", 10, 224, 189, 32, C.btn, function() actFeature(State.mode, "warmSunFixed") end, 12)
 local btnBlueMoonFixed = makeActionButton(cardFx, "", 205, 224, 189, 32, C.btn, function() actFeature(State.mode, "blueMoonFixed") end, 12)
-btnWarmSunFixed.Visible = false
-btnBlueMoonFixed.Visible = false
+btnWarmSunFixed.Visible = true
+btnBlueMoonFixed.Visible = true
 
 local cardStats = makeCard(rightPanel, 1, 220)
 local lblPerfSum = makeRichLabel(cardStats, 12, 10, 230, 115, 15)
@@ -1859,7 +2003,46 @@ for idx, val in ipairs(CONFIG.FPS_PRESETS) do
     fpsPresetButtons[idx] = b
 end
 
-local cardUiSize = makeCard(rightPanel, 2, 102)
+local cardRobloxGfx = makeCard(rightPanel, 2, 106)
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 8),
+    Size = UDim2.fromOffset(230, 20),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 13,
+    TextColor3 = Color3.fromRGB(125, 211, 252),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "ĐỒ HỌA ROBLOX (GRAPHIC MODE)",
+}, cardRobloxGfx)
+
+local btnGfxMode = makeActionButton(cardRobloxGfx, "", 12, 32, 230, 30, C.sel, function()
+    applyRobloxGraphics(not State.robloxGfxAuto, State.robloxGfxLevel)
+    if refreshUI then pcall(refreshUI) end
+end, 13)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 68), Size = UDim2.fromOffset(92, 28),
+    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Chất lượng:",
+}, cardRobloxGfx)
+makeActionButton(cardRobloxGfx, "-", 106, 68, 34, 28, C.btn, function()
+    local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.max(1, State.robloxGfxLevel - 1)
+    applyRobloxGraphics(false, nextLv)
+    if refreshUI then pcall(refreshUI) end
+end, 16)
+local gfxLevelLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(60, 28),
+    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
+    TextColor3 = C.text, Text = "5 / 10",
+}, cardRobloxGfx)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, gfxLevelLbl)
+makeActionButton(cardRobloxGfx, "+", 208, 68, 34, 28, C.btn, function()
+    local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.min(10, State.robloxGfxLevel + 1)
+    applyRobloxGraphics(false, nextLv)
+    if refreshUI then pcall(refreshUI) end
+end, 16)
+
+local cardUiSize = makeCard(rightPanel, 3, 68)
 new("TextLabel", {
     Position = UDim2.fromOffset(12, 8),
     Size = UDim2.fromOffset(230, 20),
@@ -1872,14 +2055,9 @@ new("TextLabel", {
 }, cardUiSize)
 
 local mainSizeLbl
-local subSizeLbl
 
-local function adjustShaderScale(which, delta)
-    if which == "main" then
-        State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
-    else
-        State.uiScaleSub = math.clamp(math.floor((State.uiScaleSub + delta) * 100 + 0.5) / 100, 0.5, 1.4)
-    end
+local function adjustShaderScale(delta)
+    State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
     if fit then pcall(fit) end
     if refreshUI then pcall(refreshUI) end
 end
@@ -1889,30 +2067,16 @@ new("TextLabel", {
     BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng chính:",
 }, cardUiSize)
-makeActionButton(cardUiSize, "-", 106, 34, 34, 26, C.btn, function() adjustShaderScale("main", -0.05) end, 16)
+makeActionButton(cardUiSize, "-", 106, 34, 34, 26, C.btn, function() adjustShaderScale(-0.05) end, 16)
 mainSizeLbl = new("TextLabel", {
     Position = UDim2.fromOffset(144, 34), Size = UDim2.fromOffset(60, 26),
     BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
     TextColor3 = C.text, Text = "100%",
 }, cardUiSize)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
-makeActionButton(cardUiSize, "+", 208, 34, 34, 26, C.btn, function() adjustShaderScale("main", 0.05) end, 16)
+makeActionButton(cardUiSize, "+", 208, 34, 34, 26, C.btn, function() adjustShaderScale(0.05) end, 16)
 
-new("TextLabel", {
-    Position = UDim2.fromOffset(12, 66), Size = UDim2.fromOffset(92, 26),
-    BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13,
-    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng phụ:",
-}, cardUiSize)
-makeActionButton(cardUiSize, "-", 106, 66, 34, 26, C.btn, function() adjustShaderScale("sub", -0.05) end, 16)
-subSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(144, 66), Size = UDim2.fromOffset(60, 26),
-    BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13,
-    TextColor3 = C.text, Text = "100%",
-}, cardUiSize)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, subSizeLbl)
-makeActionButton(cardUiSize, "+", 208, 66, 34, 26, C.btn, function() adjustShaderScale("sub", 0.05) end, 16)
-
-local cardNotes = makeCard(rightPanel, 3, 0)
+local cardNotes = makeCard(rightPanel, 4, 0)
 cardNotes.AutomaticSize = Enum.AutomaticSize.Y
 cardNotes.ClipsDescendants = true
 new("UIPadding", {
@@ -1964,15 +2128,13 @@ new("TextLabel", {
         '- Combat: Tăng chất lượng hiệu ứng, độ chi tiết, độ sắc nét của chiêu thức, độ sáng của map, đổ bóng, ... (phù hợp cho các tựa game theo phong cách chiến đấu có nhiều chiêu thức, game nhập vai).',
         '- Scenery 4K: Tăng toàn diện tất cả vào độ đẹp của map.',
         '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 25%/ Scenery 4K - cấp 1 + 35%, cấp 2 + 42,5%, cấp 3 + 50%).',
-        '- Tính năng quét "HOÀNG HÔN" chỉ hoạt động khi bấm "ON": có công dụng tạo ánh nắng vàng dịu ấm trông giống thật và có 3 cấp độ hoàng hôn.',
-        '- Về 3 cấp độ lần lượt là:',
+        '- Tính năng quét "HOÀNG HÔN" chỉ hoạt động khi bấm "ON": có công dụng tạo ánh nắng vàng dịu ấm trông giống thật và có 2 cấp độ hoàng hôn.',
+        '- Về 2 cấp độ lần lượt là:',
         '- Cấp 1: Mốc cố định',
         '- Khi quét ra cấp 1 ánh hoàng hôn sẽ theo giờ cố định đã được game đặt cố định tại 1 thời gian cụ thể.',
         '- Cấp 2: Thời gian thực',
         '- Khi quét ra cấp này ánh hoàng hôn sẽ chạy theo thời gian thực được đặt ở trong game và sẽ dựa vào game đó đặt giờ như nào để có thể hoạt động.',
-        '- Cấp 3: Tùy chỉnh',
-        '- Khi quét ra cấp này sẽ có thêm 2 nút bấm tùy chọn áp dụng cho bầu trời được cố định hiện tại (ban ngày/ban đêm/mặt trời/mặt trăng) hiện ra ở bảng bên trái dòng dưới cùng (Ánh nắng ấm/ Trăng xanh tỏa).',
-        '- Lưu ý khi sài "NÚT BẤM TÙY CHỌN" ở cấp 3: không bật cùng lúc cả 2 chế độ tránh bị ghi đè bầu trời lên nhau làm lỗi map, xấu map.',
+        '- Lưu ý khi sài "NÚT BẤM TÙY CHỌN": không bật cùng lúc cả 2 chế độ tránh bị ghi đè bầu trời lên nhau làm lỗi map, xấu map.',
     }, "\n"),
 }, cardNotes)
 
@@ -1996,96 +2158,6 @@ track(fpsCustomBox.FocusLost:Connect(function()
     refreshUI()
 end))
 
-local subPanel = new("Frame", {
-    Name = "SubCustomPanel",
-    Size = UDim2.fromOffset(SUB_W, SUB_H),
-    Position = UDim2.fromOffset(736, 42),
-    BackgroundColor3 = C.bg,
-    BorderSizePixel = 0,
-    Visible = false,
-    Active = true,
-    ZIndex = 15,
-}, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 10) }, subPanel)
-new("UIStroke", { Color = C.stroke, Thickness = 1.5 }, subPanel)
-local subScale = new("UIScale", { Scale = 1 }, subPanel)
-
-local subTitle = new("TextButton", {
-    Name = "SubTitleBar",
-    Text = "  BẢNG PHỤ",
-    TextXAlignment = Enum.TextXAlignment.Left,
-    AutoButtonColor = false,
-    Size = UDim2.new(1, 0, 0, 34),
-    BackgroundColor3 = C.bar,
-    BorderSizePixel = 0,
-    Font = FONT_BOLD,
-    TextSize = 14,
-    TextColor3 = C.text,
-    ZIndex = 16,
-}, subPanel)
-new("UICorner", { CornerRadius = UDim.new(0, 10) }, subTitle)
-
-local subCloseBtn = makeActionButton(subTitle, "X", 204, 5, 24, 24, C.off, function()
-    State.subPanelOpen = false
-    refreshUI()
-end, 12)
-subCloseBtn.ZIndex = 17
-
-local subScroll = new("ScrollingFrame", {
-    Name = "SubScroll",
-    Position = UDim2.fromOffset(8, 40),
-    Size = UDim2.new(1, -16, 1, -48),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 5,
-    ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
-    CanvasSize = UDim2.fromOffset(0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-    ZIndex = 16,
-}, subPanel)
-new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, subScroll)
-
-local subBtnCard = new("Frame", {
-    LayoutOrder = 1,
-    Size = UDim2.new(1, 0, 0, 302),
-    BackgroundColor3 = C.card,
-    BorderSizePixel = 0,
-    ZIndex = 16,
-}, subScroll)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, subBtnCard)
-
-local subBtnScript = makeActionButton(subBtnCard, "", 6, 6, 204, 32, C.on, actToggle, 13)
-subBtnScript.ZIndex = 17
-
-local subBtnMode = makeActionButton(subBtnCard, "", 6, 42, 204, 32, C.sel, actMode, 13)
-subBtnMode.ZIndex = 17
-
-local subBtnLock = makeActionButton(subBtnCard, "", 6, 78, 204, 30, C.btn, actLock, 13)
-subBtnLock.ZIndex = 17
-
-local subSceneBtns = {}
-for i = 1, 3 do
-    local b = makeActionButton(subBtnCard, "Cấp " .. i, 6 + (i - 1) * 69, 78, 66, 30, C.btn, function() actScenery(i) end, 12)
-    b.ZIndex = 17
-    subSceneBtns[i] = b
-end
-
-local subBtnSaveGfx = makeActionButton(subBtnCard, "Lưu đồ họa", 6, 114, 204, 32, C.save, saveGraphicsSettings, 13)
-subBtnSaveGfx.ZIndex = 17
-
-local subBtnReset = makeActionButton(subBtnCard, "RESET cài đặt đã sửa", 6, 150, 204, 32, C.reset, actReset, 12)
-subBtnReset.ZIndex = 17
-
-local subBtnHide = makeActionButton(subBtnCard, "Ẩn bảng", 6, 186, 204, 30, C.btn, actHide, 13)
-subBtnHide.ZIndex = 17
-
-local subBtnAutoLoad = makeActionButton(subBtnCard, "", 6, 220, 204, 30, C.btn, actAutoLoad, 13)
-subBtnAutoLoad.ZIndex = 17
-
-local subFpsLabel = makeRichLabel(subBtnCard, 6, 254, 204, 42, 12)
-subFpsLabel.ZIndex = 17
-
 do
     local dragging, dragStart, startPos = false, nil, nil
     track(titleBar.InputBegan:Connect(function(i)
@@ -2106,46 +2178,57 @@ do
     end))
 end
 
-do
-    local dragging, dragStart, startPos = false, nil, nil
-    track(subTitle.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, startPos = true, i.Position, subPanel.Position
-        end
-    end))
-    track(UserInputService.InputChanged:Connect(function(i)
-        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - dragStart
-            place(subPanel, startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
-        end
-    end))
-    track(UserInputService.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end))
-end
-
 local KATO_AVATAR_B64 = "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAABtsUlEQVR42oX9WbBlWXrfh/3WWns487lTjpVZlV3V1dVD9YTGRIJogCAAQQybYRIEzQghFJbDphzhcCgkPdhUyBHtJ8sMv9iWwxF2UCHKCpsKU7MACRBBNAiiAaLRI7qra87KrBzuzTud+exhDX5Ya6+9z81sMSOqKivvzXvO2Xvttb7v//0Hked9B4AQ4PxvEQIBCCHo/hJCXPkzAU7inGUwUFQVWAtSSv9lB0IKHBacQ4ok/v8n7hyyWFeczgsypZqfhhACKYR/PxIEEv+SIr6+EAKE9C/gwIX3raREKUWWpmRZTr83IO/1yLOcLM1I0oQkSVFKIaT0r4NAILDOYK3FaIM2mqqqKMqCsiwpioJtuaUqS7Q1OGfj33M4BA7rCNfP4RxY58A5nH+D4f+Jv7ci/N5YPnF7j/V2y+PTNSqRCK2pbA0kQPic+M9onaOfAs6yKQ1CSly8Bu33CZrLE14Xh2T3fhJeoXuH2295/nuv/BIIFOElwl9wV77H7f4g4W+ws8QLGF/RwbAv/M12DilBCAnCIYVfBH4dWKx1WBxKSrIsZ9jvcbi/z/7ehDzLSdKMJElQSiGlCjeacLOEf5eC+Hu/DJLmBeLbtS7cTGvRuqSqCsqy4nI25+JyzmZbUpQl1hp/7YT0N8zaeFOaxeCsxTqHVJJaw7Z28Rq57nVzYVE64X8bvybCv1280tI5//3iyrV2zc124W84//52vsU1n5r4l+KPEQKBDK+yux78zZP+pkjRruzOh2hWnei8dUd4A/HbLM2D7hBI4VBKUBSW2jqEkAjRfI/DWotzjkQl9Pt9xuMp49GUQb9PlqVIqViWjmUJuBJBCQIkym8W4TM1r9m8ubDXdS6DvyHOibizNK/tL9mApDfg8MZ1RpVhs92wWs5YrRdsijVWG795Cdn5u37HsNbRyx1KtjsqQuCc9YtTACL8d+cBav5rwVkEql0WwoGQflnEle0XGyL+rfgJbVj00r/UlR2gu+0711l1nV/S+RsZFqsLj6bobjvO7VxYt3to7G4Qzc9x4R8UTghc2PmssSgp6A8mTMdTJqMJg/6ARKXx2Kq18DuGlEgpwzHTOUriG2yequZzivjemo/b7EA4R/yg4cZY67d6Y8AZhVCK0bjHaHSANpqi3LBczFgsLtgWa4wx/jgUCpzDCIl1AiVM58O7eJQ9v482R64N70/4a/P8JfRHIC7cYInDxK939r348234rMlzNz9cVCdACnBOtBcCwEkQFpAI51eS7Z4+ziGcaLfseCH9xW+2O7/qLdL5BSVw/vWlwGqL04YsyznYO2A63Wc0GKKk8mWHc2hTIcMNz9MUbXR7xsW3Kzs3Wfi3EhatCCuhWfDO+ifGhV0gnuHO7wY2nO3OCSSgMijr8HXra5x+3qd/bcDBwXW2mwXz+RmLxYyyrkLt0u4M7fMlwubbHkY23Oj2QPZHoV+g0r/ncI1tZxdrb73YWUpC+J1aAcK1W7NraoCrxR47L3713O88MuFp8Q+If0EXn6LO8RReLu4nLlzw5gwWfhswxmANpGnO3vQG+5M9ennP/xVrMeEMlUKEusAvO621fzoQfm02T3u4mSIsaiHCth6Ko6v/T9yFusWli+eltmCNI08lk0HC6azA0d5Qaw04DcCwP2I0GHBwcI3Z/JL57ILNdo1LFN0dPrzL+IQj/NmumkJREI/T5gFzTnbuh4jX2wrhb3D3s8VbLbHCIV3zjn1tkMSb31kEovO/Qlwp7ES7UgUCF7dJF87X9g09V8O4ZkcWsWoW+Ddaa02/N2Q6PaA3nJKlKTjQukYqX8j569P5UM5/CCdcsxZjqSevnKISgfEFjN/6EoXWpv1RnRrAf02Hm+o/l7WOcV9S1r76Lmvt64Rm74tVvkE4hxECay1KJRweXmNvcsjl/JxifcF2s8Ja4St+IWLBKMJnaovj9lrHayXCjtqpp1ynzrpaiDcLQYTd3NHuuEZAgvgXlvvdjeEFh7l4ccX/4sYhvG9f9FjnMNYw6OeM9/Z5/d41VlXGZltjdO3bNSHD8dDZf5zzraWQcQHFDxu+buN257c/h/B/Fo4QYwTGWrrLPrZSTmKtixdOG5jkJdtVSSH3wNl4MZUSaG3RRgOOXpbgEGyLLUh/c60xgGA83uelG/tcnp/y0dNzrK3a4tuF4zXcRLfz2F8tWv0iCHtHbBQJx3GnYOvsBuHrAlRn/UgBO3Xwi/r/5365pvrstjGi8wNCcfiCBUA4B+u6wlrD/t4+d27fZW9/HyEERmt/I4SL/wV/zjraajy2WbbTfVjr/3E2nuPOOYy1vn+31h8z1lJVtW/NrMU0f+58i1lUVazea20Y5AJl53x8ug6fw4K0GFPzyq0Ro17KjWtHbIsN1w76/MWf/CJODDHGfw/hya11Bc5weHDEyy9/ksPD6wCU4fW6Z7O4+oDFc7VTYHfr9VjjiG5T1+7WotnNxc6aSp67Py+6caHgeNFCoFNrhp4u9LLNsnh+26i15pN37yHSCQ9PNggnwoVK28/bFJ+OneIsVunSP7EWx7VxghKS41mFkm1R1Wzd7bu0uxdGvODzxP3Uv7a2jiw1XJ6co80IISzWWeracjjJSM2cXmpRoo9QCbnYMs1nfOq116mKitOLE9abC8pyE855iQv3em96hJIZ10YlT5+d+XZRqFgrxavYOUtd3OzbDV+Ipj3vNN2iXRjdYtC50AEEHCH5F+7ZzzUn/kTdeejF81cylpFNb4vEWkueZQwG+3zylducLhz68RKjTFzBLmzvrnsS2qY3lu0dCtu7FDBfVREhtGHXENZX06Kp3jufwV09+Jul6nbXAQK/O1Sa89mCk5NTrh3dRamEo4nG6kveev+M5Rby/gF3jgacnz/jP/5H32f/xqeptaOqFJPpHdJ0w3J5jGwWrgXhfI3wk1/8FO++/xEn33kfZ01bR/EiPKCpcjpFuRDhGnfPffvCI7m9V/6nJC/+4pUnX7orT71rb3F3bbim/BLPLQfnLJPRhMPDQ4qqYr0pKUtIlKLfT9lsCw/HOunPV+uwWLJUobV/ZKwV9LIcHZC20DRR16G1k219S1gwLlS7zrlOVcwV/EuGz2Hbs1S0vVomttSkCFnwo7f+iMFgwCSrOZltEEmPyXifxfoJjx6t0FZysH9EVcF777+HtTWD0RPuvPRZ8t4UZxcY6+IBLIXAGkveG3Dz+h1Wm0s2yzm78Lzr9I3tzuq6u+5zaIu8coxc/bqvk5Id+PdqyyfclXsZnn5hIxYvhKNtLdvKVdCFHC2T8YTDgyNUkkBZRZTMX37lZwoWsC78fN/VlpXv9311bKnqGiH9QpNONu2xfz3btqZWgJKh0DQOZ0EqsbMQWnzAF4OuU1gJB8Y6hr0EoedsCsPedMrZ2TPMumaxFEilsEXBTD9jtd4wGAy589LLTCYT0jzjy1/6CzjRY7l8SlncZzg6pKor/96VQip/JGhbU9U1KlFcv36LeZpxcXbsjzypIqjj325AO1yza8oXHs+7beDu0RDRN+FIXnjz/wfPfNfB5cXzjYBrnxxrLWmeMRnvkye+wJPKQ7POGqzzPfx6W8RiDdccL37hNLtHg4I7p1EudAauBW8awMnvSuFGCoGuLcO+JFcJp8vKI2nOtRupcx1wys8duhduXWgO+4KXJzV//mTLcDBgOj3k5NkzlosFg/4QlWS8/MpNHn/8Ee+//w6DwYDReIpDsjd9mWs3Pke6b/jVv/o/4eu/8/d5/Oh9dK38DuUcZaXDcSbBCIbDPTCWi8UcbWqklLvzgmYwFPa3f9Eh7l5wjPtT4wU1QNtrvhgI8v2+Py9FZwzQfRHhwDpLv99nf38f67RveYQIqBlYJ1oAJvbRNt6UZoX6YQphOOTP9ubF2xsVtsPY5/vBjKkNxvonWeOrfbvzaVwLrjTborA7WEhZGya3Dnnw6AHHxyfkWcJ2WyKknyxmWU5/0EcKODq6wXx+6Xc1AZ/5zOf44MN3eXa8pT+8yX/2//sPePnOXd78/CtYkfCjt/+Y+ewY3A0/s2hQQmNI05TDwxvM5zOKchW/1m30/CkiXgD8BGg43HPTxRM6W7rs4CX8D9YCHRBISPFcodRiUsQnfzQacXB44Asza+NLNVuwNcZX6K4dW7bTNxf6cMLT72JnQfg+6ywOg68UTETsnPXbvQ0tHliWa83psvA/y5r4NRN6fduBf01o/6RzYCy5Ejw5nXE8d9y7cxNnDeeXF1xcnpFlKULC+dkZ6/WaxXLO+cUz0jQly1KWizn7+9dQqqTcfMjHD/4589kHvP6p2/T6OT//83+LWzfvUZZbkBLjjP8somnpJPv71xkOJvG4bLA4f0yJKz2/2O23ESjZRXV3cdmdIvC52X/nBosXAUHPfaeLWP90b8p4PI4wa9uruFiQaaMxzk+1fP9tcU6FHt7inMSZZj7gn34Vqvq4YHZqDYFwvtNoagQbiz/ixExIRRJutAg8BXBI4YdJAj+wqY0NZZKg3+vxiXuvo7I+/V7Oe/cf4pzl4vKMNMkA2GzW4am9zsmzY5yAH73zI1KVMhqNSdMM6yy/+7v/Dd/8s2+Q93q8+eZf5K/99f8Fl4++zvE3/yiCViDig4ZzTKaHKJUyX5wHTMEinEdAneuitqLT+tHOL17Y2fk6KemOHoXY3SJiYRXfkLuK6bSFVHiK9qZ7DEdDjLXInWmbf2olnsCgjcXa0BK58CRbgwmLxNruorQd8KcdjPhqXbSj0rBryHAuGQzG+BFoqsDZCl1t0fUWSU0imx1NUtYa60DJFJmk5PkEqzIqDSvdgyRltrbc+8SbSGf44fsPSLMMYwxJkmCtYbutydKcvb0Dqqri4OCIqij8ApOC69duYozm0aP79PIxD+7/x5yePuE3f/Pf5Nvff4e6ekA6GGHQEZn0Pb5jNDxAIJktTtubfOWJdKLZKdtdwWGfWxjdxaDyNP1acwmlbXt4QpEghEAosUuW6MzWm0IgSwTTyQGD/iBW1UL6J9ZaixAOmWQIBLXR3NjrURrBbFmSJgpnHINcUmrQxj+R8WAJR09z353YnaI2ZVzACsE5tPWv30sFfVmwmD2l2p4h3BZja4xzbDUUWlAZQWVgWwsq02O9rVjMHiFMgZSCwqTURqCNpdKOSa6ZrQqqqkRKtXN01rXmxo2bbDcbdF2TqJQsz3DOkqQpN2/eZLp3j/39m1y/eZuTpx/zrW//MW9+6Ze4uDhhu10hVYrRvmD1gyyJww/JpJBU1TpA1P66SJF0sAF3pSrnBf/ffp/Ks/xromkFpWjPnwZClOJ5WEg0p71/Go3RfPLudfJkQFkbX1xIEcEVRwA3pGfdGG24uZdT1IL5qiZJpKc6ZVBZMKYzUJLE6Z/qfDap/EVxdnd655xAG8f+WNGXS9aLZzx5dk4vF9w4nHC2kpQ6QVuFsRJnBdo6rPU/2JiKweg1VH7Es7MPWa0WrBYXCJly+9qUSe6oXZ/p/g2K7YzNtvDbu/V7cV2VHBwcsLe3z/HxU+q6JklSbt58iZOTY87OTrl+7S6373yBzfYUIRSv38p5/OhdvvTTv8bp00eUxSYwkixCJP6kdjXWaVSSh45qS6ldeBDFjwHw2tpACDrTuE6h2Muzr4kwZ+62CMrJMCkgjlLpcAJF6AUdloPRkNuHU1aFr7r9zWlGk77lEziETBFSoLXmZtgB5itNkni2zCATVFqG8zlASsI/yXGc23KOcAG7byBhFwgbLx8pys0zHp5ccrn1PMEvv7bHDx9uqLVA+ZYiEEb8bEJKgZQSpSTbcsH+4ZdxeoEQBuvg4vwY5yz7fcV79z+gqks225LNZh0xDaUSBFDVNc4JyqJEKYXWNVVV8NLdV1BS8v4H30dJwSv3vsCjj9/l9ZeP2G62PDw+4wtf/Es8efIBui5xQiJEEmFsEGijOZwMydOEs/nSv6YQO7jGj6vRmslP96iXkquz/1BpSxuYKO7HkgStc+yNJgz6PXRg7uxsN4Lu7WoXU2jt/CAnDHicjfy5WMEHPp4zflijw6DIOYfRBqNtHOhY69DW8vptyXx2woPTEqGGaA239xV1VbKtJFmmIgLXMIiklCip/D9JRpI4tutzilIyu7wkUTnTyQGPnjylf+0e12+9wof3P2S+mId6JXQVxqCUimPsqvL4htaa8/NTfvjn30EpxRtvfI7jp+9z8vQpL9/7GYyVGGt49PF7/OhH3+bOnTciXwJ0B7PzD6mxll4+ZNCfRDIKP/bmdxp8J9teLYzuVZ7nX3NXWL+iSzuKLNzdNsA52BtPGQ+GaF0x6mcUVQMRX+kanAn1QIIUfhVf38spalhsKmQicdbQzwVV5Svh5qwHgbCWySAnzxLK2sSy0DYTPxxVZXntdo/N6pwHZzVJkmBqw2K15vWbKVWx4mSlmEwmscbxN195GplSqCRFpRnaaJ48fsj162O+8IXPMZ/PsNYy6A85P38GImU0OWC5OPNQbqidlJIIoQLfIGW1WiCEIFEeM5BC8uzZMUIIJtMJz04ecvPWK3z2819leniP1WbF8fGH1GWBtRrT4DJOhUK7xjrLIPUUs0orTzINjKNYGF1dCE6+oIXztYWUgfolw5bYnu8iULQ79I9wDFhrGfb77E+nOFd7OBg/N+/e+aZFEQGuExHHaKlUnjJOuwuErdw5P3WzzjOBamsggDnaaowxGGPRxlCUmlFfkokN949XHB5MGQ0HWDR/5Rd+hu16w/1HFzw9fsjl5RlJmtIfDMnynLzXoz8YMhiOSbKM9XLB6dMnXF58gBAF165fZ7VaxYp8td7y8OMPORxlvPmZz9Hv97DWIIUkz3pIpfx71DVpmlFrvxgT5Snxw/6QZycnPH36hKJc8N1v/dd8/Q/+C1AZv/43/22uX3uV9eoyjsD94E146DdQ0mwDXTvHaLBHvzcIhbaIdDH/jwwcA9klcXb+XKD6vf7XZIMvh6e8Yd88V/kLibOOPEu5dnjgCzyrsc4y6ucUta++pdidClpXh6FS6ke0xnBt2merHYtNjVIS4xyDTFJpgQk7QENlVgKKyrAtPeDjgaKWfFprx6u3cs5nlyxLhdYV/7v/7b/Jr/7qr3B5dsLv/cEfcrG1bIqa5WrBcrXEWuPfm7Vs1hsuL885fvKI05MT5ssZzjlOjo85OTkmSVKcc6g0QyT+6Ts5OWa+WLFabzBGk2c9sjTznAZjUFKRJClCCCpdcePGLerSo6FKKXp5TpbnrDcberlCuA2CjJ/92b/G/ftvsZyfIJO8g1cGbqI19FNPi1tu/bXr9wYU5TYsgjA3kUQGdPMAx128AwqqYS//muicCaJD+IqYcedcl0pyfX+PVCn/Qs7inGY0yNhWnnvWaDaSJPTjRiMlIBJE2LKuT3sUNSw3tS8ajWGQSUrt2y3RIaQ2zFaa2qGhgjWImBS8fE3y9GyNFTnz+Yr5fMX/8u/8r3j/vXf4nd/7J1RWYpHgHGVZMJ9fcnZxyunZCefnJ8znF5RVibWWe/fucevWTf69/9Pf4ye/8lPMZpc8fvIEobyoRCnFarVmtV5hjCZNU/K835ngwXA0IkkSv8iMn2ZmeY+qKhkMh1RVxf7BAVrXPHnyiOVyyVtvfYPlcsa/9Ff/1zz46Dus1guUSsMiaGjmmn7iW/BVYULxqlAyo6o2ndn/80ScuCAaep0QqGE//VozePFgkKRTJXSefv/EXT/YY5jnEc+31uCsYTzI2VSeNBm7CuEJjMYaEglWpOCE3wH2c7Y1LLf+QzjrGGSKQof2RzaoXxgsxUq4PSpEI97AcfMg5XxeUmtJnuW8884H/P7X/5DTk4d8eP8+TmaB+St2uXJhuCXDE6t1xS//8q/yd//uv8vrr7/By6+8yk/85E/xhS98nu1mxcXlJdY6tus16/UcpRR51idJAldfiAgMDYcjhBSkacZ2syXPcpRSWGNQSUKx3fLKvdc5OzthW2xJ05zHj97nKz/91zi6fpPvfu8P6PfG/kFw4NCYQEpVwg+qpGo6Gq+NqKpN+7T/mEFfdyagBv3sa6KL5QsZlTTx5kvfpu2N+xxORhijA9QqsFgcmnG/x7q0kcpBkEs1eH6iwKKQJGhbczTN2VawLmoS6SHcfq6oNOjA1fOLqK1rGuZx8wEDPkhVGV661sfomnXpXzPLck6ePeMHb73NpqrI8z51XUeWsKdgtXWPc5KiKHAOfvjD7/ODH7wVz/3/9rd/m9/67d/i9OycsqwQQrJZbdhuFyRJhlISpZJQH/kbX1c1WZaxN93371kKyqpkf/+QsirpD4acn5+SJBm3br9KqhR37rzK3nTKbPaMv/Dz/yO+9Wf/2JNSUbGxstaSpx7jb44AKRTWCZKkhzUGbcofgw3I57YGqZqLIANvHYugUbc0jBxLnimuH+x1uPVud04gPdTbPfs7/KtQU1ic1DhhYsEqnGhJnrSTOGlFGOy0P9cJGxE/10EEjLHM15ZbR0MS6Rm/QgpUkvD6G2/yb/1bfxfnHIeH+4zHI7TWJInfWmutqaoaBLz++qf4ha/+IkdH13BOM5sv+L//+/83kkQyHo+ZL9cgLIPePrdvvcZ0PPK7kYVevxc0kYIkSXn1tdcxxlDVFUnm5wECKIo1/V6PRCk+9alPc3z8kO12y9G1z/D4+AnrsuL48fdxds5n3/xpimKDUOrKJ94dv8XOyxmGwylKZs8Ve91xfpzoClCjfu9rXXBHdJhnAhW2fsvd6/vkSYp1HRqSU3jJhGEyzFlt3S6tPMzqrTOkCdiAWlljuT7xO8ayrL2Sx1qGPUVRS4yxYVFyVVzWTiBFq0KSUrBc13zmlQnromJb+/bOOItwgrffeZfpZMQ/+k//c7785Z/i63/wT6iqil6vx/7eAZ///Be5+/JL/Dv/zr/L3/j1v8mnP/NZrl27yX/yD/+/JGnKD976EZPJHtvNkl4yJEkmGLtiv2+Zrwv6/SFJ2NoRgixPEQiKsmC9XnF4dESe59R1TVmWDIYDNpsNvbzPYDjk4cN32T+8wXR6m/niGdbUvHyYc3j7s3z7z/6IXn8Q8Q/nLHkiSIRkVdS+U5OyORBDPZBSlpvOLtACQKKjisKrpzyrZ4fPKUT4M4t1hsPpgL1x3w9zAlfAt4U2EkQkDitcPGKi0Lg5ZxsgwskO69cvLhFGViJyAkKPb13ng4cRsLNxZ3CBNyARbCv4s3eWfOLGkISCWht6eY42mvVyha4F3/3OD/ncZ9/kl3/pVzk6usZf/As/x2/+5r/KH/zBP+Uv/8Jf4Rvf+BPG4wP+5I//Of/RP/gPyfMe601Bfzji6fETxsMjpnufYL54irEaAlNH65r1Zo2UEqMNeZqzWi28HMxoFrM5SknGkwn9/oC61iilODs/ZbNec3BwjccPv894OODG9U9Safj2N/+Q65Oc6cEtqqoMSChXmMEdUMZ5cZi1giwbkudDv3N2FdUvYPio6aj3NRGBVzoQqZdxp0ry8o2jnbNDRjEDXsAZdoDZ2veqUsr2zeJw1pAlgtp6Uak2td8BKsemNL4GcJZhT7KtRUdb2GUhyVatEydC/rcqkSgJZ5dbBuMJP/3l1xDpkM2mRBtDlmcURcnv/O7v8Hv/+B/z0f0HHB5c4+z0jNVqw/n5Jd/77vf43d/9XX73d/473n33bfr9Af3BgCTLKYstuqqZ7n8SqbYs5+colaDcmuOzmZ+tG8twNEYpxWbtGcD9fg8hBRfnZ2y2W/LQ+q2WS9I0xYRuR0pfP5ydPuQXf+k3WC7PePedt7l18zr58ICP7r9H3ut71BNDriBNFMttFcGstt/31y1JQ1fgOoX9zhzX11hqMsi+JsK5IGkl0xIPONw+3Gc6GnptWRgP5IlChy5A4HDCcjDoMVuZKFVy1rWtmrXkqURb36NaW3Nt2mddWjaFIVEyYAmKbRW09vJ56nnU1dmWJ+/CgtPaIqVjua35jV//q3z+9VdApswWa9brDcPhkF6/x2a7xeHYbrZUdc3F+Tl/8PXf5+nxCcPhgLqu6Pd9C1fXNcv5jIPD6/zP/rV/m5/+6a/w/e/8EYvlGilSMAWXi2UAfiqsgaouWS5nOOtI0pSyLCmrCiEgTVIm4wmz2YwkSanrCpUkqKTH4f5tZvNjer0hr33yJ3j/ve9wOV/w5puf59333kUlCoKHQZZAnqQsNrXnMHhyYdziHQ4l/QyhrosXSP/84E/sEEJo6dsu4M3DPOXG3gRnIWkEihIqbcikwATSpYjjWxcBCKRX9rZEFhvNFFqpUqCAh3FnQ/aw1s/0GxlZsxtoq1F47N65lmdQVRqlJJttwb/yt3+Nv/Xrv8bjB0+pyorzi0tOTp+xWi1Js4w8z9tZRmAXj8bjgOX7J3K79eSO6d4+f+M3fpPrN+9RV4KPH9xH1zVfevUaRVXxvXfrwCASpIlikEvWhf8ZRbmhONmglCJNc+qqxmhDL+/T7/cpqiLSzrM0YTi+w7VrBX/+/T/gpbuf5+7dN/jwwbt88ME7HB4cMpufkyTBj8HJ1osgUtpa4UfDFOr3J1TVxmsunuuowhGwN+p/TTS0aBrljpdNvXzzgPFg4Dl5whdbTnhoNjCmAjlTsz/ucbasSMP2ryPJXuKcJs8EtfGvY53mxrTHunCsC02qfBu4N1Bsaod1ssMLbJVIzQdrmEciSsR8x9DrZazXG/6z//KfsN6sePXla3zqjTf5y7/ws4i0z8XFJVVdUdc1xuiWlSwleZ4zHA0ZDPrcuHkLISV3X36V2y+9wm/9V/+Q//d/+H/hT/7k62yLLZuy5mJ+xuV8RVnXkYM4GvbJ8n3W2wWT6U1uXL9Hmg4otgvSzBeBh0dHAUha+YM3HG0vvfRFSl2y3V6SK8utu2/w0YO3Wa7WGGtwTocCGjIFvSxnvq5C96bCWFi2RhWCMH2VlNU64CpXgb3ICAqPbMDljdVMBhn7owHaGJQSnq9v/dmsOjp7F2xgEtlUEX6Uq2zoAGRzoZPAEWgdCyIVU3S1fy7SzaP0oa0oOwhgEJgG7g9IjIG33nnAdlvS76X88ld/EpnknG8yfuZnc+6+8iqzyxnnFxdst2vWyyWb7YayqqmrirquePL0Cav33ma5XPLdb/8Zv/3f/KckiWL/YD/yBZ6enoSeOkeKDWmakSWS1XbLjWt3uZyd8sorX6EoTklSyV5vn+PLLWVVslwtmE726M0u2JaF30Glw+gl16/f49npBzx9+j63b7/C/uEtimKJMx7ibcwrLLvjX9GR9ku6iiBLLx+xLRYYUz5nN9NaxISnq0GyrINb+1NSpQI3ToVRrW07dUEr2hQSpZquIAFng3lMGEPTuGLYjpSx47Ej2PHT6QobXTMZtHT4CY3AtPUJao6UXp6ilOS9+0/59/8f/4Avf/7T/MnbXna1Wq751re/hdaaqiyp6gpdaxyOfn/gz+k0YzyckKosLnB//gboNElwJEihqLUCLplOJtR1gdYleW/A4cEtynLJejvHGMEnrl1DqXM+fKo5fvqE4XBEmuUUZem5ElJQ6wvu3vsqH3zwTZabFY8fvsUnX/0U3/nePydNkoh4xmunRGzW3Q7ucgXEE5JBf8pyefoCjQdBFxD8aHyF7pj0M27sDTxLVgmMcfECREZqgyQJvyOosAu4AM8O+ilVrbGFHzQpIQKLNxA8ZbtA/A7hx6mB1BXo5a4zWewsho5fTjuAtqElg0RInhyf8+u/+gbp7E95/5/9M77zUUUtUnr9MSrWEN5jKM3SsIgTer0eo+GILE9ZLlecnp4hQ29b1xXWSWojsKYgSfqopM9kss/Z2UOy/CaTg0+w3i4Y9CesNyckieDjC81r1yaczbfM11uWyyWTyR7r9Yq6qhFCUus1eS/h6OhlTo/f4eMnj3n19WvsTY/YbC59p9DhXzZGGa3GwesKmwXrh3D+63k2Zpss0abo8AFE9whoeePOWW7sDUmUYFlqbzniPHXKF4cu3DBv0NDLFFZrEik73gCilYgJF10tRDPa7Egbuj49splJOImQLpqLuIbN0jBmhaOsXOTFO2cCGhmAJizYml/7G/8qb376Hl/4xd/jH/0Xv8d/+0++wQcPHyPyMYPeKGoXkjTl4uIMrTXLJVxcJEgpqcqSsipiwSXD7qiyEcY69oY3uXf3yyyWDwC48/JPcHHxgEoX4bNJhHOU2nK2lHz6lQO++8ElZ6fP+OQnP0We97DGYrQGq6mrOUdHd3n29C2ydMC777zFYLSHtQIhG4xEBkc0RcfQJd5QlSQMMk8eWW48Iwkh6fUmLFdFKKxlXASJ6zhPGevopQkH4wGFdlGC4B2uZGSeukZ+hWfhCNsOZvyOIClKHWfULYG1oYiJXS+esP6kbJahQVgZJOatOrapEbS2fOnVKYMctrUNfbBAG0NtHEWlsZVCFDOenBTIoy/zP/07P8Ov/a0LvvmtP+Pv/b1/j+VqjpCSxfLSy7bD4vesIE/ecDjyvIfRhizPcRbqSkNdghO88spPUxb3cfaMg8PXSfMhx8ffI0lyTk7fj2LVVAlO5jWv3tznpcMNb33wkBvXb/LqJz7J2++8hXOWxWrO5fkjbtx8nbffSgDBtlhR2wopVdC8hP865+1yOv4ADdgjBayK0svPZBis4cizEVt5iRVmp72WsrUGxFrHtcmAYS/zEyshPbW7I1hPhGB/3EKTVal9ISMgSF6DTUwwEIrS8WbPt57X3vStMhSUzsYPQkev0ghFGhCo1paDSY/P3k1ZXB6zWc6YL2bM5pdczi45Pz/j+PgJZnPCZnZOUdWslxsuLy9B5fyFn/sF+v0Bq/WCbbFCm9pX41KhZIID8rzHdLLPoDdEa42xlroyVHUdpG0ClWRkeUqtZ1Q1TPdeY355398s5zq6SOKT+e6TNZ965QZpmvP0yWP29w545eVPsNmuWcxnrFdnvHT7Dv3eFGvqsO5tOP9V0E006njZ2u10tJnGmGirF4W8DpTMyPOx11p0yD2yazKQKMGNvb4nOErZ0c1Jb65gHdpYFotNOIN2Dcj8Kxo/vBXt6KI5u1WcNbRaNyGuqNdccMLqePs1ukEhoNaWl68PeP/hKR+ebDidFzybbThdbDi+WHA+W7JYb/ngyZLT+QopFTbcYGM069UyFppKNsWdPzONMf7JEYqyKqmqin5vgBIy+P/4a4BMSLIei8UZx08ecevWVyjLc+azx52zuv1VVhWZEpwuSral4JOv3KHSNR/e/4DDwyPyXp9tUWDMloO9PpPp9VBvuEAHU15nmXrvQ7ejGO4Kxt0O6ON5GTLSynv5xO+WogUNIwBgrGXczxn1M4x1nqeHwxjvrCGARPlio8Hpu/ZgIpA8O4aY0akjVIZ+cOMESuzOs6Ro2b/iqoa/6TSCsZ2UgmsTyYPjS9aVY1VqluuC1bZitt4w22xZlZqTlWO5qcPiMQ3bwatypdzxBLTWBg8CSZJkuPAADIejjsElSJGiZBonXXnWYzo9YLl6wuXlI9Ksv/P027Bo7929SVGU1FXN5XLLKy/dwIUFd3p6yt50H2MM203BYnHBwcFNdF3jhCBJ03jGG2vDli6QQrU2fK6l4DnHLpG34+SS5oP4Hv2zL5rZjq+Kj6Y9/INv0bVpSZfelhKVitZxQ7TdpAkf1kFQ+xBpW7t4rvNU5yDFch2Zl+i0dwpHmsh2xtGYPxhHogRFWXJ8vuByseTk/JJnF5ecX84oy5rlektZ1Tjwqlta56+m8m98BPwukEQSrJQSYzRVXQXa9yZ4FgREUyQgk6CISMizHptyxWYzR0gVhlWNbhEvKilqru0N+J//xq+wN52i64rp0A/W1qsF+3sHno8pJQ8/fsA7b7/D3v7tAP5Y7ty5Gwd1ngdpQsckOmN29xypt/V7bI9az1sch5ZR0jojOEiVZH/U84JJBNaFs98JDJayNixWdSCBtB2pbsibtOYKztKKS6zEWYkLnnYu+KOo8LQL0fa2Ms4jvJZASeep5mElJInf/irTLJPmQydked9z6EWKCwQKY61/+q0FY6PQtCG8WOv8VC8whJuv53nu5Wu6oq4qrzsUjfWsiFh39ERuHDmatiycvdY50jzh63/6FifPnvCv/+1fYbx3nSfnS5yrWW2WTKb7fPGLP0W/12dbbFguLjyCmPXR2nDt6CZKJYEg2uBhJo7KYw19xVWk1USKiPv7+mbkdw9hGxsJf76O+in9LMEYi3WemGmsd9PSNpCxRCBnOBG39AZO9X9k4xCoQfoiNNFAu1LHRdDwE/121vAIXJwZJNK7XzZmkrJj+mjDeWwdJElGVVlq0wyMGohQszfdIwuuIto0CiW5w5uz1oSjRsWaZDQcejZPAFOyLAUsWmukGHB08Em0Xoe/22gcW7pGc0Rba5mMR/yj//7bPHr4Lq/c2uPDx2dU5RapJGmqSJRiNBpijObJ08cYrRiPDzG65ujwiDTNww7rYleUiA58f1UWLlU8IqLkPBDr0rRHkvSDfE+QuAAo7A1z76VnHcZ1qNvxw7UWBXVjpeL8GvKS5tYYtlkjfnbfNKq2vThS7JgQC+t8Ly/9HySyoaMLkA21zCuKvYubRCiJsTVpmiOkF35Iqby61vot7//8f/1/8cN3HvOln/4qr7z6SdI0pyxbMESqxANP1v9sgZ+slUUVenRDmuY4W1JrjVR9Dg7usDe9gRSajx58I7h1m47bZ6tkd67FL/r9Pv/513/IX//517h364Ci8Ezk+ezCD6CKLWmqWCwuWG827B1cRz94n+l0SpblWGtISPyiwoHaBf1cHPuK+PTLqN5q/itRQpHnQ+p6jZOSpDFgmgx6WOOi50QzkxeAarh/Doxre3MbzuxmV4g9Q5jv+4d+t9p3tsHybLSG359kLFd+qKKkB1u6ymIpfLcrpPfZFSgS6eXjnt7VlbV5nb0Ukrfff8Tb7/8/6f39f8BXfuIr/OW/8iv8xZ/7qod24/1qYGyH1jXCgHaOxWLhbd50xWj8MgcHR5TVkjStuZy/jTUGIZMdn0K6drldGze8ampdOP7sraf8wpduM19XrJYLPvjgPe7de5U867NZr1FJzWJ5Sq+/72Fim5Bn/bDTXNneXYuDds2fPIVOxkIvHFgI0oB+jhHi3Bf2zkGeKfpZQuVcbL98kW9BJFF27IEe3+7brnmDbRw/xBVbWA/nmg5FTAQnTCmkfziEpSg1xvmbr4TFCK+wcc4iAwxtpSNJBFVtSZTwtHQZCCZaB1KF1xx4lxMR6No5223Bt771Lf7oG9/gxs2bbDabQHT1BZ4x/hhSSmF0jZRZIIoaknTApz/zq5xffJ96s8U6HUSzScfh5IoGrxG6dIy0rXNkqeRyWbEqBG++ssfxsz2OT54wGI7p94acmhMEhvnsGUL2wvAsYdAftwYRzsWxb7Safc78SsRe3zXCUNGSdNJ0iFIpztVIYx2DPPOOl9bijOi4c6h4znvXDcfeeECS+JbERe1gx+IthCC4xjM/nD3NOFeGllEGXEg5SVV7EmqiVICM/YVU0iGUjc1q49atAgvG2WCCrBJP4KiqMAb1fftkfDMaV0+n+9y98zInJycslyvSJIvKZ2uM38atiYyjqqoAw82bb4LYcn5xnyTJotG1DS1Zl7K2Yz4jRDBwsEGXKYNdfMo3fvCMUS/lUy9fRzvLcjULY11Bkkh0vaHWfifdbDYMhqOonWw8FEXX2fRK/98aZ7ro5QzeKsY5h5IZaRooftZaBmmCsQJrBZUx1MFN02l/M4VtrddOLxYUlY7EDWtb8aeLULFvm5xVcXgRvYEDXCljDeAr/UQFnVpo09qsAJDKkog2TcSzgIRXygRBZlWVHhZtIFLrmI5vcTDdR0nHttiilOLa4TXyzHv7CCSJ8tV9Y1jV6w18WxwKvun0FsX2ApzyD0Z8OF5sotV9EHAtw6pppwW+i3n74zmff/W6byXX60jUrMqaqtpitCDLMqQUjMfTYJjRMYmLzqFXMKEXxFBEL+IGlxGQpYM2WCJNU8rKUtSW2jaCDxlxAIOjtt5uzdLx8IktY7O6LFgwxmGsaEmfwkYGimws00V7VEjZSJlEnPg27aGSkqQJRAgXWdfBfcS5oM03vkhK0qhDBBAq52A6pJ8rjLEsV0vKyg9INtsV1hryLKffH2CNYW964Ct/B3nWC5+zYrE8Rsok2tTGS+x2DRfcVT+WbjpH+MdYRz9L+ODxkkTB4XTAttiyv+ed0auqotgu/Ig6H1OWBYcHhzFlpcF9lWgHbo1UfrcWcVdiftyORVSS9BEoZCJ9rEpprLdDb3R3tjVO0kF63aSDtMSE5ntESNjwFPDGG9C5riTcT9OE6gyGXJff3R4ndNI6ZMOaAYT1BU0R5g8NFGmMIU2zoNTtFEshUqafNYJNEyBhG91HjTWsVkuyLKfWNdttQZblFOWWNB2RZzmbzSzgBLvb/Q5jubkeoRRqWtzuTbHWIqUgSRWXq5Kitty7NfFHIIK9vT22xYaimHF58RFZnnF4bR8plX8gXGPL4cJoxV2B1Nm5bu13NAW9nxIKZ0mTHlKmyKYCNtZijcNo689EaaNrVhUuqr9gLR271ej5p187hzYCrArooQ7z6JQ8S0LRSMcIyu0qieN5ZtsLGM8t4UmpiaSoCm8YGXYJXyD52sXoFjCRUlHZhERJj6NLwd50P5g2pX56WFfBJyChKLcMhwOqqkLXFf3eHrXxW7JnSbdsGveC7b7rN+h2HMj99+Zp4qeoYT+/f7Li3s2pJ7L0MtIkwZgapWoSuebu3ZsMe2Pm8/kuk6cB1XbeT8u17EK1rTBURKMsr6VIgh+SklgnvSTLOIyFSlvKynrwxBGcs0BrRy9PyFIVDRwaoy3R8ezRDRfQtgbNO0+NjH81FJnBwThMCxE2Tqma3QZhaDCLfi9tg5CEJEnSmOsjlew8EcYrlo31XYeSlGVBv+fl4M45zxbuDcjynM9+5guUVUlZbhHAdO8uxlTxs7quTqGDKHYLLn/kERe6CJwFYxzj0YDJuE9VGwa9jA8erZiORkyHKWVVkfd6bIstH9x/C0TJX/7qVzEmYR1cSBrEj05gxPO7QDtca2x02u/toJUCpEqRUiqPqGkvsaqNoXKO2kJlXTgW2iKjrg21th1/vWY3byBiG2DfgPALSW0slanj4KUFsCzG6eD1589HISBJ0yhIbYsdG9wwvIJofzphONwj7w0YDEbs7x8wHo/p9/uhePKuH7XxBMqiWOMcFGXBcrVAAFmaUhQF49GYV++9ynw24+z8zEOvwGh0SFEuQjiW3bGpZ0ew4jqbLaGLCvY1AZIWEi4XC15/+Tp56skci1XJ2WzDS9fG3P/oAS/dvkOe9wDHRw/v88GHHzAYDtlsVq3NXpTRNTV0i/TtDoJAKRl3SA9W2VgvgCBRGVJKiTaW2lpKYyi1w2j/tGsjvNOmabYXR61NLAYbipd1zYTQvyGHwwSFT2Aw7NLRLFGIYnCdYVJAsHBBa8jzoJSQrNYbSg1ZlvkPISSJSkmTNOrzwPqC0iUM+z3yRLDZFlHO3e/16fX6ZJnH/R88fMCTp498RA0gREJ/MGazufCwqrvqsxmOJ7ET6nE1hC0YYXjTrKKsuZivGfQHnoso4dHJgv3JgPPLC7Ksx43rt9BGc7B3yOMnx5yfP0PXxY64wwbYuZvQ1m1Nmt8aYzt/FhZtk2LmHFIlSISiNo5SO2orMVagjVfoWtsaKVrjsMZXnnErDCu9OZSEFVHH7+IOQHD2EB35fPP3PEWsaa2aXr/WreeOMSZIxfw2a1yNn+2IzlbmsXofCplE3UBdb3BAZRWDPKHW2v/8uiJJM3q9AUmaBiGL5ejoRuAVVvQHRyRp4m3bwow/mlG5XQPGnR48tH6iU8g23AmVZDx4fMKbnzgiUWnYAWHQ9xK2u3df4s6dOyiZ0e+PKIqK+XLNfDEj6fIAuhE1Uc/BlYweQkhGl35nY0veqI4lAkzYgr3RkgkEw8ai3XbctT0uYF2j2hUxD9AF9W4zEIpAhWi9fKwVnfSOwCGI+n8/rPG7ifHFppU4o7BGoGsXwCPvt3d4cMDR4RFZmpKmCXnPq3N9YKREJV4yLZylrLQ3pjSauq4oy5LNZsPl7AKJ5GD/kFu3X6KuWln1aHhIUcyxro7G1a05Mm3RQ6tipmtLb3e3POccSsByXfLa7SGfevk2RakZ9lP/0NU1UiqyNPcG2qsl1kqW6y3PTp+QJFnYEQP0uxM10012E1FJ3YLzTeqo9qFWrsbhvQUS4cLTbR2p9N79s1UVbmBrxNAMdWy4czbaTrh401sFkGz2Ks/5dx2dYHT56E4Kbcj/85w+E6Z/Hn72y9NaqCpDWXoNwGjcR/Zzjp/W3tnD+PZzNBxR15X3FRQSUy04vbhEKj91q+uK/f0jBNDv9amqmrOzM9I0QSrBaDSmrDbetkZXvoDUrZw9QjGy2ek6g7DoZ+xVyX5zdAH69sMT41J+dP+En/38S3zv/Qdo45itvfbCGY9qgiVJJcPhEefnpxTbFb1eP5pnNaJTX3B6Dqbr8CpEtz4IohkjmtlLcHAI0HIihIwkDu0sRSUi7k+junHtHL9RHohQypvA5WtwgGbVWev8xN6127d1Tdxpuwh8ASV9/YAkk4IqePsTQCaHjD8fB0r4yr6sqhgsVZYVg8Ew2LIqsqzPyck7DHspRwc3OJ+dI0SwhFOK9WbFdrNhMp4yHo8QCGYnF4zHe0ghKco1+9NrzM7zMI5tJmy7eX8t1kGHxtbEu7VrQiLQDibDHt977xm//LNDvvD6Kzw6vSDr5WSJ4tnZOevVCmc96XM4PuLhxw9iAejrmybLqGo5k3SGg66NiW0lJI2Lu4y0/GZGkJSVd6g2jWGzbSNHmuCEGNRE8zSH+ZJKUT6ALLJmmp5cOkAYjwl04NAWtmxnCSbc3MenK4SEtNEDCgvhPBchYSNTijyVPP3olK1JSJWvI2rtt9CyKqJCuSi23DgYoVTNsxAOJaVvBZ213Lz5EsvFnPV6Tb/fZ2+6z2Syz/n5M9arM5SQXJuOfR0SiC8BYmx3yG5inLNxlzOIeP6KUChL6ajrkkcnM16/0+MLr9/i69/asj/sY4yhLDXL9QoBpOkQKfvMZs+wzr/Xsix48uQRLu8mpUm0LtB15Z1EGllYwwMQ7WCowQM849nvvEk7Sg2JHcGoGRE4Pk3idUAJmxxea3wfLNyu4QBWxfFkkqbo2oSKtO3pRaCO+fPTYqzXH5ytfbsSA0mkQRuJtSranJa65pUbfaqy4PSyYDTsBQsVw2a9CUVjKGCFJR/c4+Hj75MkKSZYp9S1V+wmyoNTZVUwW1ySJAmTyV4YLjku5ksuVykXFyckaYo1JnAIXExVbR3R5HNUueeMGoVgtTUU2vL+4xm/8vItfvInvsCDB2/jnOP8/ITVao5UgnwwQRvHejMjTVK++Obn+cNv/CHKp20E53MCQzmPRXVzk33cnoxeTSJa+8qd0OxEKtWiSU0YtPDW7SLO8oKtiPRUb1/cSXSId3EqVOjWQiIjrctW3t1KBl5dm3/sn8ZC1xS1QVtvgaakAxSmiTcLZhI6HA/+3E2ZrUqKypAG/726rimKknv3XglPyTEqUdTrgg8f/JkPgwyMWmsN1lj6vT7PTo8ZDofkWY4xhn6/z8XFGdPpHgLH5eyM/cO7LNdPuLN/ncH0Jd764LtIpdChirauTSlpuiG344vTSekI7PgkVdw/3lBuV1RbzcNHjxgMBhweTvn4kQ7+Ct5ca1tseOO1T3FwcJ2L2QVpmuDwkXvaWJwwASpO2qCVUJw3r2/Da8tg/9t4CTohSF4+6nXQrXAjjUEHvz5o/uv72Rj0HMOYAstXeH9+6QgRpZ0wwwYLcDYsMn9B7lzb58bBQbCYDTBwsG5tw5BacyiLt5m/Pja892SOdYaqLtHaeLWvM6hEUtclxkqkSijKjTdzCG2UsYY0y8L7Mpyfn6KSjNFwGD63od8fkucJ8/l9rNnnzo1D9PKSO9e/zL27X6GqdGu3QyN58MMzmi7JuZBFSMwq1MaE+FnLelNgXILUS1SaMplMuH37Jf70m3/q5xXaYOoCqzWfef1Nnh5fUNcFqRohhKOfJ9w86Aevo5YM02HRBFJNEIzggTFvKOFpPghIro2TltlvLcZ42VVVE1y0QVu/hWuhMSFMyQXql3UC7RwfPpnFpKp2om87BMl2lGml5KOnF0yGfT9fcNE5oKNTEjtBJ81KNga2CWC3rNclVSUx2le4P/rRD71wQwicMcGeNQu9v6eIK5VSGw3GoZTis5/9PCpRfPTRR5yfnzIaTdluN2TZlKqas1pfILlFX/SYL86x9knMMuiqchsE1lPSbEQEPYeh1TYY61HFuqz4wfvH3L6xT6ISVssVWe6t5Y3V1FXBdrtiMBhy88Y9vvHNP4oPxqayPHh6Gnp4gxAqdCKhr5d4e1rpNQ4qUaRJRpooUuU9kUPcOsl37q+Q0seJ4hwa2FZ1lHV5d0raZM3gUiGQGGwkQyqZk2VZPJ8igufa6bRxAowAoTiZFRxfLH1rJJoUEXAuxZo2gaSJgW1ID5vS8oVX97h9/Rrz7Zxe7uVSVVVy71OvoJTi/fc/BGE9ozeIPvf29thutxGCXq2XTCd7XLt2jdlsxuHBgXcaqWvKsuDiQoMTDPpjnNwnyyY8ePyU9z9+zx9FnaicVjnVcU5zMtRjLUVbBu0iAqSRnF8WvHTziGEv5fh4w9nZGXt7Uz74sKSsthRlzb2XXuPGrZucnh9H51EnBjw+K2IR2IZLiCjBb/CB6AtAGKZJicOzm61zJFnm2yIRXDRzKRBKoQMCh/PQsAvFojUm5PZJjKCtdEVLq/bIoQhEUBEnYNaakAgKQklUksUMe2sgCaQU11G6RI+gRpIuDcN+RmkEaZL4UbESZBmsliucgzRNqOqyE+JQMR6P2W43pGmKShSLxSwmfr/zzttMp1Nu3bzF06dPKatV6LETtutzlMrZOxqTSBHMpk10LomeRT8mbT2abnTYeQ5vWb8pStaF5trBlI+f5Lz11g/Js55vmU3B/PyUr/6ln6IyjtnsIpBe/WCrl/d2+QiikyQe88GbvIdGwR3cWmXrOppY42nETuB5YoGEGen4zvu1iMAClcq7VBpvYI4LIsqr4YVShdsonGfTOL/1SEJsnNiR+/vZgmwhZPcinpsEpxyT8YB37z9iNluSpSocPcK7ejvjoeE0jVx5bTT7e1POz8/8sCjPOXZPwcF3v/s975enFG+//UPyfBCElyLi5dZqluszRr2cUX+ItTqOhxvLvCa6XnRZwR3JfmvCK6NUMtGCVWE4mg6QMuHy8pJr126QJClVVbI3LvnCF97kOz98iLGafq8Xdt9WNieDr4PdsflrjbrpWAM30V0RtNOORAdwxn8EE1i7TYqbh3ujYbGQ4Ub5IU+TymV3lDc7lFCUM0iZsNjUSOGFlS7k/jnXtaNtPYGbkCdP7mxdwqQUviDB8qs/91lufFwHgYTCuaDfE5Ltdst7772DlF7nkGcZ3/zWN1EyYTabhUmZdyz53Oc+x3e/+22MMbzxxuc4OXnKer32lXXjSOpq6npDOhyS94ZU9WaHoRRvsNodvTrXnY0QcxIadFAlitPLLXdvejbQxcUF49EeaZLinOAv/fzPcHax4NGjh+h6g80U1ujoDeB11GF/jAbRHcWIFR3uAGAlhjq+X6NrEuPjOoMgxCGFtzUXUmIb3X0EcJohjUcNjdEQihwTItW7c2oRSJGDPMVaKHUVghmblM7gTBKQRxsiX6LxUYdS1a56yR996yn/m7/zv+f/8Eu/wdOTGcYKqkpTFhWolB/+6G3+jX/jX/dj3UCSyFLfK8vonlVjrEEAd+++QlFsubg4o67rkCAiI5qH9YYQ1jrOzp9R6TWNrtYJ2fE5kM/FrEW1Yzd1BS9Iddby0eOKL3/mJcbDHovFBdtiS1VVfP7zn2O6N+Xk2YL57CllufLz/YYdLMRuTqtorX67EX7x6OyaRob3pXVJYrRG5Jk/F4TAyWAxFgqKZtAhQiq31DV1gO+lUGAdte6MQ7sTMDyiY51DiSTyGIQQ2MZq1gSiJw5hGyKIiH5A7QVsuGyKxTLlH/zD3+Le536K+cWWutZ+jqA9cPT0/p9jtQ6ePmbHaawd1xoWiwUXFxf0ejknJ8csFjMQ0MsH9Hp5CIGUjMcTqu1TlLpLmqc4kfrK+0o6urji4LFr0dq11gk3KknYFBXLdcnBdMKzswsuLs4Cl0Fw/6OPeOmln2I2O0WplGjmJbqmGlwJhHThenYSYnfi5l0003DOkmjdMnuQDqt1mPOHM/fK8e6rTIMztjMW9TtAdyju8STP5CmNZjyA2oh4tBgaWjgR82+GQJHhImn5geGDWlOTZwm//U9/xB//tX8tGEYYb+Bcav7CZ454cnKMxTHo9RFCUVVF0PmbDnVKoHXFO+/9qMUbRGuiVNVVIJ0qqmqBElBpTxXTpkYK28J+ohPK1DE4jDfMdSDC5mkUXoFcVTXLdcH+ZAxIzs+fcXR4naKoqPQld152LFeXKJmE8z/MUgK61xhCdReiFa3RtoimzGFE3exdYdyeOBxpmkQ2jidmtOn0Ujpc0lC2gtggVUCNdsGzzvrp0g4N2TqcNGFQZAMIofxmmTgy61dgyL4gcSI4jbjn5uwvqrQFcLkog9BUsdqWfPbuCFuv+N6HF4zHvSj6TDMfvJCQBjzARKGFUi2NvIG0nQOrTQiKsKTZmH565IGYNMc4HbOBYivYucGdtIVohOU6ecsichYlUhnq2rE3zegPelxcGEaTCcbC7PyC+eUZVVmTZaMw9e3E6QjnVVPBGNpzJFX0V6SDVYjOzipDMDflisQYgxIuJmtL6Vuxxt7EBYNIK4njSKUgdQpsyPjDmzvbcPdtx+nLijDwCT9TOl+N+hvXvGnp5z6qTQd7YQjSlf9NswQlBGVt+ezLU75wr89/8vs/opfn3Jz2eTL3PsSJSrDK+hGvMUHta6NXoBRBi4Cvffr9PmmSsi23XsquDIiURFryLMU5FZw4xU4lLqIGjyuqIXlFPRTUUdK3Z0I4xsM8TjL39w4AL045efqQui5Jg0+ADKipdKCC0YZoOrHws2h9P4KTaCcfIPg1OWeRWJJUWG5MMpIkQZs2isVhA+rXKl+ttdjAG9TaUZtA3AhK0+N5FVwCgywq0KGanBsTRB/WGK6NEwZphg4TusagsrUZD1uVdHG61WzRrjFFEIK6NuyPcn7mjRH/wW99m8pI7l7vszfM+OhsTZ4KyrL0QdBVQZJ4Oth2u4lwsJCSQX+IADbbLb1ezssvv8J3vvMd+v0eVbkh7e+RKMXrN48otkmQorejYBse8YZ6ZTu0euK4PFC5gpZSSElfWca5RQVn1X6vz7Wja1RVxvnFIy5nf9y21NHHyXA46WNq29Y3jXBGBvo9ngSbqIQ09copKaVHC6WiKDa8vXpGsq4MHzydk+eZHy44rwEgYNsNhz6e9cEmxqOD3hcALLf2RvHpb+hQjSzKO4S3VbJzjlR6y5TzxdoLPYWNVUsrfuzQnToIl+2EPjjn+Fd+5VP8V3/0Hs+W3jJ2fzRiud1itGVyOEEIweXlBZPxhKIoMdaQZV6EIYT0dHjrqedCgNaaxXIZg6kwJWv3jL3siHc+PGaxPEWopCPAEM+dw6IjEdvNX2q8EGSYDhZ8ZrvlZurh3OnePsPhhKK0FGVBWS0D3q89fu+8M0JZaZ6ezcJN7QpRO85sERjaPQqEFBijKYuN5wOsK03Wy4NgzwV/IO8PbITDBLGHxSKtb2GsA6WcpxkF3YDbsXehwwlsCyHhGtcxgUwS30aF0OYGPGkKqqb9c0BRempWliZkaQpCstoU/PovvsoPPjzh3SdrBrnCiR79XsrpfOE/jvXTRq0Nw0GCkBVGa+paB4JoQj4YkCYpRbFlOt3zXr7Flk9+8lMsFwtW6200a5IqA5WCUp0epZuyJK+CgN3EjOh92HXwUEKRpSnOWvb29tDGorVF64IkydvQh04VL5FImYfEELnzGg1oFt+dE51CNfgl6TXGKRLvUunVtU64Tv8oY6aOtFnEubWxePmdQGtDXW289VjzhDfYsGvNJWN3KNqCzoX8gEQo0lSS54Md42PCeVxrTSrh537iBs5JnpwVzBYbNmXN3/6V17i8fMZ3P1wgqMizKaPxAUfTlHc/1jgHxyfHGGPo9fo+6NFZbw6ZJqTJmKLcst1uMFlOkibMFwsWi4WPsAk6Qa1rnxIuHKPxGI0PumrIMW5HldvqcJoQB3/vZMvnDLB5XW2jPcxo2Mcay9HhEcYI1qslda3Jev2dZtO61q9BiMSbbiYZSmWdQaDcgc939iThs4aLYoWQkgSnKApNFZr5LoWo1jVGe3KmCKpbE3h+zVHmDcd1q+wJDNvWWa6pAbo+ga2axFueWspyS6ZkcCcJcKXwnj1//a9+kR+88zEn5xuQPazZ8KVXpzi95J/98MJ7BqgEIXPK7Qat+8ikj7NLej3vzq2kJO/1efjwAVIoDwKF2iJJJEmiWK6W5FnOdLrHYjFnvVl5zp1KSDKfiL7drthu18Ftq7Fobcauri3xXpDW0V0i3emAQwR2suDo2hGblWMxv9xx/m4NKLz5tosycYuxVZzlIAXmueK5xSP8byuq2ptZSgtUtaHSOkiYw9neZNChWgmUdXFlJcJPlOI0ChBSRUOiHaOijl1MlE0Jt2MCiYOqtp5kEmDS9XbD//iXPsuHHz/jz374lGGe8OTkmFGumfQM//23z9BWU1YFo8F+aPsEF4sNMu1x7eiI4XCElIrzywuePHnicfa6JM18qCMCtDZstls/EwnE1+FwyJ07d3HOMZ0cMBpdD0+cwAkT01Ki9k6453QDYieqLdwwYX2+YKzOQ96B8fS3LM0pSthu50jV6eGvWOdHD6bw5zawlqMrq9xNDnOdLB+ta4z1RlrSGz05tkUZz3rvG2QwjSZQtehWY29uGlOoMAixuJAN2DFPojUush0VjcfXG3FDCDoUMJkk3ksAy2pd8AtfeYUnx8d8+61njAZ9hJTsjYcMejnffG/JulhTFhvu3vk0Qioqrbl3o89mW1KUnjB6evqMs/OzjnkFkYrWy33SWIS8Q2F5fnbGfD5nsVgwnUy5cfOI88tH2GDZ7py9EobVagZEWIR+7Op3GKnCDQkPhi/cfGHrgF4vYbFcoRSsljXWCtbbS88Ubopp0dlhG2mubMM1/ZxGYL3UJiqZ2KEruKB7KGPcjWz45ettibNextRU19ragPE3UHCY6+Pdt1rRQesOogKs2++lJMq3cioYlHSz61zX2ToMnDaFR/SKSvPGJ/Y5mia8c3/GjaN9fvYLL5GncDCwfHxWYUVKWazJ0pw0ycmzMS9fG6GUZV74Kv70/Iwsy9siqQMwlWXhR8ahZeouj8QnXjKbXWKcZbmcY/UGratOnF0HcRdux9nQNn7KjTy+mccHv8NaF5E4I6RgOBxxdjHHWUutU9bFCmPqgCS6MAEhupAKuKL56whDrCXirB2mV1TYOYs2RZse3sjOy0pTVzXOQqmh1s2QxxM2DA4tnLeFszYwxkVruRalW4I8SQJ920//pJKdKNN2QrUzJhMCbQJnTcLNoz7/+J/f59U7R5xdnvDn737MJIdN5Sd5s9kJzsFwuMfp+ccIobHWcHy+ZtDPqOs6ACHPhyY1T2aUkndDMjsS6yzLKIuCjx89Is1yz3nsAlXixedsE27ZFYmCI0l6DAd7rdwbSBPv0P7o+Jw0zam04OLiqb/Z0eXNxidbKhuDs3fHkdbnC+Pa5SwaCzsXzSY9l7BuiSlNf66NY12UIekTnwlkRZRxtwBHY//SwrPR9SNsbaNB5seN+ENGSu9s2US1e5FEWxA5J2LQlDGOvXGP2bwgz3psy4Kziy1vvHzArIBllaKND3no90YIkXAwHrHePOPJ+ZL9yYiqtjH30Fn7HLdA7Ch6AwB19XtEG6yEs+R5j1SlOGuu9PwBIu/O4ESXBdR+NmsttQ45P8I7iedZjtGGy+WKvf2XOD095nL2xAtkA6NHKoFUPqDLn66ykxGkwrHsgtLSw7wNcBbfWdhx6rqMHA/nIIl2Zk6wLg29XhvpYU2AHhtalrt68NH6+wsPMyJhvak9kicaOwMbXEACMdMEJ7HacbQ/xpqSy0XJoJ+zrio+efvQkz8Pp7z14WN+/ouvoE3NOx/PcMYnb0xGB6RJRlWtmRtBrQ1Z5jX/i3UZadFpkoTdIRS2UraS5nCeeodQs3PzXedJF0Kg64rKgsp6EKzzXTC9clfyehvEsinImoVibI2rTTx2rLVMhj1WmzVlJRmOpjx9+m6oH8I1azqIRmZnvBayTXRvZ3DWBQ6FE53mtANPCefP/8jBtciutUhRVFR1vaOFj2MN193pROzvm9wAbxPvC0ahJEKJCEkmSvlWS0mSINv2nHZJIh1/81/+OW5em7LelmRpwnpbMhrknC82HE6GGFPyw4drepmkrAoG/Qlp2sMJSNMeZVmFoAiFdH7yB1DVFXt7e8FGxvmz3bkrl8a1hVnnGOj3+2RpFmuVstx62Lir/mHXFKK5+V1bFttRPndtEn32gGQ66jFfexLqYn6GsQVKZv4mSlCy3VGa4q9FGlo/QhFjcF0Q6bRhEs0NN6YKsbIyzENCFxBU7VjrLVKElUESLmJAFNFh0w8xZBChKCXJ0oREeb57ogSp9EhVL0vo9RRVXbMtK7Q2FIVmU9TeMSNLOZ+v+c6fv8+XP/sGr9058CZKtaG2mrJYkSSatz5eoqTk4vKULO2T58M2SdRBvzcKx4Fkf5xFBVKiFNvCAz1Sip0nu7F8wRFlVuD9kpoWuD/wMXLE6Bu/rdooVWrPExUUN82wJt4YOrMN0emOgk3+aJBibI+qtsxXzwLx08SH1LrWYNNZ74SqwpHSejS2I+4GhxEBEGqiZIRzVFXha4mQIQCCZId8KQSbsggmBQ0J1JeKfndXnUKpXeVSJPHDK+/6BDh6ueIXf+plEmE5Plvw4MkClfYQyRGb2QXnyw3GON69/5Cn5zX7e/u8/krOxcUFb9/fUmuDkz16ueBy9gwpU3q9SeuZRxfehE1Rs39wCynPEFJjnWU+n8f2LgZYOEeS5p2b69rOR3thxma7CcZTCbouSdMeUqXdxKvOLthYnrdQjw07S5alaG1iJyVkOyJOFD5NzGasN09aCC7uEK41hoija4kQuhPCYeP3xHaWJPIhm13A4GVpsjOP8DVASNxy4c3XRlPUJf3cJ1U6ASY4kzpsZ8jQjIyDOQTNuNgDHFkG20Lz2//0PSZDwf5kxI2DMdeujfjyT/wsi8tz1stLau14dHzGh8dbzhYWUxWs1htu7vU4df6iX86eobVhMr4WBZKxs3Xt2LOXp8znS4pKh3O9DmpbP/4dDHxmL4jIGm4Ws0oUeZb5QKmqIkkSiqKI1fhoPGGYD9hsN6HYlRFZa25qc4w09XGL/rWO5wLfFTnj6KUSJUfMludIdMgtsEHEGYIfAnIqgjei78ya+9G6MQvpfQ5FmLhG4E54sY2tNhhbxqT05rolOwY/4Q1viy1JmkT2qLeI9c+/ki7qzXyWoGwJD4FC5i+aI8sUxgrO5isena5ZbCqM3rL3++/wxic/z2Q0QACLVULt+rz+iRs8+FhQVhUXhcYKwXx2hnOCQX/q6WemKWLcTmyadY5eJtls1hRVjXWec2dMSZr6cXecJOKdMhpqlSd3uGAKnccWsnEBl1Ky3ixJnMNaTV1vsYEPgPDDHKl8KLaIXjwN3uAJNnLHNdRrKw8PplwulmzXS2SSQJChCyl9oRluolIyWvo7Z73lvpPBkheM1hjRWNRK7wQuOl2ClGzLVXhf4eYLv9ASF4OcWilWVddUVY1K0g4fUAQfoDDUda3vvm3Yro1ruLWx15VCMOjlGFPwL/3sa8w38OBkwdvvfReHZDQYYp0hS3ucnT1lb+8ak+k1jKm4vDylKDf0sjGgKOuyJT9c+aW1IVMJQqQolTHs9ZFKMp1OePr0aYiES4LAU8UtMMszRkMfKe+PANu6gQR3cessRbEmDRy8ShsS1bS/Mix8ER8Mf1aHEtO2w6/WTcUXx8YpLs5njAcKZ+gkuHsrVWOb8GfV2CQhhEJKG2PrPaTckEVlxw1EYI1ESYc2VYjGURF19buAt6yLdqLR5cOC0QVHk0EIdgjjRyUjmNNseRaHMYlf9zaojIVrzQuUZLO1/MtffYMvffoe/5/feZ9+r2KzmYdIU4vVmnykODk94/zyjH5vCMJRbEt6+ZSXbtzC2SLm4bLjM+h3rkobDoYpji03b91Gh8iVRunzuc9+lgcPPmYwGFBVNRpDv9dHSMF8OWc0HFMXJddv3ODhw4fcvn0LlaSsVmvKckOSjJGqxziH6d5ox4+3VfwE7aTt0II6+TwNXmM7lvLj4YBeaig2AWUMu2ijVRCRnWzD7MAfC3mmSFSObHgJjZVshwcghT++zi5OyGUWClQRXeDBkagQ7iQ6TzBS4ExNKg2DPAujR9XBuF3EAIQQkGZsyprampZyFO7TptB89rVDfurN1/g//v3fZ75aooL+W0mF0T6h49HjRwz6Q/p5ynqz8pm7WYqzglfufoJBUvL0+D5pksdqviXHgbEJh5OE08s1q3UBtqauNYvFnM98+lOs1ivW6xW9Xgi8spZ+L/dGE2VFvz9gdnnpvXru3OXp8VOmkykOmE6n1FXGeLDPMD1jOOyFc1mBUGEa2JJYCVQ6F6naYbze6CmjSYJDyhRjEhw+kKqhw0c3cNEpMkPvro0fKOWDPKKFfusXneGTIEszirLk/LwmSxuCqoxqLQDR6/edcN3gJxFdQZIk4XC618KGjQVApwqPrh3KFymyeRMhomS9Kfi5L1zjbJnx7Xfus1lfAoFsmUiEUjjjt7p+b0iaZmzLNVVZhZ7aoVTG/v4ttts1s9mpXwC2NWsCR1kZPv/qPv1+wlsfL6mKDWVV8ubn3iRNJN/57ve8P7AQDIYDBIqiKNhsNtFabrlcgICf+NJXuH//Q+aLOaPRiH6/R5YdIcU+9x/9KUqmJEp5VzKVxFF4EhRWhNwBceVaiCt+AUG4jVSqDXvUxtvKWRtEOCK2co1PojMGbUwnLJ4Ix0dX8NAebjYLDxGHYRFxshBaZeG6gxIVt9aGGlXpmslwGM6bwOYJEmPXcURQQsZsADrk0H6ekKUJf/7e+5TFmun4iOvTHocjxzd++BiVWNI0DSZIhuVqFujYSci+awYzTxgO9tmbHLEtFh3KWDPo1owHPY4vzlnO5yilGI8mWGv4znf/3BeBFsaTEevNijTNoqNYXVdoXfsjzVp++KMf8Obn3uQHP/hz5vM5xmgmkymj8Yg0y+ilfVKVkCgV7GmDcilJWplYk4ncyLE6Jo5CeN6/tZ1RbzO5UzImscfevvEHlt4zACnJkgQaHUWY0tqIQvqo+aJYoWOQBB139zY7MBFRhLFrMdoMUlabFaN+Pyh6XCcZSMRdKUwVdl3KHJR1zZ3rA8bTa0zHK3rZhn6m+Mk3pvzhdz+KGsCqqgIHwSCFot+feOq2CeFV1hsxLRYXSBn8brulYDgvC60xZOT5ACm9Yvjtd94hSZIQpeq37STJUEqhdeOkEdw8nZeMbzdbPvjgffr9IXVtWK/X4GaMxgYlEzKV+KOutcLwT3wQ10RTLCGQrhVoNjdUhATS2BpGyFfiFEhh0AKoTQzFjSknQgb4TmCFb9+VHxQgnA1DJk973xSb53iKohMTiHBeF9DFNpvtvgEatDYs1iv2xpO2ug2ooB9PBtVvUMo03kJSSrS1jIc5m9K7Uoq0YNI3/Nd/9A6rUnDt6JCiKOj1hlRVwWbro9L7vQnb7SJCr43mvym4umPOJjVDKSiKgvlqHb7XF07T8R6b7drjFbWh18spq4L1es1gMPUy+Vhp29C+5qzXG6z19DFs6jGCekuiEkQwWhCBz4iSgT4vY7tnG0ldcJCQomOA3RWNBqZVy9/zVHqBIAnJJjJavrgdg+qkAzs3i6t5jc1mibE6eAfYDh+ihb+dcyQtUXFXb0YUhiiW6w29PKcfJMmiQ9yUMoke/V6VEuxIpCSRlsVyw/6+xrqKo4ng2cwyHh+yN5UMRmMQOXVVsForf/4XG7Qp6PeHmFUdFS67GqsrEqsQg15pS1UH2zqDzwiqiigaFUKw3W4YDYfRjctDuzZkFvnJn5KSXs/buDe1RlltMUb7p7ShqAs/91CBndPAzd7ZPETHxR6+MzASHX1AIOC2jB3r20TRnSxKrg4srzKuYoKokFSVj7wTnQCtZvzsdsbIkCC6Dp67ypVuiTFfLBnc6INU3sjJtS6gfgE4cJ5n1zhRKqVYF163N+znLEtN3u+hdM31wx61HXI5X7JeL3BWoEgY9kZoU+Gkj3Bx7AYhxm2UYJnmU6RIlKSfJyC2SHzWb1VVaK3bYGWlWK3XyM06UK39k5llOWUVYNLgzeNRQInRJgAuOsCxnrtnGyub5tlttAuoiM7JEGnToq8hOSUaN4kdRjEu+qn5Y8GJXa8h15zxNrqot8Hp7XxjuZp3zCx/3K+wAKToTrZFh2LQjiCFlFTasFituH50gNUNTV95ynJgurhmpQdXEam8AxgokAk26Pgno4xhf8BHT1cIW5OnebBPsSGPT2FMRZakcatvvt6dtDVTSosjzxLyDMqqpN/rMx6PefbsWeyju3xdYwxKpRHmrao6HC1t0pd1GoV3INW6Iktz+v0hmyILu77sTP6ayr/hAou4rTc3WiixwxVvA51aMkqTKuLrHNt2WeG6eeMl1978bsZqiM6Zzc7RuooPpXtOUNXRLgofzdd69tOdPze8gwbQESxWG/bGQ/aGQ7TVAVYMCpnY/3eiU53DGoWSkGcJuD5SKQZZzbPzDb00wSqJSjrjy+AZZLyvXBjiuGiy5HYCEmUIjLCMBj0QW+8RrDXn52dR3Brr2gZcEYI0zRmOxmy2M1Si2nSTHQYujMcjLs7P0EaTZX36fR+1ojp1SRNp3xxHdBq0diBDnKNYt5v11+YVduzxozW825HH2yusJYJfk5TSM5aL1U62kYhsQBF9jLu/EiFftOG7mOEXrUdC1f/02Tn9uylZkmJM2CE6OHeXAKGUQAtBURYoYb1dq4Si9kQNB9TG4mqNTIgBEiJk97rgsKW1xgkR+YYtaSM81yGEqqi9GcWg3ydJUzabDWVZ+g5GdOI8HKgkJc18N5ClGWVZdoyXvY8RiLCQJCb4ISTBJ7CJb483uNkNmmSOzm6K0KFrSn3DZFsPX3+MyDZWr1PcxodStEqoNhg6OLoKGwZfFbPFaUdeF2Y7Vu5amV9hCifP88c7Ixaxu2J88IHl8ck5r96+GQsaGUUQnWAo6RGnJBGczzfepVM0mYApUoloMyMCq9gaG99gM9Nvug4Vyar+OGifqrZCXq39DjDoD0HArLoMW7UXsnozaxNy/GSIgvWOoiI4nCEUNtDAxqMxWZazWM6pao2uN7EL2cky6Agymqe8BalE2NJFJ+ZVxpva9ujNF2V36QSwKBScsoN9NCPiMHM5m51im6o/Glb4Ub63r5G7R4bw1rHJc3bnO24TXAlB8uZG623J47ML7lw/8r216CZYyJhuKbxjmR+wNLTmUHg1uJgWIJTP9GnEM0oKVKSb+fFp47Xnk2hCjF1o25IgLtmWlixLmc0vg9uJaG+IaCjbCqVSlExIpfcZbpC65sz05A4fIT8eTxArr+SpigV57iFdicR2wpg8JS7dvX4NOUTIzqVsqVXdGFsbRrcyOH83jOuoPBZtyHezpfthm+T8/ISy2EZUMgJ6bTXXMYpo/rZszKLdFTvTDtPUtRSwrmxLJYrLxYo8Tbh5tI/F6/89rdzhZONe4bds1XDWfaIEMoRHt/FvIaNYiM7R6KNsGhWNlSrayavowytDloBACo02LuYR+DFvGmFjRFsz1HXN3jQlTVWrpJVyd7ULgTE1JyfHAblT1KZkqMbeGkdKvLWAZEfMLmSHJu92ksq7dUtLpg1nu+h6LLk25SvAyw0vwAX5t7WWRCVczs5YrWeoRHaK99Y4giv0t10qviPZffp3a8bWMMFFTNsFgCNRkpOLC/JccX1v4uXQUnSCCbpUbIt0qoNmeeOJ5lY5K0PCh2zj6kOYszWh6Ul85a2NwcpwXARkUiLIExPVyA233xobg6yb107TNMbCKak61bgKAgwbOygRTZX98CiRifcMxkLIOZQdV/6GoeOsJ8dK6dlS7YPvDbWEUDHPRzpHgg/o1o0hlvMWOjZEzTQPEtLrKVXYNRfLS+bzM5IkWNaKdnunqxzieQyh6USSq7t8N5mqBSu6wtS2ypdS8ejknF6acjCZUBrTsVcTnTBFbxUjRcD3hYmImTatnk4qiWxCpBosXMpgR+ciomYBq2ykeXlgpoxWad7c0sYjrLvIffsnY7xMqxlxO0+Ow0VlTvNzlExI0gTtdFD5yNaarSt+lSZQ4FUQ2RLxCiU9sumCyYMMXkzShXCmqPPvCFAiChQMr5KU+XLG6cVTr9rqzEXizZeNdpMOziPiydBckqTbfkTPO7ebhyt2Nd5XLFwF9x8/I0sSJqMBa6vbHrjZ2qyfTgkZcu+liMhT18miOYKEaK1WZeN4GQrOVHgrdiM8saMJodKVwTkvw3IWEpW2wVRGh1BrRV3X4XhIAude7QxjvNVK4DWExSOk7+P9jW+8d5qa2cU0r+a/sbNyHYsbF8gdAXuIoo8ryF7bBnaNMQLPyNu7s9quODn7uL0v3UXefX6l2DV4cs+nWibttEnsCiKas6jjg9t8cLcjnPBP5HsfP+X1O7cZDAdUWrfjYye8+7dr2cf+zA0XObBUGxgTJ0EmRPfgjnVccxS5QDx1DU9BCMqNj39PZFOctdejeb8yTuCI8KwKN1d0+vYWwRORF+nBsC065A6JKy6mojPxa7SDUlqIeHxTE9lO+KbAChPuk+wq53zhar3qsqkp0jRls1lyfPIgxsV7ImhnwTXt4859FM/t6s1SiF2A6KZ80rW7czved20X0gonVBB7vv/oCffu3GIyCkAR7VygGUB0MWwhusMJvB297QpLO3Lr8KEckAjwDjc+ZFICtbaxKo4LMwRUtoMk3zKliU8aN8aGCl21NHG8V1EzJhchV1hKbwJdVlWIa3E7MLB0gQ3UCWgwTV6yS5BCYZVEGKJKSABG+DR0YwXaqp32lvi4CJTKWK0XnDx7GEy3Eoqy4PatW+Dg8ZMnXmXkzK7MTe6aWe4YXDo8EuiaFbOTPcvu+datEkSLYneHMsY5Pvz4Ka/cvs7B3oRa+7NSNnZyNtBZhW39bMONavr9LmYhpQyBx7JdzSGWPXGgsQFF80JWP6Xz/LyGMetpazZW3BaHStKQglrFMWyEgnGR59cKagKtnNZYimhgH0QXXU8whz9aHLgAljXG1z4OL+T4BajSBPs8azpJa1bEAZBSiuXqjLOzx7F4K6oNKkn49Kc/Bc5xfPKMovLCGhezba5q4dqwqWgaNexlX2v61HZSJeINaXPxWsePuGGKziIR7d+5XM6RwHg8jMKFmHsrBUK59ul3V6ZbsYIlBhvsSs47ZlJRN++YzS/R2qESGRekksrL0JDRk8dqR5Zm9Pq94AGk0VqTpsFhw71gEhe2dZX2yPNe0AeyQ07d0Zd2rnFj0uxvuItSHE+ktRCOE9OxlredSDgpJbPFORcXTzx1T/hO69bNm3zlJ77MeDQmz3Nu3bpBVVas19vdm7/rjvkc5ptIYbGBK07nxhJFD41xT9vCNi21nxX5RSI736ZEwuOTU4q65qUb1/1wJXQIjfWqdxmx8YJbZ8P0K4kaQiKBwkbMsHEYpRPMqI3FIsnzLAJTwlp6WYox29bGNRxHdV1jTI21ju12y3A4pCqrODdQUpKkCXWt26NECKwNHoOhqIsK3Wbxh0Uqu35BUsbrIgBhmlg5rxi2QoTE9kaEqzwFX/n64+LimNXm0kPPLtQXzlv5Nb38VWemFzuXdwr8rpvtrYORs05gO3CGjcMM9/xI0bXwZfQjbHW+USsIjtpYJoMBd2/dIEmV1+w5PyPwUzq5K8kOoQdCqKhd80IHX8j4SHsvlG6GILXWDHNBbSoenlwy6A9YrhYU2yI4d/gjoXH/aF7n8PAIay0X5+eoJMGYVvenEkWe96jKklrXnrOoFHlvQq/XC1C0jfCxlL6vb6BgKZQP1FJeudtMMaWH/EIot8aJkOIZik0fv+fnEEZrLmfPKMtNIIt2JqDCTzATlfCLv/hzOCf5+h/8M7TW3sfwSpDli9ZD090mAhkYRsG1UzR2rXLHB+9FRo0t8ynkAjQzel+mk0jJclPw3kcPuXn9kOlo6L0IGxJ8RPq6264FNIIkyqvohCZb59BOByQwuIxYQ1FbxqM9lJIMBo5e7nV91hof8WLap9UbRtpAFPHne5plaF2TZRlpljMcjtmoDZnWSOXJKr3+dTbFCmt9mmjj0CVl6j2K4nhXBsaQCq+n2s+gPH6JUcHrR0cJmHD+5623S2Zzb3+jZPJc/JtzjjxPKMuKH/3oPa881ppenvtZR7ctFC9eCM0QS9w+mDqc1465zhbhnIytSetH41ojtPi/Yse9ug0ythGCtCGr53BvzI2Dfe9TF1QwTbZeU4T5H5B46FhaZJCtCSFIhb/IxrU6WSUzymLGycWMLOtjjPaZP1nGer0my3NWa88ybmBnISVZmmGtZbVasre3H3iJhsFkilIJVhtqXTEZ7TGfX1BUBUJkjMYHSGkCTb5xDE1iXH1kUAf5WNcupzGN8Ba5PkrN2QIdpOlGGy7nlyzWl8+ZWggndjCHXedR2cFvXAyM/HEnwc44GOnA+DbGXEX8XCSbRCVtpKe7NqiwMViw3UqdXWarkopnFwuWqy03j/YZDnpYHeBOJT20SxNpojFOxvpCNIlbTY8e3qIOBaZ1jjzvBR9gX2HPFzOv49vIyJbxc/w2hLJBM4uiiG4hm+UCpRR10Adu5IJiu0ZbA1Lj3BiV5Ph3kbbGUXR0+8LTwmVDDIkFr3clETJBYLz3P5JEwnq95nx2Rllv/Sj8RQ65kR9w1f692XVFh6jqourPXQ0w6xSJSTMpsjHmcjcbV7huEJ7biaLopoLtzL+7evnA5pHChz5W2vDg6Sl7kyFH0wlpkkbLk0goEYq02T5lsJmJjBsZdip/86vaM4pFkHKlaeaVP1rTy3toY1oP35B9lCReK2itJMu8YWSS+HAJEahjtRDkeY/VcuGPAClCbeJCOIOvVZpJotthHbWiDtF9ahtHL2uxVocBU8XFxRmz5dxHxqo0QLguhmXQ8SMUV+NpBK2R5JWHd2dItcPYb1HfJH4t6NVjzReiYXdHRSJa+kjh2nCozgnVhRNc95/OhRBScLlYs94UXDvYZ38yQqYyFFeNvFlGRM7z91ULZjiorfb6RGEwRgTMwcfDiFDFO+dQLrB9MCE+rodMEoRSSGvJRA9T17EITNMUU2tkIJBKKbwhVpOfQIfd0zGViF5E0htf43yFL2LbSuT0SeVBqNlixuXsjKouw5GRRI1le8tdG64R5gld27cX1Ojt89uJrtl5rjssMPHStYlzJiiAZaAYORWesqvKEzrpM60eoENpvXIEvChDqbkoQSXrHINezvX9ffYmI2SifEiVBamScHzsKm0aD9/aeoVMWZYUZYk2Jljd2ZhX7MJ0TgXjZD9eFQiV+jqirsAZb81aV/EsFR2swat7FVnaI+v1SWSOUilIFfV8DQmkIYo2zurNIm4Wi3WGxeKSi4vjXeMK27GtseIKzmCjt6JwYretb2DyF9xk94IaQHTzDVxYAH7kGvTm1kOjthOVbn/MvRQ0aqCWvtRSma6aaIlOGsguXbHZSUaDHjcODtgb+ULMNBkEriFyeHfOJt+wNhptDUbXlHUdMgr8+WmD2aV1tlU/i9bYQaWeN6erypuqCbBGBxQviaZWkawBpCohzXpI1WvZUB3o2XU+e9OzN+/bOctyNefy8hmb9TKsLdXmDbMzUtzZRZvD3IkGK+nO/K8YQUbMzu0SfMXVeycafwDR3mwro7q37exd52gQuz9AXPXGvApGCDosy1CddqLkm2UUCCTrTcGHm6cMezOO9vfZn4zJs54nfoZso6DoRwrnCxjpkCkgg9JHekjaYMJ23EbeRG88oUhUGjV00joMMjqdNJPChqZljEFIEWqHHipJ4jDGRbWdwgnni7yg9xMoal2xXF4wn5+zLdZxMUPXvyfMPazA7Tw5uw9UMxR6LlCt0fq6XdOMq8k1nZjzOCNI4qbuRAhAEs/1+fLKNuOaTcmFD9s4jLh24CB3KNAirsrGWUtEV5L2hRrr2U1V8ODpY47PcvanUw739hgNBiTKJ5vYYLuqlES6LDSENc6K1pQpmCsI0YQsq6i+SWRCL89DbqCllhYRdgwTilwV2LuRiOkaD37V+gJc8eDzT3uCMZqiWLNcXLJczqjr0iuphArzerdTVbkdUka787rO3uvX6otvPjHO1z1X9bvugK/70AZnmcRdKRxcR3sv8BCosCIOEZ14nkFsG0i3Q0Juq+GOp15TxIUCUjZJNGHM2zhZSikQaULtao4vTnl2ec54MORgMmUymtDLe142FQQolgSqCmudj7EJMGuzoGK8O23ugR9ABUqYbaeGXoOgo9lC0y4K5zDKhFGw9/WV4aZ6bMJQFhtWqwXL5SXbIEeTUiIT1anOr9BvnOjI7V/gZxh0gE2ye6eKi8yrrkiy+5AixI6X+YvgQe8TKIT3DDWtcMDGks8zXCK9uLWSeO4Hup2Tx3Uy81w7Ju2EGFnx4jwY16SQSEmiPB9guVkzX65J1AmDfp/xcMRkNGLY66NURprVaKtxulOiCrnrV2zBNHCvA9Hg+rb1SmueGi9SERHDaFzDvZJZBVcSTVGs2GxWrNYLiu0Go3VIXJMBfu4+8O6KJX6HzCFoC8ErT3YTweykpcvhbHcfvD7jatXeNS+8EmTRmFqJl44mTrvOanQqVqCN7t3FQtB7/rpGf/6CsrBtDncdN2MShGgy5FvTJMTV1K4mEqblJQoJwrbbcpNvlGc5vTwjySSJSJFKgvQYfJxOBEzBGr8AfJhyjhBQl4W3xW9IKWHW0YyDm4mgJ48k3qqm3FIUW4pyS11X0cxZdnJ8YybilYlhoAb6hBTXYdhEYW2blOKcaFM+RXgQXfe0EJ2hv71SP7gY5k2HbBKvZ3ihpEmzdVa1ZIEw0TJ+kr6z3QvXVu3N8tsNRwyZY84PNUTY5rsVauPz01inNTOEXfVqZ/7hdnUNiWoTNCpdsy0bJM8vCiWll4AniU/RTr0AREmJUFnAOIy3wm8yDK03XrC2cTK33nzJaLSuQ1fhzVibQ1YFy3cZvLb8dLOTuSa6dV6rE2gbkk40DlfK+OZ6S9fG6dB6Bfib3lDZbcc5TeyygJva4AXkXyEE/38jjh0gFA8t6gAAAABJRU5ErkJggg=="
 
 local function decodeBase64(data)
+    if type(crypt) == "table" and type(crypt.base64decode) == "function" then
+        local ok, res = pcall(crypt.base64decode, data)
+        if ok and type(res) == "string" and #res > 0 then return res end
+    end
+    if type(base64_decode) == "function" then
+        local ok, res = pcall(base64_decode, data)
+        if ok and type(res) == "string" and #res > 0 then return res end
+    end
+    if type(base64) == "table" and type(base64.decode) == "function" then
+        local ok, res = pcall(base64.decode, data)
+        if ok and type(res) == "string" and #res > 0 then return res end
+    end
+    if syn and syn.crypt and syn.crypt.base64 and type(syn.crypt.base64.decode) == "function" then
+        local ok, res = pcall(syn.crypt.base64.decode, data)
+        if ok and type(res) == "string" and #res > 0 then return res end
+    end
     local b = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    data = string.gsub(data, "[^" .. b .. "=]", "")
-    return (data:gsub(".", function(x)
-        if x == "=" then return "" end
-        local r, f = "", (b:find(x, 1, true) - 1)
-        for i = 6, 1, -1 do
-            r = r .. (f % 2 ^ i - f % 2 ^ (i - 1) > 0 and "1" or "0")
+    local map = {}
+    for i = 1, 64 do
+        map[string.byte(b, i)] = i - 1
+    end
+    local out = {}
+    local buf = 0
+    local bits = 0
+    local n = #data
+    local yieldStep = 0
+    for i = 1, n do
+        local c = string.byte(data, i)
+        if c == 61 then break end
+        local v = map[c]
+        if v then
+            buf = buf * 64 + v
+            bits = bits + 6
+            if bits >= 8 then
+                bits = bits - 8
+                local shift = 2 ^ bits
+                local byteVal = math.floor(buf / shift)
+                buf = buf - byteVal * shift
+                out[#out + 1] = string.char(byteVal)
+            end
         end
-        return r
-    end):gsub("%d%d%d?%d?%d?%d?%d?%d?", function(x)
-        if #x ~= 8 then return "" end
-        local c = 0
-        for i = 1, 8 do
-            c = c + (x:sub(i, i) == "1" and 2 ^ (8 - i) or 0)
+        yieldStep = yieldStep + 1
+        if yieldStep >= 4096 then
+            yieldStep = 0
+            task.wait()
         end
-        return string.char(c)
-    end))
+    end
+    return table.concat(out)
 end
 
 local function loadKatoAvatarAsset()
@@ -2211,7 +2294,8 @@ local miniTag = new("TextLabel", {
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, miniTag)
 new("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1.6 }, miniTag)
 
-task.spawn(function()
+task.delay(1.2, function()
+    if not alive then return end
     local url = loadKatoAvatarAsset()
     if alive and url ~= "" then
         miniImg.Image = url
@@ -2261,7 +2345,7 @@ fpsHud = new("TextLabel", {
     TextColor3 = C.text,
     TextTransparency = 0.14,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "FPS: 0\nChế Độ: Combat\nRAM: 0 MB",
+    Text = "FPS: 0  |  Ping: 0 ms\nChế Độ: Combat\nRAM: 0 MB",
     Visible = false,
     Active = false,
     Selectable = false,
@@ -2278,11 +2362,8 @@ fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
     local baseMain = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
-    local baseSub = math.clamp(math.min((screen.X - 24) / SUB_W, (screen.Y - 24) / SUB_H), 0.48, 1)
     mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
-    subScale.Scale = math.clamp(baseSub * (State.uiScaleSub or 1), 0.3, 1.5)
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
-    place(subPanel, subPanel.Position.X.Offset, subPanel.Position.Y.Offset)
     place(mini, mini.Position.X.Offset, mini.Position.Y.Offset)
 end
 track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
@@ -2315,53 +2396,33 @@ local function syncStepList(list, active, modeName)
             def.btnPlus.Position = UDim2.fromOffset(316, y)
             if not def.box:IsFocused() then
                 local val = (def.field == "bright") and getEffectiveBright(State[modeName]) or State[modeName][def.field]
-                def.box.Text = def.fmt:format(val)
+                local txt = def.fmt:format(val)
+                if def.box.Text ~= txt then def.box.Text = txt end
             end
         end
     end
 end
 
-refreshUI = function()
+refreshStats = function()
     if not alive then return end
-    subPanel.Visible = State.subPanelOpen
-
     local combat = State.mode == "Combat"
     local fpsColor = State.fps >= 30 and GREEN or (State.fps >= 15 and YELLOW or RED)
-    local savedFlash = tick() < State.saveStatusUntil
-
-    if State.subPanelOpen then
-        subBtnScript.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT")
-        subBtnScript.BackgroundColor3 = State.enabled and C.on or C.off
-        subBtnMode.Text = "Chế độ: " .. (combat and "Combat" or "Scenery 4K")
-        subBtnMode.BackgroundColor3 = C.sel
-        subBtnLock.Visible = combat
-        subBtnLock.Text = "Khóa sáng: " .. (State.Combat.lock and "ON" or "OFF")
-        subBtnLock.BackgroundColor3 = State.Combat.lock and C.on or C.btn
-        for i, b in ipairs(subSceneBtns) do
-            b.Visible = not combat
-            b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btn
-        end
-        subBtnSaveGfx.Text = savedFlash and "Đã lưu ✓" or "Lưu đồ họa"
-        subBtnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
-        subBtnHide.Text = State.hidden and "Hiện bảng" or "Ẩn bảng"
-        subBtnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
-        subBtnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
-        subFpsLabel.Text = ("FPS: %s | %s\nĐộ sáng: %s"):format(
-            col(fpsColor, ("%.0f"):format(State.fps)),
-            State.fpsCustomActive and State.customFps and col(GREEN, tostring(State.customFps) .. "(ON)") or col(YELLOW, "OFF"),
-            col(BLUE, ("%+.2f"):format(getEffectiveBright(activeCfg())))
-        )
-    end
+    local pingColor = State.ping <= 90 and GREEN or (State.ping <= 180 and YELLOW or RED)
 
     if fpsHud then
         fpsHud.Visible = State.hidden
         if State.hidden then
             local modeDisp = combat and "Combat" or ("Scenery 4K (Cấp " .. tostring(State.Scenery.scenery) .. ")")
-            fpsHud.Text = ("FPS: %s\nChế Độ: %s\nRAM: %s"):format(
+            local nextHud = ("FPS: %s  |  Ping: %s\nChế Độ: %s\nRAM: %s"):format(
                 col(fpsColor, ("%.0f"):format(State.fps)),
+                col(pingColor, ("%d ms"):format(State.ping)),
                 col(BLUE, modeDisp),
                 col(CYAN, ("%d MB"):format(State.ram))
             )
+            if nextHud ~= Fx.lastHudText then
+                Fx.lastHudText = nextHud
+                fpsHud.Text = nextHud
+            end
         end
     end
 
@@ -2373,18 +2434,66 @@ refreshUI = function()
     else
         modeText = col(GREEN, ("Scenery %d (%s)"):format(State.Scenery.scenery, SCENERY_NAMES[State.Scenery.scenery]))
     end
-
     local statusText = State.enabled and col(GREEN, "ĐANG BẬT") or col(RED, "ĐANG TẮT")
     local accountDays = tonumber(LocalPlayer.AccountAge) or 0
     local inGameAge = formatInGameAge()
 
-    lblInfo.Text = table.concat({
+    local nextInfo = table.concat({
         col(CYAN, "GAME & TÀI KHOẢN"),
         "Game: " .. col(BLUE, State.gameName),
         "Tài khoản: " .. col(BLUE, "@" .. LocalPlayer.Name),
         "Tuổi TK: " .. col(YELLOW, accountDays .. " ngày") .. "  |  Trong game: " .. col(ORANGE, inGameAge),
         "Script: " .. statusText .. "  |  Chế độ: " .. modeText,
     }, "\n")
+    if nextInfo ~= Fx.lastInfoText then
+        Fx.lastInfoText = nextInfo
+        lblInfo.Text = nextInfo
+    end
+
+    local extraStat = combat and ("Chiêu đã xử lý: " .. col(BLUE, State.skills)) or ("Chất lượng: " .. col(GREEN, "4K Ultra"))
+    local selectedFpsLine = State.fpsCustomActive and State.customFps
+        and ("FPS đã chọn: " .. col(GREEN, tostring(State.customFps) .. "(ON)"))
+        or ("FPS đã chọn: " .. col(YELLOW, "OFF (theo game)"))
+
+    local nextPerfText = table.concat({
+        col(GREEN, "HIỆU NĂNG & TỔNG HỢP"),
+        ("FPS: %s  |  Ping: %s  |  RAM: %s MB"):format(
+            col(fpsColor, ("%.0f"):format(State.fps)),
+            col(pingColor, ("%d ms"):format(State.ping)),
+            col(BLUE, ("%d"):format(State.ram))
+        ),
+        selectedFpsLine,
+        ("Đã sửa: %s  |  Tăng: %s  |  Giảm: %s"):format(
+            col(BLUE, Count.changed), col(GREEN, Count.up), col(RED, Count.down)),
+        ("Đã thêm: %s  |  %s"):format(col(BLUE, countAdded()), extraStat),
+        "Hoàng hôn: " .. (
+            not activeCfg().features.sunset and col(RED, "OFF")
+            or SunsetScan.scanning and col(YELLOW, ("Đang quét (%d/%ds)..."):format(math.min(SunsetScan.duration, math.floor(SunsetScan.elapsed)), SunsetScan.duration))
+            or (SunsetScan.tier == 1 and col(YELLOW, "Cấp 1 • Mốc Cố Định"))
+            or (SunsetScan.tier == 2 and col(GREEN, "Cấp 2 • Thời Gian Thực"))
+            or col(BLUE, "Đang chờ quét...")
+        ),
+    }, "\n")
+    if nextPerfText ~= Fx.lastPerfText then
+        Fx.lastPerfText = nextPerfText
+        lblPerfSum.Text = nextPerfText
+    end
+
+    local nextRescanText = SunsetScan.scanning and "Đang quét..." or "Quét hoàng hôn"
+    if nextRescanText ~= Fx.lastRescanText then
+        Fx.lastRescanText = nextRescanText
+        btnRescanSunset.Text = nextRescanText
+        btnRescanSunset.BackgroundColor3 = SunsetScan.scanning and C.reset or C.sel
+    end
+end
+
+refreshUI = function()
+    if not alive then return end
+    refreshStats()
+    if State.hidden then return end
+
+    local combat = State.mode == "Combat"
+    local savedFlash = tick() < State.saveStatusUntil
 
     btnPower.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT")
     btnPower.BackgroundColor3 = State.enabled and C.on or C.off
@@ -2402,8 +2511,6 @@ refreshUI = function()
     end
 
     btnReset.Text = "RESET cài đặt đã sửa"
-    btnSubPanel.Text = "Bảng phụ: " .. (State.subPanelOpen and "ĐANG MỞ" or "ĐÓNG")
-    btnSubPanel.BackgroundColor3 = State.subPanelOpen and C.on or C.sel
     btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     btnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
     btnAutoLoad.Text = "Auto Load Server: " .. (State.autoLoad and "ON" or "OFF")
@@ -2413,7 +2520,10 @@ refreshUI = function()
     syncStepList(sceneryStepDefs, not combat, "Scenery")
 
     local activeRows = combat and #combatStepDefs or #sceneryStepDefs
-    cardAdjust.Size = UDim2.new(1, 0, 0, 42 + activeRows * 36)
+    local targetAdjustSize = UDim2.new(1, 0, 0, 42 + activeRows * 36)
+    if cardAdjust.Size ~= targetAdjustSize then
+        cardAdjust.Size = targetAdjustSize
+    end
 
     for _, d in ipairs(combatToggles) do
         d.button.Visible = combat
@@ -2432,42 +2542,17 @@ refreshUI = function()
             d.button.BackgroundColor3 = on and C.on or C.off
         end
     end
-    local showTier3Custom = activeCfg().features.sunset and SunsetScan.done and SunsetScan.tier == 3
+
     local curF = activeCfg().features
-    btnWarmSunFixed.Visible = showTier3Custom
-    btnBlueMoonFixed.Visible = showTier3Custom
-    if showTier3Custom then
-        btnWarmSunFixed.Text = "Ánh nắng ấm: " .. (curF.warmSunFixed and "ON" or "OFF")
-        btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.off
-        btnBlueMoonFixed.Text = "Trăng xanh tỏa: " .. (curF.blueMoonFixed and "ON" or "OFF")
-        btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.off
-    end
-    cardFx.Size = UDim2.new(1, 0, 0, showTier3Custom and 266 or 228)
+    btnWarmSunFixed.Visible = true
+    btnBlueMoonFixed.Visible = true
+    btnWarmSunFixed.Text = "Ánh nắng ấm: " .. (curF.warmSunFixed and "ON" or "OFF")
+    btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.off
+    btnBlueMoonFixed.Text = "Trăng xanh tỏa: " .. (curF.blueMoonFixed and "ON" or "OFF")
+    btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.off
 
     btnFuture.Text = "Future Lighting: " .. (State.future and "ON" or "OFF")
     btnFuture.BackgroundColor3 = State.future and C.on or C.off
-
-    local extraStat = combat and ("Chiêu đã xử lý: " .. col(BLUE, State.skills)) or ("Chất lượng: " .. col(GREEN, "4K Ultra"))
-    local selectedFpsLine = State.fpsCustomActive and State.customFps
-        and ("FPS đã chọn: " .. col(GREEN, tostring(State.customFps) .. "(ON)"))
-        or ("FPS đã chọn: " .. col(YELLOW, "OFF (theo game)"))
-
-    lblPerfSum.Text = table.concat({
-        col(GREEN, "HIỆU NĂNG & TỔNG HỢP"),
-        ("FPS: %s  |  RAM: %s MB"):format(col(fpsColor, ("%.0f"):format(State.fps)), col(BLUE, ("%d"):format(State.ram))),
-        selectedFpsLine,
-        ("Đã sửa: %s  |  Tăng: %s  |  Giảm: %s"):format(
-            col(BLUE, Count.changed), col(GREEN, Count.up), col(RED, Count.down)),
-        ("Đã thêm: %s  |  %s"):format(col(BLUE, countAdded()), extraStat),
-        "Hoàng hôn: " .. (
-            not activeCfg().features.sunset and col(RED, "OFF")
-            or SunsetScan.scanning and col(YELLOW, ("Đang quét (%d/%ds)..."):format(math.min(SunsetScan.duration, math.floor(SunsetScan.elapsed)), SunsetScan.duration))
-            or (SunsetScan.tier == 1 and col(YELLOW, "Cấp 1 • Mốc Cố Định"))
-            or (SunsetScan.tier == 2 and col(GREEN, "Cấp 2 • Thời Gian Thực"))
-            or (SunsetScan.tier == 3 and col(YELLOW, "Cấp 3 • Tùy chỉnh"))
-            or col(BLUE, "Đang chờ quét...")
-        ),
-    }, "\n")
 
     if not fpsCustomBox:IsFocused() then
         if State.fpsCustomActive and State.customFps then
@@ -2482,14 +2567,20 @@ refreshUI = function()
         local val = CONFIG.FPS_PRESETS[idx]
         b.BackgroundColor3 = (State.fpsCustomActive and State.customFps == val) and C.sel or C.btn
     end
-    cardStats.Size = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 30) or 172)
+    local targetStatsSize = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 30) or 172)
+    if cardStats.Size ~= targetStatsSize then
+        cardStats.Size = targetStatsSize
+    end
+
+    btnGfxMode.Text = "Graphics Mode: " .. (State.robloxGfxAuto and "Automatic" or "Manual")
+    btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
+    gfxLevelLbl.Text = State.robloxGfxAuto and "Auto" or (tostring(State.robloxGfxLevel) .. " / 10")
+
     if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
-    if subSizeLbl then subSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleSub or 1) * 100 + 0.5)) end
 end
 
-local lastLoopBeat = os.clock()
 local loopToken = 0
-local function startMainLoop()
+startMainLoop = function()
     loopToken = loopToken + 1
     local myToken = loopToken
     task.spawn(function()
@@ -2497,40 +2588,21 @@ local function startMainLoop()
         while alive and myToken == loopToken do
             lastLoopBeat = os.clock()
             task.wait(0.5)
-        if not alive then break end
-        tickCount = tickCount + 1
-        if State.enabled and tickCount % 2 == 0 then
-            pcall(applyAll)
-            if State.future then pcall(applyTech) end
+            if not alive then break end
+            tickCount = tickCount + 1
+            if State.enabled and State.future and tickCount % 30 == 0 then
+                pcall(applyTech)
+            end
+            pcall(refreshStats)
+            lastLoopBeat = os.clock()
         end
-        if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 4 == 0 then
-            pcall(setFpsTarget, State.customFps)
-        end
-        pcall(refreshUI)
-        lastLoopBeat = os.clock()
-    end
-end)
+    end)
 end
 startMainLoop()
 
-
-do
-    local lastWatch = 0
-    track(RunService.Heartbeat:Connect(function()
-        if not alive then return end
-        local now = os.clock()
-        if now - lastWatch < 3 then return end
-        lastWatch = now
-        if gui and not gui.Parent then pcall(mountGui) end
-        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
-        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
-        if now - lastLoopBeat > 6 then
-            pcall(startMainLoop)
-        end
-    end))
-end
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 
+syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
 setEnabled(State.desiredEnabled)
 pcall(refreshUI)
