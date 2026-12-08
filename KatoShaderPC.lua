@@ -1,8 +1,3 @@
-
-
-
-Biểu tượng LUA
-KatoMonitorPC
 local ENV = (getgenv and getgenv()) or shared
 if ENV.BF_Monitor and type(ENV.BF_Monitor.Destroy) == "function" then
     pcall(ENV.BF_Monitor.Destroy)
@@ -1280,24 +1275,22 @@ local function reduce(inst)
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
         else
             LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, isBoss)
-            if State.mode == "Scenery" then
+            if not isCharPart then
                 pcall(function()
-                    if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "", true) end
+                    if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
                 end)
             end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isCharPart) and inst.CanCollide then
+                if inst.TextureID ~= "" and not isCharPart then
                     setProp(inst, "TextureID", "")
                 end
-                if State.mode == "Scenery" then
-                    pcall(function()
-                        if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
-                            setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance, true)
-                        end
-                    end)
-                end
+                pcall(function()
+                    if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
+                        setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
+                    end
+                end)
             end
 
         end
@@ -1305,20 +1298,20 @@ local function reduce(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
         end
-    elseif State.mode == "Scenery" then
-        if inst:IsA("Model") then
-            pcall(function()
-                if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
-                    setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
-                end
-            end)
-        elseif inst:IsA("DataModelMesh") then
+    elseif inst:IsA("DataModelMesh") then
+        if not skipObject(inst) and not charModel(inst) then
             pcall(function()
                 if inst:IsA("FileMesh") and inst.TextureId ~= "" then
-                    setProp(inst, "TextureId", "", true)
+                    setProp(inst, "TextureId", "")
                 end
             end)
         end
+    elseif State.mode == "Scenery" and inst:IsA("Model") then
+        pcall(function()
+            if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
+                setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
+            end
+        end)
     end
 end
 
@@ -1632,9 +1625,9 @@ local function startLow()
     task.defer(function()
         if not alive or not LowGfx.active then return end
         pcall(applyLowEnv)
-        if DeepScan and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and LowGfx.applyDeepScanResults then
+        if DeepScan and DeepScan.done and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and LowGfx.applyDeepScanResults then
             pcall(LowGfx.applyDeepScanResults)
-        elseif DeepScan and #DeepScan.targets > 0 and LowGfx.applyDeepScanResults then
+        elseif DeepScan and DeepScan.done and #DeepScan.targets > 0 and LowGfx.applyDeepScanResults then
             pcall(LowGfx.applyDeepScanResults)
         else
             sweep()
@@ -1648,6 +1641,8 @@ local function stopLow(immediate)
     LowGfx.ScArr, LowGfx.ScN = setmetatable({}, { __mode = "v" }), 0
     LowGfx.ScSeen = setmetatable({}, { __mode = "k" })
     clearQueue()
+    Done = setmetatable({}, { __mode = "k" })
+    Counted = setmetatable({}, { __mode = "k" })
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
     restoreAllMods(immediate)
     pcall(restoreRobloxGfxLevel)
@@ -2222,10 +2217,10 @@ function LowGfx.startDeepScan()
         while alive and DeepScan.scanning and DeepScan.token == myToken do
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
-            local budgetDeadline = os.clock() + LowGfx.scale() * ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016) * LowGfx.DEEP_SPEED
-            local processed = 0
             local dsScale = LowGfx.scale()
-            local maxBatch = math.floor(95 * LowGfx.DEEP_SPEED)
+            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 25) and 0.0006 or 0.0010)
+            local processed = 0
+            local maxBatch = math.floor(45 * dsScale)
 
             maxBatch = math.max(4, math.floor(maxBatch * dsScale))
             if os.clock() < (LowGfx.pauseUntil or 0) then maxBatch = 0 end
@@ -2283,10 +2278,9 @@ function LowGfx.startDeepScan()
 
             if math.floor(dt) > math.floor(lastUiT) then
                 lastUiT = dt
-                if DeepScan.n > 0 then LowGfx.saveDeepScanCache() end
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            task.wait(0.03 / LowGfx.DEEP_SPEED)
+            task.wait(0.03)
         end
     end)
 end
@@ -3182,7 +3176,8 @@ LowGfx.miniTag = new("TextLabel", {
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.miniTag)
 new("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1.6 }, LowGfx.miniTag)
 
-task.spawn(function()
+task.delay(1.0, function()
+    if not alive then return end
     local url = LowGfx.loadKatoAvatarAsset()
     if alive and url ~= "" then
         LowGfx.miniImg.Image = url
@@ -3416,8 +3411,8 @@ end
 LowGfx.loadSavedSettings()
 if State.autoLoad then pcall(queueAutoLoad) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
-task.delay(0.6, function() if alive then LowGfx.startModeScan() end end)
-task.delay(1.2, function() if alive then LowGfx.startDeepScan() end end)
+task.delay(1.8, function() if alive then LowGfx.startModeScan() end end)
+task.delay(2.8, function() if alive then LowGfx.startDeepScan() end end)
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
