@@ -199,6 +199,7 @@ local STRIP = {
     Pants = { "PantsTemplate", "" },
     ShirtGraphic = { "Graphic", "" },
     Accessory = { "Parent", nil },
+    Hat = { "Parent", nil },
     SurfaceAppearance = { "Parent", nil },
     MaterialVariant = { "Parent", nil },
 }
@@ -736,6 +737,17 @@ local function restoreAllMods(immediate)
             rq[t] = obj
         end
     end
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if LowGfx.Restoring[Lighting] then
+        local lp = LowGfx.Restoring[Lighting]
+        LowGfx.Restoring[Lighting] = nil
+        pcall(restoreOneMod, Lighting, lp)
+    end
+    if terrain and LowGfx.Restoring[terrain] then
+        local tp = LowGfx.Restoring[terrain]
+        LowGfx.Restoring[terrain] = nil
+        pcall(restoreOneMod, terrain, tp)
+    end
     LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail = rq, 1, t
     LowGfx.restoring = t > 0
     DetachedMods = {}
@@ -745,7 +757,7 @@ end
 local function processRestoreQueue()
     if not LowGfx.restoring then return end
     local rq = LowGfx.restoreQueue
-    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.003 or 0.006
+    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.008 or 0.016
     local t0 = os.clock()
     local n = 0
     while LowGfx.restoreHead <= LowGfx.restoreTail do
@@ -758,7 +770,7 @@ local function processRestoreQueue()
             pcall(restoreOneMod, obj, props)
         end
         n = n + 1
-        if n >= 2000 or (os.clock() - t0) >= budgetTime then break end
+        if n >= 4000 or (os.clock() - t0) >= budgetTime then break end
     end
     if LowGfx.restoreHead > LowGfx.restoreTail then
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
@@ -1609,7 +1621,8 @@ local addedBurstFrame = 0
 local addedBurstCount = 0
 
 local function onAdded(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    if not LowGfx.active or SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    if (Done[inst] or Counted[inst]) and not (inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") ~= nil) then return end
     local nowClock = os.clock()
     if nowClock - addedBurstFrame > 0.016 then
         addedBurstFrame = nowClock
@@ -1671,6 +1684,26 @@ local function onAdded(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
         end
+    elseif inst:IsA("Model") or inst:IsA("Folder") then
+        if not skipObject(inst) then
+            local isChar = inst:FindFirstChildOfClass("Humanoid") ~= nil or charModel(inst) ~= nil
+            if isChar then
+                local okD, desc = pcall(function() return inst:GetDescendants() end)
+                if okD and type(desc) == "table" then
+                    for i = 1, #desc do
+                        local d = desc[i]
+                        if not Done[d] and not Counted[d] then
+                            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+                            LowGfx.fastQueue[LowGfx.fastTail] = d
+                        end
+                    end
+                end
+            else
+                push(inst)
+                pushScan(inst)
+                LowGfx.sweeping = true
+            end
+        end
     elseif State.mode == "Combat" then
         LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
         LowGfx.fastQueue[LowGfx.fastTail] = inst
@@ -1709,11 +1742,45 @@ local function updateClean(ram)
     end
 end
 
+local function queueCharDescendants(char)
+    if not char or skipObject(char) then return end
+    local okD, desc = pcall(function() return char:GetDescendants() end)
+    if okD and type(desc) == "table" then
+        for i = 1, #desc do
+            local d = desc[i]
+            if not Done[d] and not Counted[d] then
+                LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+                LowGfx.fastQueue[LowGfx.fastTail] = d
+            end
+        end
+    end
+end
+
+local function queueAllCharsFast()
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl.Character then queueCharDescendants(pl.Character) end
+    end
+    for _, folderName in ipairs({ "NPCs", "Enemies", "Characters" }) do
+        local f = workspace:FindFirstChild(folderName)
+        if f then
+            for _, ch in ipairs(f:GetChildren()) do
+                if ch:IsA("Model") then queueCharDescendants(ch) end
+            end
+        end
+    end
+    for _, ch in ipairs(workspace:GetChildren()) do
+        if ch:IsA("Model") and ch:FindFirstChildOfClass("Humanoid") then
+            queueCharDescendants(ch)
+        end
+    end
+end
+
 local function startLow()
     if LowGfx.active then return end
     LowGfx.retreat = nil
     LowGfx.active = true
     LowGfx.settleUntil = os.clock() + 2
+    pcall(queueAllCharsFast)
     task.defer(function()
         if not alive or not LowGfx.active then return end
         pcall(applyLowEnv)
@@ -1903,11 +1970,13 @@ end)
 pcall(function()
     track(game.Close:Connect(onExit))
 end)
-pcall(function()
-    if type(game.BindToClose) == "function" then
-        game:BindToClose(onExit)
-    end
-end)
+if CONFIG.AUTO_STOP then
+    pcall(function()
+        if type(game.BindToClose) == "function" then
+            game:BindToClose(onExit)
+        end
+    end)
+end
 
 pcall(function()
     local VirtualUser = game:GetService("VirtualUser")
