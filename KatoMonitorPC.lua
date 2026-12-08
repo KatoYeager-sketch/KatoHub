@@ -1024,10 +1024,56 @@ local function nameHasKeyword(name, list)
     return hit
 end
 
+LowGfx.TransCacheV = setmetatable({}, { __mode = "k" })
+LowGfx.TransCacheT = setmetatable({}, { __mode = "k" })
+local FRUIT_TRANS_NAMES = {
+    "dragon", "kitsune", "leopard", "yeti", "mammoth", "trex", "t-rex",
+    "buddha", "venom", "gas", "phoenix", "control", "wolf", "transformed", "transformation", "beast",
+}
+local function isTransformedChar(char)
+    if not char or not char.Parent then return false end
+    local now = os.clock()
+    local t = LowGfx.TransCacheT[char]
+    if t and now - t < 0.5 then
+        return LowGfx.TransCacheV[char]
+    end
+    local res = false
+    local okAttr, attr = pcall(function() return char:GetAttribute("Transformed") end)
+    if okAttr and attr then
+        res = true
+    else
+        local children = char:GetChildren()
+        for i = 1, #children do
+            local ch = children[i]
+            local ln = string.lower(ch.Name)
+            for j = 1, #FRUIT_TRANS_NAMES do
+                if string.find(ln, FRUIT_TRANS_NAMES[j], 1, true) then
+                    res = true
+                    break
+                end
+            end
+            if res then break end
+            if (ch.Name == "Head" or ch.Name == "Torso" or ch.Name == "UpperTorso") and ch:IsA("BasePart") and ch.Transparency >= 0.99 then
+                for k = 1, #children do
+                    local c2 = children[k]
+                    if c2:IsA("MeshPart") and math.max(c2.Size.X, c2.Size.Y, c2.Size.Z) > 6 then
+                        res = true
+                        break
+                    end
+                end
+                if res then break end
+            end
+        end
+    end
+    LowGfx.TransCacheV[char] = res
+    LowGfx.TransCacheT[char] = now
+    return res
+end
+
 local function skipObject(inst)
     if not CONFIG.LOW.INCLUDE_SELF then
         local c = cachedChar or LocalPlayer.Character
-        if c and inst:IsDescendantOf(c) then return true end
+        if c and inst:IsDescendantOf(c) and not isTransformedChar(c) then return true end
     end
     if not CONFIG.LOW.INCLUDE_PLAYERS then
         local m = charModel(inst)
@@ -1164,7 +1210,8 @@ function LowGfx.clearPlasticLocks()
 end
 function LowGfx.lockPlastic(inst)
     if LowGfx.PlasticLocks[inst] then return end
-    if charModel(inst) and not State.plasticSkills then return end
+    local cm = charModel(inst)
+    if cm and not State.plasticSkills and not isTransformedChar(cm) then return end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
     if okSig and sig then
@@ -1174,7 +1221,8 @@ function LowGfx.lockPlastic(inst)
                 if c then pcall(function() c:Disconnect() end) end
                 return
             end
-            if (State.plasticSkills or not charModel(inst)) and inst.Material ~= Enum.Material.SmoothPlastic then
+            local m = charModel(inst)
+            if (State.plasticSkills or not m or isTransformedChar(m)) and inst.Material ~= Enum.Material.SmoothPlastic then
                 setProp(inst, "Material", Enum.Material.SmoothPlastic)
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             end
@@ -1189,7 +1237,7 @@ LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
     local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
-    if wasGlow and not State.plasticSkills then
+    if wasGlow and not State.plasticSkills and not charModel(inst) then
         local sz = inst.Size
         if math.max(sz.X, sz.Y, sz.Z) > CONFIG.LOW.NEON_PLASTIC_MAX then
             LowGfx.NeonKept[inst] = true
@@ -1282,7 +1330,7 @@ local function reduce(inst)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isCharPart) and inst.CanCollide then
+                if inst.TextureID ~= "" then
                     setProp(inst, "TextureID", "")
                 end
                 if State.mode == "Scenery" then
@@ -1299,17 +1347,19 @@ local function reduce(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
         end
+    elseif inst:IsA("DataModelMesh") then
+        if not skipObject(inst) then
+            pcall(function()
+                if inst:IsA("FileMesh") and inst.TextureId ~= "" then
+                    setProp(inst, "TextureId", "")
+                end
+            end)
+        end
     elseif State.mode == "Scenery" then
         if inst:IsA("Model") then
             pcall(function()
                 if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
                     setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
-                end
-            end)
-        elseif inst:IsA("DataModelMesh") then
-            pcall(function()
-                if inst:IsA("FileMesh") and inst.TextureId ~= "" then
-                    setProp(inst, "TextureId", "", true)
                 end
             end)
         end
@@ -1437,7 +1487,7 @@ local function stepSweep(deadline, sweepBudget)
                     push(ch)
                 end
                 local cls = ch.ClassName
-                if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] and ch:FindFirstChildWhichIsA("Instance") ~= nil then
+                if cls ~= "Terrain" and not SAFE_SKIP_CLASSES[cls] and not EFFECT[cls] and not STRIP[cls] and ch:FindFirstChildWhichIsA("Instance") ~= nil then
                     pushScan(ch)
                 end
             end
@@ -1551,7 +1601,7 @@ local function onAdded(inst)
         Done[inst] = true
         LowGfx.treatEffect(inst)
         State.stripped = State.stripped + 1
-    elseif STRIP[cls] and (State.mode == "Combat" or State.plasticSkills) then
+    elseif STRIP[cls] then
         if (cls == "Decal" or cls == "Texture") and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
         elseif not skipObject(inst) then
@@ -1559,22 +1609,29 @@ local function onAdded(inst)
             State.stripped = State.stripped + 1
             setProp(inst, STRIP[cls][1], STRIP[cls][2])
         end
-    elseif (State.mode == "Combat" or State.plasticSkills) and inst:IsA("DataModelMesh") then
-        local okV, vc = pcall(LowGfx.rawGet, inst, "VertexColor")
-        if okV and typeof(vc) == "Vector3" and (vc.X > 1 or vc.Y > 1 or vc.Z > 1) then
-            setProp(inst, "VertexColor", Vector3.new(math.min(vc.X, 1), math.min(vc.Y, 1), math.min(vc.Z, 1)))
+    elseif inst:IsA("DataModelMesh") then
+        if not skipObject(inst) then
+            if inst:IsA("FileMesh") and inst.TextureId ~= "" then
+                setProp(inst, "TextureId", "")
+            end
+            if State.mode == "Combat" or State.plasticSkills then
+                local okV, vc = pcall(LowGfx.rawGet, inst, "VertexColor")
+                if okV and typeof(vc) == "Vector3" and (vc.X > 1 or vc.Y > 1 or vc.Z > 1) then
+                    setProp(inst, "VertexColor", Vector3.new(math.min(vc.X, 1), math.min(vc.Y, 1), math.min(vc.Z, 1)))
+                end
+            end
         end
     elseif addedBurstCount > 40 and inst:IsA("BasePart") and inst.CanCollide and not inst:IsA("Terrain") then
         LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
         LowGfx.fastQueue[LowGfx.fastTail] = inst
-    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and (State.mode == "Combat" or State.plasticSkills or inst.Material == Enum.Material.Neon) then
+    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") then
         local selfSkill = (State.plasticSkills or inst.Material == Enum.Material.Neon) and (not inst:FindFirstAncestorOfClass("Accessory")) and (not inst.CanCollide)
         if selfSkill or not skipObject(inst) then
             local mat = isSpecialBossObject(inst) and Enum.Material.Plastic or Enum.Material.SmoothPlastic
             LowGfx.plasticize(inst, mat)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" and (State.plasticSkills or inst.CanCollide) and (not charModel(inst)) then
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" then
                 setProp(inst, "TextureID", "")
             end
             Counted[inst] = true
@@ -2196,9 +2253,10 @@ local function startDeepScan()
     task.spawn(function()
         local bfs = {}
         local head, tail = 1, 0
+        local function getCh(o) return o:GetChildren() end
         local function pushChildren(root)
             if not root then return end
-            local ok, ch = pcall(function() return root:GetChildren() end)
+            local ok, ch = pcall(getCh, root)
             if ok and type(ch) == "table" then
                 for i = 1, #ch do
                     tail = tail + 1
@@ -2216,10 +2274,10 @@ local function startDeepScan()
         while alive and DeepScan.scanning and DeepScan.token == myToken do
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
-            local budgetDeadline = os.clock() + LowGfx.scale() * ((State.fps > 0 and State.fps < 25) and 0.0010 or 0.0016) * LowGfx.DEEP_SPEED
-            local processed = 0
             local dsScale = LowGfx.scale()
-            local maxBatch = math.floor(95 * LowGfx.DEEP_SPEED)
+            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 25) and 0.0007 or 0.0011)
+            local processed = 0
+            local maxBatch = math.floor(48 * LowGfx.DEEP_SPEED)
 
             maxBatch = math.max(4, math.floor(maxBatch * dsScale))
             if os.clock() < (LowGfx.pauseUntil or 0) then maxBatch = 0 end
@@ -2242,7 +2300,7 @@ local function startDeepScan()
                         DeepScan.tex = DeepScan.tex + 1
                     end
                     if cls ~= "Terrain" and not EFFECT[cls] and not STRIP[cls] then
-                        local okC, children = pcall(function() return inst:GetChildren() end)
+                        local okC, children = pcall(getCh, inst)
                         if okC and type(children) == "table" then
                             for j = 1, #children do
                                 tail = tail + 1
@@ -2280,7 +2338,7 @@ local function startDeepScan()
                 if DeepScan.n > 0 then saveDeepScanCache() end
                 if refreshUI then pcall(refreshUI) end
             end
-            task.wait(0.03 / LowGfx.DEEP_SPEED)
+            task.wait(0.03)
         end
     end)
 end
@@ -3174,7 +3232,8 @@ local miniTag = new("TextLabel", {
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, miniTag)
 new("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1.6 }, miniTag)
 
-task.spawn(function()
+task.delay(0.8, function()
+    if not alive then return end
     local url = loadKatoAvatarAsset()
     if alive and url ~= "" then
         miniImg.Image = url
@@ -3407,15 +3466,18 @@ end
 
 loadSavedSettings()
 if State.autoLoad then pcall(queueAutoLoad) end
-if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
-task.delay(0.6, function() if alive then startModeScan() end end)
-task.delay(1.2, function() if alive then startDeepScan() end end)
+LowGfx.settleUntil = os.clock() + 5
 setRender3D(State.render3d)
-setGraySky(State.graySky)
-applyEnabled(State.enabled)
-LowGfx.settleUntil = os.clock() + 4
 setSubOpen(State.subOpen)
-pcall(refreshUI)
+task.delay(0.15, function()
+    if not alive then return end
+    setGraySky(State.graySky)
+    applyEnabled(State.enabled)
+    if State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end
+    pcall(refreshUI)
+end)
+task.delay(1.8, function() if alive then startModeScan() end end)
+task.delay(3.5, function() if alive then startDeepScan() end end)
 
 local lastLoopBeat = os.clock()
 local loopToken = 0
@@ -3423,6 +3485,7 @@ local function startMainLoop()
     loopToken = loopToken + 1
     local myToken = loopToken
     task.spawn(function()
+        task.wait(0.25)
         local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
         while alive and myToken == loopToken do
             lastLoopBeat = os.clock()
