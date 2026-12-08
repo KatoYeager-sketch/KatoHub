@@ -258,7 +258,18 @@ local function put(obj, name, value)
     if not obj then return end
     local o = Orig[obj]
     local old = o and o[name]
-    pcall(function() obj[name] = value end)
+    local okCur, cur = pcall(function() return obj[name] end)
+    local needWrite = true
+    if okCur then
+        if typeof(value) == "number" and typeof(cur) == "number" then
+            if math.abs(cur - value) < 0.0005 then needWrite = false end
+        elseif cur == value then
+            needWrite = false
+        end
+    end
+    if needWrite then
+        pcall(function() obj[name] = value end)
+    end
     if old ~= nil then
         if typeof(value) == "number" and typeof(old) == "number" then
             if value > old + 0.0001 then
@@ -368,6 +379,14 @@ local function applyTech()
         if Fx.techOrig == nil and type(gethiddenproperty) == "function" then
             local ok, v = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
             if ok and v ~= nil then Fx.techOrig = v end
+        end
+        if Fx.techOn then
+            if type(gethiddenproperty) == "function" then
+                local ok, curT = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
+                if ok and curT == Enum.Technology.Future then return end
+            else
+                return
+            end
         end
         if forceFutureTechnology() then
             Fx.techOn = true
@@ -726,7 +745,7 @@ local function applyAll()
             put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.9))
             put(terrain, "WaterWaveSize", 0.18 + 0.06 * fpFactor)
             put(terrain, "WaterWaveSpeed", 12 + 2 * fpFactor)
-            pcall(function() terrain.Decoration = true end)
+            pcall(function() if not terrain.Decoration then terrain.Decoration = true end end)
         else
             restoreObj(terrain)
         end
@@ -994,33 +1013,50 @@ local function applySkillEnhancements(inst)
     Tamed[inst] = props
 end
 
-local function onDescendant(inst)
-    if not (alive and State.enabled and State.mode == "Combat") then return end
-    if not SKILL_CLASSES[inst.ClassName] then return end
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-    local pos = effectPosition(inst)
-    if not pos then return end
-    if (pos - root.Position).Magnitude > State.Combat.skillRadius then return end
+local onDescendant
+do
+    local cachedPos, cachedClock = nil, 0
+    onDescendant = function(inst)
+        if not (alive and State.enabled and State.mode == "Combat") then return end
+        if Tamed[inst] or not SKILL_CLASSES[inst.ClassName] then return end
+        local now = os.clock()
+        if now - cachedClock >= 0.1 then
+            cachedClock = now
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            cachedPos = root and root.Position or nil
+        end
+        if not cachedPos then return end
+        local pos = effectPosition(inst)
+        if not pos then return end
+        if (pos - cachedPos).Magnitude > State.Combat.skillRadius then return end
 
-    State.skills = State.skills + 1
-    applySkillEnhancements(inst)
+        State.skills = State.skills + 1
+        applySkillEnhancements(inst)
+    end
 end
 
 track(workspace.DescendantAdded:Connect(function(inst)
     pcall(onDescendant, inst)
 end))
 
-track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
-    if alive and State.enabled then
-        pcall(applyAll)
-    end
-end))
+do
+    local lastClockApply = 0
+    track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
+        if alive and State.enabled then
+            local now = os.clock()
+            if now - lastClockApply >= 0.5 then
+                lastClockApply = now
+                pcall(applyAll)
+            end
+        end
+    end))
+end
 
 task.spawn(function()
+    local sceneryTick = 0
     while alive do
-        task.wait(0.2)
+        task.wait(0.4)
         if not alive then break end
         if State.enabled and State.mode == "Combat" then
             pcall(function()
@@ -1065,12 +1101,17 @@ task.spawn(function()
                         local so = Orig[sky]
                         local baseStars = (so and tonumber(so.StarCount)) or 2200
                         local twinkle = 1 + 0.08 * math.sin(t * 3.1) * nightFactor
-                        sky.StarCount = math.clamp(math.floor(math.max(baseStars, 2500) * twinkle), 0, 5000)
+                        local targetStars = math.clamp(math.floor(math.max(baseStars, 2500) * twinkle), 0, 5000)
+                        if math.abs(sky.StarCount - targetStars) >= 50 then sky.StarCount = targetStars end
                     end
                 end
             end)
         elseif State.enabled and State.mode == "Scenery" then
-            pcall(applyAll)
+            sceneryTick = sceneryTick + 1
+            if sceneryTick >= 3 then
+                sceneryTick = 0
+                pcall(applyAll)
+            end
         end
     end
 end)
@@ -2504,7 +2545,7 @@ local function startMainLoop()
         if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 4 == 0 then
             pcall(setFpsTarget, State.customFps)
         end
-        pcall(refreshUI)
+        if not State.uiHidden then pcall(refreshUI) end
         lastLoopBeat = os.clock()
     end
 end)
