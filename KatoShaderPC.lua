@@ -32,12 +32,12 @@ local CONFIG = {
 local PRESETS = {
     Combat = {
         bright = 1.94, exposure = 0.02, sat = 0.25, contrast = 0.12,
-        bloom = 0.16, bloomSize = 20, bloomThr = 1.50, rays = 0.04, raysSpread = 0.68,
+        bloom = 0.14, bloomSize = 12, bloomThr = 1.55, rays = 0.04, raysSpread = 0.68,
         tint = Color3.fromRGB(255, 251, 245), warm = Color3.fromRGB(255, 237, 210), warmMix = 0.16,
         sunGold = Color3.fromRGB(255, 214, 132), sunMix = 0.16, glare = 0.035,
         ambient = Color3.fromRGB(126, 132, 148), ambMix = 0.18,
         atmDensity = 0.16, atmOffset = 0.14, atmHaze = 0.76, shadowSoft = 0.22,
-        envDiff = 0.36, envSpec = 0.28, dof = false, autoFog = false,
+        envDiff = 0.22, envSpec = 0.16, dof = false, autoFog = false,
     },
     [1] = {
         bright = 2.24, exposure = 0.02, sat = 0.16, contrast = 0.10,
@@ -119,7 +119,7 @@ local function makeModeSettings(modeName)
                 rays = true,
                 color = true,
                 atmo = true,
-                shadows = true,
+                shadows = false,
                 tame = true,
                 skillLightOn = true,
                 skillDetailOn = true,
@@ -745,7 +745,7 @@ local function applyAll()
             backup(terrain, TERRAIN_PROPS)
             Fx.terrainBacked = true
         end
-        if not combat and (State.Scenery.scenery == 3 or isFirstPerson or State.future) then
+        if not combat and (State.Scenery.scenery == 3 or State.future) then
             local waterRef = ((State.Scenery.scenery == 3) and 0.82 or (0.55 + 0.25 * fpFactor)) * (1 + futureBoost * 0.18)
             put(terrain, "WaterReflectance", math.clamp(waterRef, 0, 0.9))
             put(terrain, "WaterWaveSize", 0.18 + 0.06 * fpFactor)
@@ -759,7 +759,7 @@ local function applyAll()
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
         Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.24) or bloomInt, 0, 0.36)
-        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 20) or p.bloomSize) + math.floor(fpFactor * 2), 8, 22)
+        Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 20) or p.bloomSize) + math.floor(fpFactor * 2), 8, 16)
         Fx.bloom.Threshold = blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.26) or bloomThrVal
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
@@ -792,7 +792,7 @@ local function applyAll()
         end
         Fx.cc.TintColor = tintCol
 
-        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt > 0.005 or blueMoonFactor > 0.03)
+        Fx.rays.Enabled = (f.rays or (f.sunset and (sunsetFactor > 0.03 or blueMoonFactor > 0.03))) and (raysInt >= 0.06 or blueMoonFactor > 0.03)
         Fx.rays.Intensity = math.clamp(raysInt, 0, 0.24)
         Fx.rays.Spread = math.clamp((p.raysSpread or 0.70) + sunsetFactor * 0.10 + fpFactor * 0.05, 0.1, 1)
 
@@ -1062,6 +1062,8 @@ do
 end
 
 track(workspace.DescendantAdded:Connect(function(inst)
+    if not (alive and State.enabled and State.mode == "Combat") then return end
+    if not SKILL_CLASSES[inst.ClassName] then return end
     pcall(onDescendant, inst)
 end))
 
@@ -1071,7 +1073,7 @@ do
         if alive and State.enabled then
             local now = os.clock()
             local ct = Lighting.ClockTime
-            if now - lastClockApply >= 0.8 and math.abs(ct - lastClockVal) >= 0.04 then
+            if now - lastClockApply >= 2.0 and math.abs(ct - lastClockVal) >= 0.15 then
                 lastClockApply = now
                 lastClockVal = ct
                 pcall(applyAll)
@@ -1082,7 +1084,7 @@ end
 
 task.spawn(function()
     while alive do
-        task.wait(1.2)
+        task.wait(2.5)
         if not alive then break end
         if State.enabled and State.mode == "Combat" then
             pcall(function()
@@ -2568,9 +2570,8 @@ local function startMainLoop()
             task.wait(0.5)
         if not alive then break end
         tickCount = tickCount + 1
-        if State.enabled and tickCount % 12 == 0 then
-            pcall(applyAll)
-            if State.future then pcall(applyTech) end
+        if State.enabled and State.future and tickCount % 16 == 0 then
+            pcall(applyTech)
         end
         if State.fpsCustomActive and State.customFps and HAS_FPSCAP and tickCount % 6 == 0 then
             pcall(setFpsTarget, State.customFps)
