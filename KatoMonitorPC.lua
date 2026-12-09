@@ -295,7 +295,7 @@ end
 local function clearGrayConns()
     LowGfx.grayLoopToken = LowGfx.grayLoopToken + 1
     LowGfx.GraySkyAppliedTex = setmetatable({}, { __mode = "k" })
-    if LowGfx.grayHbConn then pcall(function() LowGfx.grayHbConn:Disconnect() end); LowGfx.grayHbConn = nil end
+    pcall(function() RunService:UnbindFromRenderStep("KatoGraySkyLock") end)
     for _, c in ipairs(LowGfx.GrayConns) do
         pcall(function() c:Disconnect() end)
     end
@@ -523,12 +523,8 @@ local function setGraySky(on)
             end
         end)
         local cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
-        local lastGrayTick = 0
-        LowGfx.grayHbConn = RunService.Heartbeat:Connect(function()
+        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
             if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
-            local now = os.clock()
-            if now - lastGrayTick < 0.35 then return end
-            lastGrayTick = now
             LowGfx.grayUpdating = true
             pcall(function()
                 if cachedTerrain and cachedTerrain.Parent then
@@ -2263,12 +2259,10 @@ function LowGfx.startDeepScan()
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
             local dsScale = LowGfx.scale()
-            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 25) and 0.0006 or 0.0010)
+            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.00025 or 0.00045)
             local processed = 0
-            local maxBatch = math.floor(45 * dsScale)
-
-            maxBatch = math.max(4, math.floor(maxBatch * dsScale))
-            if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 25 then maxBatch = 0 end
+            local maxBatch = math.max(4, math.floor(18 * dsScale))
+            if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 15 then maxBatch = 0 end
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
                 local inst = bfs[head]
@@ -2299,8 +2293,8 @@ function LowGfx.startDeepScan()
                     if LowGfx.active and State.enabled then
                         if inst.Parent == Lighting then
                             pcall(muteLightingChild, inst)
-                        else
-                            pcall(reduce, inst)
+                        elseif not Done[inst] and not Counted[inst] then
+                            push(inst)
                         end
                     end
                 end
@@ -2321,11 +2315,11 @@ function LowGfx.startDeepScan()
                 break
             end
 
-            if math.floor(dt) > math.floor(lastUiT) then
+            if dt - lastUiT >= 0.5 then
                 lastUiT = dt
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            task.wait(0.05)
+            task.wait(0.06)
         end
     end)
 end
@@ -3131,7 +3125,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
     local deepLine
     if DeepScan.scanning then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.YELLOW, ("%ds"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))))
+        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.YELLOW, ("Đang quét (còn %ds) • %d mục (%d Model/Part, %d FX, %d Tex)"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
     elseif DeepScan.done then
         deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
     else
@@ -3141,7 +3135,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     LowGfx.cachedGuideNotes = LowGfx.cachedGuideNotes or table.concat({
         "",
         col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, chuyển khóa Bầu trời xám sang Heartbeat 0.35s thay vì RenderStep mỗi frame, giảm lockPlastic); xóa bỏ bảng phụ hoàn toàn; thêm ẩn UI hiện thông số đo trực tiếp FPS, RAM, PING; thêm cảnh báo nổi bật tức thì khi RAM vượt ngưỡng đã chọn (ví dụ L3 3200MB); sửa lỗi bấm OFF Giảm đồ họa không trả lại cài đặt gốc của game (khôi phục ngay Lighting, Terrain, PostEffect, QualityLevel và giữ nguyên giá trị gốc rec.orig); giữ nguyên chức năng gốc và đảm bảo dưới 200 biến local cấp cao.",
+        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game gây lag/drop FPS (chỉ thu thập mục tiêu nhẹ 0.45ms/bước, đẩy vào hàng đợi thay vì reduce đồng bộ) và hiển thị đầy đủ số mục tổng hợp ngay trong lúc quét; hoàn trả tính năng Bầu trời xám gốc, tắt là khôi phục bầu trời cũ ngay lập tức; xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; thêm cảnh báo nổi bật khi RAM vượt ngưỡng; sửa lỗi bấm OFF Giảm đồ họa trả đúng cài đặt gốc; giữ nguyên chức năng gốc và đảm bảo dưới 200 biến local cấp cao.",
         col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
         col(LowGfx.BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
         col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
