@@ -1114,8 +1114,10 @@ local function charModel(inst)
             isChar = LowGfx.CharCacheV[p]
         else
             isChar = p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") ~= nil
-            LowGfx.CharCacheV[p] = isChar
-            LowGfx.CharCacheT[p] = now
+            if isChar then
+                LowGfx.CharCacheV[p] = true
+                LowGfx.CharCacheT[p] = now
+            end
         end
         if isChar then return p end
         p = p.Parent
@@ -1264,12 +1266,10 @@ function LowGfx.treatEffect(inst)
             setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
             setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
             if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-            pcall(function() if inst.LightEmission > 0.35 then setProp(inst, "LightEmission", 0.35) end end)
-        elseif cls == "Beam" or cls == "Trail" then
+            elseif cls == "Beam" or cls == "Trail" then
             setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
             if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-            pcall(function() if inst.LightEmission > 0.35 then setProp(inst, "LightEmission", 0.35) end end)
-        elseif cls == "Smoke" then
+            elseif cls == "Smoke" then
             setProp(inst, "Opacity", inst.Opacity * 0.15)
         elseif cls == "Fire" then
             setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
@@ -1358,7 +1358,17 @@ LowGfx.GLOW_MATERIALS = { [Enum.Material.Neon] = true, [Enum.Material.ForceField
 LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
-    local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+    local curMat = inst.Material
+    if not inst.CanCollide and not LowGfx.isTransformPart(inst) then
+        if curMat == Enum.Material.ForceField or curMat == Enum.Material.Glass or inst.Transparency >= 0.75 then
+            return
+        end
+        local _, _, vv = inst.Color:ToHSV()
+        if vv <= 0.15 and curMat == Enum.Material.Neon then
+            return
+        end
+    end
+    local wasGlow = LowGfx.GLOW_MATERIALS[curMat]
     if wasGlow and not State.plasticSkills then
         local sz = inst.Size
         if math.max(sz.X, sz.Y, sz.Z) > CONFIG.LOW.NEON_PLASTIC_MAX then
@@ -1366,11 +1376,11 @@ function LowGfx.plasticize(inst, mat, sc)
             return
         end
     end
-    if inst.Material ~= mat then setProp(inst, "Material", mat, sc) end
+    if curMat ~= mat then setProp(inst, "Material", mat, sc) end
     if wasGlow or State.plasticSkills then
         if wasGlow then
             local h, sat, v = inst.Color:ToHSV()
-            if v > 0.08 and v < 0.999 then
+            if v > 0.15 and v < 0.999 then
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
             end
         end
@@ -1383,6 +1393,8 @@ end
 function LowGfx.isFxPart(p)
     return p ~= nil and p:IsA("BasePart") and not p.CanCollide and p.Transparency >= 0.9 and not charModel(p)
 end
+
+LowGfx.SKILL_FX_KEYWORDS = { "slash", "hitbox", "aura", "wave", "ring", "beam", "orb", "bolt", "explosion", "smoke", "fire", "spark", "trail", "vfx", "fx" }
 
 LowGfx.TRANSFORM_KEYWORDS = {
     "dragon", "kitsune", "leopard", "buddha", "yeti", "gas", "venom", "phoenix",
@@ -1417,7 +1429,7 @@ function LowGfx.isTransformPart(inst)
     if inst.Parent and inst.Parent ~= cm and nameHasKeyword(inst.Parent.Name, LowGfx.TRANSFORM_KEYWORDS) then
         return true
     end
-    if inst.Parent == cm and inst.Transparency < 0.5 then
+    if inst.Parent == cm and not nameHasKeyword(inst.Name, LowGfx.SKILL_FX_KEYWORDS) then
         return true
     end
     return false
@@ -1466,6 +1478,10 @@ local function reduce(inst)
     end
     local rule = CONFIG.STRIP[cls]
     if rule then
+        if State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
+            Done[inst] = true
+            return
+        end
         if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
             return
@@ -1507,8 +1523,11 @@ local function reduce(inst)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) then
-                    setProp(inst, "TextureID", "")
+                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) and (not State.plasticSkills or inst.CanCollide or LowGfx.isTransformPart(inst)) then
+                    local _, _, vv = inst.Color:ToHSV()
+                    if vv > 0.15 or inst.CanCollide then
+                        setProp(inst, "TextureID", "")
+                    end
                 end
                 if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
                     setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
@@ -1792,11 +1811,9 @@ function LowGfx.deferPlasticCheck(inst)
                     if c == "ParticleEmitter" then
                         if obj.Rate > 8 then setProp(obj, "Rate", 8) end
                         if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
-                        pcall(function() if obj.LightEmission > 0.35 then setProp(obj, "LightEmission", 0.35) end end)
-                    elseif c == "Beam" or c == "Trail" then
+                        elseif c == "Beam" or c == "Trail" then
                         if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
-                        pcall(function() if obj.LightEmission > 0.35 then setProp(obj, "LightEmission", 0.35) end end)
-                    elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
+                        elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
                         setProp(obj, "Material", Enum.Material.SmoothPlastic)
                         if obj.Reflectance ~= 0 then setProp(obj, "Reflectance", 0) end
                     end
@@ -1865,8 +1882,7 @@ local function onAdded(inst)
             if State.plasticSkills then
                 setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
                 if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                pcall(function() if inst.LightEmission > 0.35 then setProp(inst, "LightEmission", 0.35) end end)
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
+                        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
                 if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
             else
                 local cap = (LowGfx.addedBurstCount > 20) and 6 or 14
@@ -1877,8 +1893,7 @@ local function onAdded(inst)
         elseif cls == "Beam" or cls == "Trail" then
             if State.plasticSkills then
                 if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                pcall(function() if inst.LightEmission > 0.35 then setProp(inst, "LightEmission", 0.35) end end)
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
+                        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
                 if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
             else
                 if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
