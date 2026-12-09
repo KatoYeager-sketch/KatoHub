@@ -1245,12 +1245,12 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
-            setProp(inst, "Rate", math.min(inst.Rate * 0.2, 8))
-            if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.75))
+            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.5, 2), 20))
+            if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
-            if inst.Brightness > 0.70 then setProp(inst, "Brightness", 0.70) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.80))
+            if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", inst.Opacity * 0.2)
         elseif cls == "Fire" then
@@ -1752,13 +1752,13 @@ local function onAdded(inst)
             end)
         elseif cls == "ParticleEmitter" then
             if State.plasticSkills then
-                setProp(inst, "Rate", math.min(inst.Rate * 0.2, 8))
-                if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+                setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.5, 2), 20))
+                if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.75))
                 task.defer(function()
-                    if alive and LowGfx.active and State.plasticSkills and inst.Parent then
-                        if inst.Rate > 8 then setProp(inst, "Rate", 8) end
-                        if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+                    if alive and LowGfx.active and State.plasticSkills and State.mode ~= "Scenery" and inst.Parent then
+                        if inst.Rate > 20 then setProp(inst, "Rate", 20) end
+                        if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
                     end
                 end)
             else
@@ -1769,11 +1769,11 @@ local function onAdded(inst)
             end
         elseif cls == "Beam" or cls == "Trail" then
             if State.plasticSkills then
-                if inst.Brightness > 0.70 then setProp(inst, "Brightness", 0.70) end
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
+                if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.80))
                 task.defer(function()
-                    if alive and LowGfx.active and State.plasticSkills and inst.Parent then
-                        if inst.Brightness > 0.70 then setProp(inst, "Brightness", 0.70) end
+                    if alive and LowGfx.active and State.plasticSkills and State.mode ~= "Scenery" and inst.Parent then
+                        if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
                     end
                 end)
             else
@@ -1781,9 +1781,41 @@ local function onAdded(inst)
                 setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
             end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.15)
+            setProp(inst, "Opacity", inst.Opacity * (State.plasticSkills and 0.5 or 0.15))
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
+            setProp(inst, "Size", math.max(State.plasticSkills and 1.5 or 1.0, inst.Size * (State.plasticSkills and 0.6 or 0.30)))
+        end
+        return
+    elseif State.mode == "Scenery" and inst:IsA("BasePart") and not inst:IsA("Terrain") then
+        if not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") and not isSpecialBossObject(inst) and not nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) then
+            local wo = workspace:FindFirstChild("_WorldOrigin")
+            local locs = wo and wo:FindFirstChild("Locations")
+            local isSkillFx = inst:FindFirstAncestor("Effects") ~= nil
+                or inst:FindFirstAncestor("VFX") ~= nil
+                or inst:FindFirstAncestor("FX") ~= nil
+                or inst:FindFirstAncestor("Debris") ~= nil
+                or (not inst.CanCollide and (
+                    inst.Parent == workspace
+                    or (cachedChar and inst:IsDescendantOf(cachedChar) and not inst:FindFirstAncestorOfClass("Tool"))
+                    or (wo and inst:IsDescendantOf(wo) and not (locs and inst:IsDescendantOf(locs)))
+                ))
+            if isSkillFx then
+                Done[inst] = true
+                Counted[inst] = true
+                State.stripped = State.stripped + 1
+                setProp(inst, "Transparency", 1, true)
+                if inst.CastShadow then setProp(inst, "CastShadow", false, true) end
+                task.defer(function()
+                    if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent and inst.Transparency < 1 then
+                        setProp(inst, "Transparency", 1, true)
+                    end
+                end)
+                return
+            end
+        end
+        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
+            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+            LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
         return
     elseif State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain") then
