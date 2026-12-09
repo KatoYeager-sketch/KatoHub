@@ -1375,6 +1375,13 @@ local function reduce(inst)
         end
         return
     end
+    if cls == "Shirt" or cls == "Pants" or cls == "ShirtGraphic" then
+        local m = charModel(inst)
+        if m and not Players:GetPlayerFromCharacter(m) then
+            Done[inst] = true
+            return
+        end
+    end
     local rule = CONFIG.STRIP[cls]
     if rule then
         if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
