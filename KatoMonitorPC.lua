@@ -1149,7 +1149,7 @@ local function skipObject(inst)
     if not CONFIG.LOW.INCLUDE_SELF then
         local c = cachedChar or LocalPlayer.Character
         if c and inst:IsDescendantOf(c) then
-            if isSelfBodyPart(inst) or inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic") or inst:FindFirstAncestorOfClass("Accessory") then
+            if isSelfBodyPart(inst) or inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic") or (not State.plasticSkills and inst:FindFirstAncestorOfClass("Accessory")) then
                 return true
             end
             return false
@@ -1211,12 +1211,12 @@ end
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
-        setProp(inst, "Rate", math.min(inst.Rate * 0.25, 16))
-        if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+        setProp(inst, "Rate", inst.Rate * 0.22)
+        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
     elseif cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.40))
-        if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", inst.Opacity * 0.20)
     elseif cls == "Fire" then
@@ -1230,16 +1230,16 @@ function LowGfx.treatEffect(inst)
     if State.plasticSkills and not isSpecialBossObject(inst) then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
-            setProp(inst, "Rate", math.min(inst.Rate * 0.4, 15))
-            if inst.Brightness > 0.9 then setProp(inst, "Brightness", 0.9) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+            setProp(inst, "Rate", math.min(inst.Rate * 0.3, 12))
+            if inst.Brightness > 0.8 then setProp(inst, "Brightness", 0.8) end
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
             if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.35)
+            setProp(inst, "Opacity", inst.Opacity * 0.2)
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.2, inst.Size * 0.45))
+            setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
         else
             hideEffect(inst)
         end
@@ -1290,7 +1290,14 @@ function LowGfx.clearPlasticLocks()
 end
 function LowGfx.lockPlastic(inst)
     if not State.plasticSkills and not LowGfx.GLOW_MATERIALS[inst.Material] then return end
-    if #LowGfx.plasticConns >= 80 then return end
+    if #LowGfx.plasticConns >= 150 then
+        local aliveC = {}
+        for _, conn in ipairs(LowGfx.plasticConns) do
+            if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
+        end
+        LowGfx.plasticConns = aliveC
+        if #LowGfx.plasticConns >= 250 then return end
+    end
     if LowGfx.PlasticLocks[inst] then return end
     if charModel(inst) and not State.plasticSkills then return end
     LowGfx.PlasticLocks[inst] = true
@@ -1385,7 +1392,7 @@ local function reduce(inst)
     end
     local rule = CONFIG.STRIP[cls]
     if rule then
-        if (cls == "Decal" or cls == "Texture") and (State.mode ~= "Scenery" or State.plasticSkills) and LowGfx.isFxPart(inst.Parent) then
+        if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
             Done[inst] = true
             return
         end
@@ -1697,17 +1704,10 @@ local function onAdded(inst)
         State.stripped = State.stripped + 1
         return
     elseif CONFIG.EFFECT[cls] then
-        if State.mode == "Scenery" and not State.plasticSkills then
-            Done[inst] = true
-            if inst.Enabled then setProp(inst, "Enabled", false) end
-            if cls == "ParticleEmitter" then setProp(inst, "Rate", 0) end
-            State.stripped = State.stripped + 1
-            return
-        end
-        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
-            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
-            LowGfx.fastQueue[LowGfx.fastTail] = inst
-        end
+        Done[inst] = true
+        LowGfx.treatEffect(inst)
+        State.stripped = State.stripped + 1
+        return
     elseif CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" then
         if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
