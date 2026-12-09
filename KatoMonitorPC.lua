@@ -660,7 +660,6 @@ local function setProp(obj, name, value, sc)
         end
     end
     local rec = props and props[name]
-    if rec and same(rec.set, value) then return end
     local ok, current, hidden = readProp(obj, name)
     if not ok then return end
     if not props then
@@ -1239,15 +1238,17 @@ function LowGfx.softenEffect(inst)
 end
 
 function LowGfx.treatEffect(inst)
-    if State.plasticSkills and not isSpecialBossObject(inst) then
+    if State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
-            setProp(inst, "Rate", math.min(inst.Rate * 0.3, 12))
-            if inst.Brightness > 0.8 then setProp(inst, "Brightness", 0.8) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
+            setProp(inst, "Rate", math.min(inst.Rate * 0.15, 5))
+            if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+            if inst.Brightness > 0.4 then setProp(inst, "Brightness", 0.4) end
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
-            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.4))
+            if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+            if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", inst.Opacity * 0.2)
         elseif cls == "Fire" then
@@ -1302,13 +1303,13 @@ function LowGfx.clearPlasticLocks()
 end
 function LowGfx.lockPlastic(inst)
     if not State.plasticSkills and not LowGfx.GLOW_MATERIALS[inst.Material] then return end
-    if #LowGfx.plasticConns >= 150 then
+    if #LowGfx.plasticConns >= 1200 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 250 then return end
+        if #LowGfx.plasticConns >= 1500 then return end
     end
     if LowGfx.PlasticLocks[inst] then return end
     if charModel(inst) and not State.plasticSkills then return end
@@ -1434,7 +1435,7 @@ local function reduce(inst)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
-        elseif isBoss and State.mode ~= "Scenery" then
+        elseif isBoss and State.mode ~= "Scenery" and not State.plasticSkills then
             if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
@@ -1617,7 +1618,6 @@ local function processQueue()
         return
     end
     local nowClk = os.clock()
-    if nowClk < (LowGfx.pauseUntil or 0) then return end
     local camMoving = nowClk < (LowGfx.camMovingUntil or 0)
     cachedChar = LocalPlayer.Character
     do
@@ -1633,38 +1633,42 @@ local function processQueue()
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     if curFps > 0 and curFps < 30 then
-        budgetTime = CONFIG.LOW.LOW_FPS_BUDGET
-        itemBudget = 12
-        sweepBudget = 16
+        budgetTime = 0.0008
+        itemBudget = 30
+        sweepBudget = 20
     elseif curFps >= 90 then
-        budgetTime = 0.00032
-        itemBudget = 12
-        sweepBudget = 12
+        budgetTime = 0.0016
+        itemBudget = 80
+        sweepBudget = 50
     elseif curFps >= 55 then
-        budgetTime = 0.0004
-        itemBudget = 14
-        sweepBudget = 16
+        budgetTime = 0.0018
+        itemBudget = 80
+        sweepBudget = 50
+    else
+        budgetTime = 0.0014
+        itemBudget = 60
+        sweepBudget = 40
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = (curFps > 0 and curFps < 30) and 0.002 or 0.005
-        itemBudget = 320
-        sweepBudget = 240
-    elseif camMoving then
-        budgetTime = math.min(budgetTime, 0.00025)
-        itemBudget = math.min(itemBudget, 4)
-        sweepBudget = 0
-    end
-    if os.clock() < (LowGfx.settleUntil or 0) then
-        budgetTime = budgetTime * 0.5
-        itemBudget = math.max(6, math.floor(itemBudget * 0.5))
-        sweepBudget = math.max(6, math.floor(sweepBudget * 0.5))
+        budgetTime = (curFps > 0 and curFps < 25) and 0.0035 or 0.008
+        itemBudget = 600
+        sweepBudget = 400
+    else
+        if camMoving then
+            sweepBudget = math.min(sweepBudget, 12)
+        end
+        if nowClk < (LowGfx.settleUntil or 0) then
+            budgetTime = budgetTime * 0.65
+            itemBudget = math.max(16, math.floor(itemBudget * 0.65))
+            sweepBudget = math.max(10, math.floor(sweepBudget * 0.65))
+        end
     end
     local deadline = os.clock() + budgetTime
     if LowGfx.retreat then LowGfx.stepRetreat(deadline, itemBudget) end
     if LowGfx.sweeping then stepSweep(deadline, sweepBudget) end
     local fq, n = LowGfx.fastQueue, 0
     if fq then
-        local fLim = math.max(itemBudget, 32)
+        local fLim = math.max(itemBudget, 120)
         while n < fLim and LowGfx.fastHead <= LowGfx.fastTail do
             if os.clock() >= deadline then break end
             local inst = fq[LowGfx.fastHead]
@@ -1732,20 +1736,68 @@ local function onAdded(inst)
                 if inst.Enabled then setProp(inst, "Enabled", false) end
             end
         elseif cls == "ParticleEmitter" then
-            local cap = (LowGfx.addedBurstCount > 20) and 6 or (State.plasticSkills and 12 or 16)
-            setProp(inst, "Rate", math.min(inst.Rate * 0.22, cap))
-            if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+            if State.plasticSkills then
+                setProp(inst, "Rate", math.min(inst.Rate * 0.15, 5))
+                if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+                if inst.Brightness > 0.4 then setProp(inst, "Brightness", 0.4) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
+                task.defer(function()
+                    if alive and LowGfx.active and State.plasticSkills and inst.Parent then
+                        if inst.Rate > 5 then setProp(inst, "Rate", 5) end
+                        if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+                        if inst.Brightness > 0.4 then setProp(inst, "Brightness", 0.4) end
+                    end
+                end)
+            else
+                local cap = (LowGfx.addedBurstCount > 20) and 6 or 14
+                setProp(inst, "Rate", math.min(inst.Rate * 0.22, cap))
+                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+            end
         elseif cls == "Beam" or cls == "Trail" then
-            if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+            if State.plasticSkills then
+                if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.4))
+                task.defer(function()
+                    if alive and LowGfx.active and State.plasticSkills and inst.Parent then
+                        if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+                        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+                    end
+                end)
+            else
+                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+            end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.20)
+            setProp(inst, "Opacity", inst.Opacity * 0.15)
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
+            setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
         end
         return
-    elseif CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" or (State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain")) then
+    elseif State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain") then
+        if not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") then
+            Done[inst] = true
+            Counted[inst] = true
+            State.parts = State.parts + 1
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") then
+                if inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
+            end
+            LowGfx.lockPlastic(inst)
+            task.defer(function()
+                if alive and LowGfx.active and State.plasticSkills and inst.Parent and inst.Material ~= Enum.Material.SmoothPlastic then
+                    setProp(inst, "Material", Enum.Material.SmoothPlastic)
+                    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+                end
+            end)
+        end
+        return
+    elseif CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" then
         if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
@@ -1958,9 +2010,6 @@ do
         if dt and dt > 0 then
             local ema = LowGfx.dtEma
             LowGfx.dtEma = ema and (ema * 0.92 + dt * 0.08) or dt
-            if ema and dt > 0.018 and dt > ema * 1.45 then
-                LowGfx.pauseUntil = nowClk + 0.08
-            end
         end
         if LowGfx.active then
             local cam = workspace.CurrentCamera
