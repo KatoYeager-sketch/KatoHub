@@ -1162,9 +1162,21 @@ local function skipObject(inst)
     return false
 end
 
+LowGfx.fadeCache = {}
 local function fadeSeq(seq, k)
+    local kps = seq.Keypoints
+    if #kps == 2 and kps[1].Value == kps[2].Value then
+        local nv = 1 - (1 - kps[1].Value) * k
+        local key = math.floor(nv * 100 + 0.5)
+        local c = LowGfx.fadeCache[key]
+        if not c then
+            c = NumberSequence.new(nv)
+            LowGfx.fadeCache[key] = c
+        end
+        return c
+    end
     local pts = {}
-    for _, kp in ipairs(seq.Keypoints) do
+    for _, kp in ipairs(kps) do
         pts[#pts + 1] = NumberSequenceKeypoint.new(kp.Time, 1 - (1 - kp.Value) * k)
     end
     return NumberSequence.new(pts)
@@ -1305,10 +1317,11 @@ function LowGfx.lockPlastic(inst)
     if okSig and sig then
         local c
         c = sig:Connect(function()
-            if not alive or not LowGfx.active or not inst.Parent then
+            if not alive or not LowGfx.active then
                 if c then pcall(function() c:Disconnect() end) end
                 return
             end
+            if not inst.Parent then return end
             if (State.plasticSkills or not charModel(inst)) and inst.Material ~= Enum.Material.SmoothPlastic then
                 setProp(inst, "Material", Enum.Material.SmoothPlastic)
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
@@ -1651,7 +1664,8 @@ local function processQueue()
     if LowGfx.sweeping then stepSweep(deadline, sweepBudget) end
     local fq, n = LowGfx.fastQueue, 0
     if fq then
-        while n < itemBudget and LowGfx.fastHead <= LowGfx.fastTail do
+        local fLim = math.max(itemBudget, 32)
+        while n < fLim and LowGfx.fastHead <= LowGfx.fastTail do
             if os.clock() >= deadline then break end
             local inst = fq[LowGfx.fastHead]
             fq[LowGfx.fastHead] = nil
@@ -1684,9 +1698,13 @@ LowGfx.addedBurstFrame = 0
 LowGfx.addedBurstCount = 0
 
 local function onAdded(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] then return end
+    if not LowGfx.active then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
+    if Done[inst] or Counted[inst] then
+        Done[inst] = nil
+        Counted[inst] = nil
+    end
     local nowC = os.clock()
     if nowC - (LowGfx.addedBurstFrame or 0) > 0.016 then
         LowGfx.addedBurstFrame = nowC
@@ -1703,7 +1721,31 @@ local function onAdded(inst)
         if inst.Visible then setProp(inst, "Visible", false) end
         State.stripped = State.stripped + 1
         return
-    elseif CONFIG.EFFECT[cls] or CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" or (State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain")) then
+    elseif CONFIG.EFFECT[cls] then
+        Done[inst] = true
+        State.stripped = State.stripped + 1
+        if State.mode == "Scenery" and not State.plasticSkills then
+            if cls == "ParticleEmitter" then
+                if inst.Enabled then setProp(inst, "Enabled", false) end
+                setProp(inst, "Rate", 0)
+            elseif cls == "Beam" or cls == "Trail" or cls == "Smoke" or cls == "Fire" then
+                if inst.Enabled then setProp(inst, "Enabled", false) end
+            end
+        elseif cls == "ParticleEmitter" then
+            local cap = (LowGfx.addedBurstCount > 20) and 6 or (State.plasticSkills and 12 or 16)
+            setProp(inst, "Rate", math.min(inst.Rate * 0.22, cap))
+            if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+        elseif cls == "Beam" or cls == "Trail" then
+            if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+        elseif cls == "Smoke" then
+            setProp(inst, "Opacity", inst.Opacity * 0.20)
+        elseif cls == "Fire" then
+            setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
+        end
+        return
+    elseif CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" or (State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain")) then
         if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
@@ -1847,6 +1889,30 @@ ENV.BF_Monitor = { Destroy = destroy, State = State }
 
 track(workspace.DescendantAdded:Connect(function(inst)
     if LowGfx.active then onAdded(inst) end
+end))
+
+local function sweepCharPlastic(ch)
+    if not alive or not LowGfx.active or not ch or not ch.Parent then return end
+    cachedChar = ch
+    for _, d in ipairs(ch:GetDescendants()) do
+        if not CONFIG.SAFE_SKIP_CLASSES[d.ClassName] and not isSelfBodyPart(d) and not d:FindFirstAncestorOfClass("Accessory") then
+            Done[d] = nil
+            Counted[d] = nil
+            if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
+                LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+                LowGfx.fastQueue[LowGfx.fastTail] = d
+            end
+        end
+    end
+end
+
+track(LocalPlayer.CharacterAdded:Connect(function(newChar)
+    cachedChar = newChar
+    if LowGfx.active then
+        sweepCharPlastic(newChar)
+        task.delay(0.5, function() sweepCharPlastic(newChar) end)
+        task.delay(1.5, function() sweepCharPlastic(newChar) end)
+    end
 end))
 
 track(Lighting.ChildAdded:Connect(function(e)
