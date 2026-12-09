@@ -1755,8 +1755,7 @@ local function startLow()
     LowGfx.settleUntil = 0
     LowGfx.loadDeadline = os.clock() + 2.5
     pcall(applyLowEnv)
-    do
-        if not alive or not LowGfx.active then return end
+    if not alive or not LowGfx.active then return end
         if DeepScan and DeepScan.done and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and LowGfx.applyDeepScanResults then
             pcall(LowGfx.applyDeepScanResults)
             LowGfx.sweeping = true
@@ -1776,7 +1775,6 @@ local function startLow()
         else
             sweep()
         end
-    end
 end
 
 local function stopLow(immediate)
