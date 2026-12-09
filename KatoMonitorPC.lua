@@ -1008,7 +1008,7 @@ LowGfx.postLocks = LowGfx.postLocks or setmetatable({}, { __mode = "k" })
 
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
-    if e:IsA("PostEffect") then
+    if e:IsA("PostEffect") and not e:IsA("ColorCorrectionEffect") then
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
@@ -1717,7 +1717,16 @@ local function onAdded(inst)
         LowGfx.addedBurstCount = 0
     end
     LowGfx.addedBurstCount = (LowGfx.addedBurstCount or 0) + 1
-    if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Highlight" or cls == "Sparkles" then
+    if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" then
+        Done[inst] = true
+        if inst.Enabled then setProp(inst, "Enabled", false) end
+        State.stripped = State.stripped + 1
+        return
+    elseif cls == "Highlight" then
+        if charModel(inst) then
+            Done[inst] = true
+            return
+        end
         Done[inst] = true
         if inst.Enabled then setProp(inst, "Enabled", false) end
         State.stripped = State.stripped + 1
