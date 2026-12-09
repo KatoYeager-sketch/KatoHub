@@ -2156,13 +2156,13 @@ function LowGfx.actGraySky()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-LowGfx.DEEP_SPEED = 2.0
+LowGfx.DEEP_SPEED = 4.0
 
 local DeepScan = {
     scanning = false,
     done = false,
     elapsed = 0,
-    duration = 15,
+    duration = 10,
     total = 0,
     models = 0,
     fx = 0,
@@ -2259,9 +2259,9 @@ function LowGfx.startDeepScan()
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
             local dsScale = LowGfx.scale()
-            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.00025 or 0.00045)
+            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.00035 or 0.00075)
             local processed = 0
-            local maxBatch = math.max(4, math.floor(18 * dsScale))
+            local maxBatch = math.max(8, math.floor(48 * dsScale))
             if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 15 then maxBatch = 0 end
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
@@ -2319,7 +2319,7 @@ function LowGfx.startDeepScan()
                 lastUiT = dt
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            task.wait(0.06)
+            task.wait(0.04)
         end
     end)
 end
@@ -3125,7 +3125,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
     local deepLine
     if DeepScan.scanning then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.YELLOW, ("Đang quét (còn %ds) • %d mục (%d Model/Part, %d FX, %d Tex)"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed)), DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
+        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.YELLOW, ("Đang quét (còn %ds)..."):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))))
     elseif DeepScan.done then
         deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
     else
@@ -3135,7 +3135,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     LowGfx.cachedGuideNotes = LowGfx.cachedGuideNotes or table.concat({
         "",
         col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game gây lag/drop FPS (chỉ thu thập mục tiêu nhẹ 0.45ms/bước, đẩy vào hàng đợi thay vì reduce đồng bộ) và hiển thị đầy đủ số mục tổng hợp ngay trong lúc quét; hoàn trả tính năng Bầu trời xám gốc, tắt là khôi phục bầu trời cũ ngay lập tức; xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; thêm cảnh báo nổi bật khi RAM vượt ngưỡng; sửa lỗi bấm OFF Giảm đồ họa trả đúng cài đặt gốc; giữ nguyên chức năng gốc và đảm bảo dưới 200 biến local cấp cao.",
+        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game gây lag/drop FPS (chỉ thu thập mục tiêu nhẹ 0.45ms/bước, đẩy vào hàng đợi thay vì reduce đồng bộ) và tốc độ 400% trong 10 giây, quét xong mới hiện chữ Xong và tổng số mục đã quét; hoàn trả tính năng Bầu trời xám gốc, tắt là khôi phục bầu trời cũ ngay lập tức; xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; thêm cảnh báo nổi bật khi RAM vượt ngưỡng; sửa lỗi bấm OFF Giảm đồ họa trả đúng cài đặt gốc; giữ nguyên chức năng gốc và đảm bảo dưới 200 biến local cấp cao.",
         col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
         col(LowGfx.BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
         col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
