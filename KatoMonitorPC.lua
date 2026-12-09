@@ -660,6 +660,7 @@ local function setProp(obj, name, value, sc)
         end
     end
     local rec = props and props[name]
+    if rec and same(rec.set, value) and not LowGfx.forceProp then return end
     local ok, current, hidden = readProp(obj, name)
     if not ok then return end
     if not props then
@@ -1305,13 +1306,13 @@ function LowGfx.clearPlasticLocks()
 end
 function LowGfx.lockPlastic(inst)
     if not State.plasticSkills and not LowGfx.GLOW_MATERIALS[inst.Material] then return end
-    if #LowGfx.plasticConns >= 1200 then
+    if #LowGfx.plasticConns >= 140 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 1500 then return end
+        if #LowGfx.plasticConns >= 200 then return end
     end
     if LowGfx.PlasticLocks[inst] then return end
     if charModel(inst) and not State.plasticSkills then return end
@@ -1355,7 +1356,7 @@ function LowGfx.plasticize(inst, mat, sc)
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
             end
         end
-        if State.plasticSkills or not inst.CanCollide then
+        if (State.plasticSkills and (not inst.CanCollide or isCharPart)) or not inst.CanCollide then
             LowGfx.lockPlastic(inst)
         end
     end
@@ -1703,14 +1704,61 @@ end
 LowGfx.addedBurstFrame = 0
 LowGfx.addedBurstCount = 0
 
+LowGfx.deferList = {}
+LowGfx.deferScheduled = false
+function LowGfx.deferPlasticCheck(inst)
+    local dl = LowGfx.deferList
+    if #dl >= 400 then return end
+    dl[#dl + 1] = inst
+    if LowGfx.deferScheduled then return end
+    LowGfx.deferScheduled = true
+    task.defer(function()
+        LowGfx.deferScheduled = false
+        local items = LowGfx.deferList
+        LowGfx.deferList = {}
+        if not alive or not LowGfx.active then return end
+        local prevF = LowGfx.forceProp
+        LowGfx.forceProp = true
+        for i = 1, #items do
+            local obj = items[i]
+            if obj and obj.Parent then
+                local c = obj.ClassName
+                if State.mode == "Scenery" then
+                    if CONFIG.EFFECT[c] then
+                        LowGfx.sc = true
+                        pcall(hideEffect, obj)
+                        LowGfx.sc = false
+                    elseif obj:IsA("BasePart") and obj.Transparency < 1 then
+                        setProp(obj, "Transparency", 1, true)
+                    end
+                elseif State.plasticSkills then
+                    if c == "ParticleEmitter" then
+                        if obj.Rate > 14 then setProp(obj, "Rate", 14) end
+                        if obj.Brightness > 0.85 then setProp(obj, "Brightness", 0.85) end
+                    elseif c == "Beam" or c == "Trail" then
+                        if obj.Brightness > 0.85 then setProp(obj, "Brightness", 0.85) end
+                    elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
+                        setProp(obj, "Material", Enum.Material.SmoothPlastic)
+                        if obj.Reflectance ~= 0 then setProp(obj, "Reflectance", 0) end
+                    end
+                end
+            end
+        end
+        LowGfx.forceProp = prevF
+    end)
+end
+
 local function onAdded(inst)
     if not LowGfx.active then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
-    if Done[inst] or Counted[inst] then
+    local wasPooled = Done[inst] or Counted[inst]
+    if wasPooled then
         Done[inst] = nil
         Counted[inst] = nil
     end
+    local prevForce = LowGfx.forceProp
+    if wasPooled then LowGfx.forceProp = true end
     local nowC = os.clock()
     if nowC - (LowGfx.addedBurstFrame or 0) > 0.016 then
         LowGfx.addedBurstFrame = nowC
@@ -1721,6 +1769,7 @@ local function onAdded(inst)
         Done[inst] = true
         if inst.Enabled then setProp(inst, "Enabled", false) end
         State.stripped = State.stripped + 1
+        LowGfx.forceProp = prevForce
         return
     elseif cls == "Highlight" then
         if charModel(inst) then
@@ -1752,15 +1801,10 @@ local function onAdded(inst)
             end)
         elseif cls == "ParticleEmitter" then
             if State.plasticSkills then
-                setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.5, 2), 20))
+                setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.4, 2), 14))
                 if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
                 setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.75))
-                task.defer(function()
-                    if alive and LowGfx.active and State.plasticSkills and State.mode ~= "Scenery" and inst.Parent then
-                        if inst.Rate > 20 then setProp(inst, "Rate", 20) end
-                        if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
-                    end
-                end)
+                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
             else
                 local cap = (LowGfx.addedBurstCount > 20) and 6 or 14
                 setProp(inst, "Rate", math.min(inst.Rate * 0.22, cap))
@@ -1771,11 +1815,7 @@ local function onAdded(inst)
             if State.plasticSkills then
                 if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
                 setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.80))
-                task.defer(function()
-                    if alive and LowGfx.active and State.plasticSkills and State.mode ~= "Scenery" and inst.Parent then
-                        if inst.Brightness > 0.85 then setProp(inst, "Brightness", 0.85) end
-                    end
-                end)
+                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
             else
                 if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
                 setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
@@ -1785,6 +1825,7 @@ local function onAdded(inst)
         elseif cls == "Fire" then
             setProp(inst, "Size", math.max(State.plasticSkills and 1.5 or 1.0, inst.Size * (State.plasticSkills and 0.6 or 0.30)))
         end
+        LowGfx.forceProp = prevForce
         return
     elseif State.mode == "Scenery" and inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") and not isSpecialBossObject(inst) and not nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) then
@@ -1805,11 +1846,8 @@ local function onAdded(inst)
                 State.stripped = State.stripped + 1
                 setProp(inst, "Transparency", 1, true)
                 if inst.CastShadow then setProp(inst, "CastShadow", false, true) end
-                task.defer(function()
-                    if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent and inst.Transparency < 1 then
-                        setProp(inst, "Transparency", 1, true)
-                    end
-                end)
+                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                LowGfx.forceProp = prevForce
                 return
             end
         end
@@ -1817,9 +1855,10 @@ local function onAdded(inst)
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
+        LowGfx.forceProp = prevForce
         return
     elseif State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain") then
-        if not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") then
+        if (not inst.CanCollide or charModel(inst) ~= nil) and not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") then
             Done[inst] = true
             Counted[inst] = true
             State.parts = State.parts + 1
@@ -1832,13 +1871,12 @@ local function onAdded(inst)
                 if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
             end
             LowGfx.lockPlastic(inst)
-            task.defer(function()
-                if alive and LowGfx.active and State.plasticSkills and inst.Parent and inst.Material ~= Enum.Material.SmoothPlastic then
-                    setProp(inst, "Material", Enum.Material.SmoothPlastic)
-                    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
-                end
-            end)
+            if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+        elseif (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
+            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+            LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
+        LowGfx.forceProp = prevForce
         return
     elseif CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" then
         if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
@@ -1848,6 +1886,7 @@ local function onAdded(inst)
     elseif LowGfx.tail - LowGfx.head < 25000 then
         push(inst)
     end
+    LowGfx.forceProp = prevForce
 end
 
 local function startClean(ram)
