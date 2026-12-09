@@ -1238,17 +1238,19 @@ function LowGfx.softenEffect(inst)
 end
 
 function LowGfx.treatEffect(inst)
-    if State.plasticSkills then
+    if State.mode == "Scenery" then
+        LowGfx.sc = true
+        pcall(hideEffect, inst)
+        LowGfx.sc = false
+    elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
-            setProp(inst, "Rate", math.min(inst.Rate * 0.15, 5))
-            if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-            if inst.Brightness > 0.4 then setProp(inst, "Brightness", 0.4) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+            setProp(inst, "Rate", math.min(inst.Rate * 0.2, 8))
+            if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.4))
-            if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-            if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
+            if inst.Brightness > 0.70 then setProp(inst, "Brightness", 0.70) end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", inst.Opacity * 0.2)
         elseif cls == "Fire" then
@@ -1728,24 +1730,26 @@ local function onAdded(inst)
     elseif CONFIG.EFFECT[cls] then
         Done[inst] = true
         State.stripped = State.stripped + 1
-        if State.mode == "Scenery" and not State.plasticSkills then
-            if cls == "ParticleEmitter" then
-                if inst.Enabled then setProp(inst, "Enabled", false) end
-                setProp(inst, "Rate", 0)
-            elseif cls == "Beam" or cls == "Trail" or cls == "Smoke" or cls == "Fire" then
-                if inst.Enabled then setProp(inst, "Enabled", false) end
-            end
+        if State.mode == "Scenery" then
+            LowGfx.sc = true
+            pcall(hideEffect, inst)
+            LowGfx.sc = false
+            task.defer(function()
+                if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent then
+                    LowGfx.sc = true
+                    pcall(hideEffect, inst)
+                    LowGfx.sc = false
+                end
+            end)
         elseif cls == "ParticleEmitter" then
             if State.plasticSkills then
-                setProp(inst, "Rate", math.min(inst.Rate * 0.15, 5))
-                if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                if inst.Brightness > 0.4 then setProp(inst, "Brightness", 0.4) end
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
+                setProp(inst, "Rate", math.min(inst.Rate * 0.2, 8))
+                if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
                 task.defer(function()
                     if alive and LowGfx.active and State.plasticSkills and inst.Parent then
-                        if inst.Rate > 5 then setProp(inst, "Rate", 5) end
-                        if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                        if inst.Brightness > 0.4 then setProp(inst, "Brightness", 0.4) end
+                        if inst.Rate > 8 then setProp(inst, "Rate", 8) end
+                        if inst.Brightness > 0.65 then setProp(inst, "Brightness", 0.65) end
                     end
                 end)
             else
@@ -1756,13 +1760,11 @@ local function onAdded(inst)
             end
         elseif cls == "Beam" or cls == "Trail" then
             if State.plasticSkills then
-                if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.4))
+                if inst.Brightness > 0.70 then setProp(inst, "Brightness", 0.70) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
                 task.defer(function()
                     if alive and LowGfx.active and State.plasticSkills and inst.Parent then
-                        if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+                        if inst.Brightness > 0.70 then setProp(inst, "Brightness", 0.70) end
                     end
                 end)
             else
@@ -1879,7 +1881,7 @@ local function stopLow(immediate)
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
     pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
-    restoreAllMods(true)
+    restoreAllMods(immediate)
     pcall(restoreRobloxGfxLevel)
     if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
     State.gfxLevel = "AUTO"
@@ -3291,7 +3293,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
         col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ; sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
         col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
-        col(LowGfx.BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
+        col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
         col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
     }, "\n")
     local guideNotes = LowGfx.cachedGuideNotes
