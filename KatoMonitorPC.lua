@@ -709,7 +709,7 @@ local function restoreOneMod(obj, props)
     end
 end
 
-local function restoreAllMods(true)
+local function restoreAllMods(immediate)
     if immediate then
         for obj, props in pairs(Mods) do
             pcall(restoreOneMod, obj, props)
@@ -1752,10 +1752,11 @@ local function startLow()
     if LowGfx.active then return end
     LowGfx.retreat = nil
     LowGfx.active = true
-    LowGfx.settleUntil = os.clock() + 2
-    task.defer(function()
+    LowGfx.settleUntil = 0
+    LowGfx.loadDeadline = os.clock() + 2.5
+    pcall(applyLowEnv)
+    do
         if not alive or not LowGfx.active then return end
-        pcall(applyLowEnv)
         if DeepScan and DeepScan.done and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and LowGfx.applyDeepScanResults then
             pcall(LowGfx.applyDeepScanResults)
             LowGfx.sweeping = true
@@ -1775,7 +1776,7 @@ local function startLow()
         else
             sweep()
         end
-    end)
+    end
 end
 
 local function stopLow(immediate)
@@ -1791,7 +1792,7 @@ local function stopLow(immediate)
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
     pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
-    restoreAllMods(immediate)
+    restoreAllMods(true)
     pcall(restoreRobloxGfxLevel)
     if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
     State.gfxLevel = "AUTO"
