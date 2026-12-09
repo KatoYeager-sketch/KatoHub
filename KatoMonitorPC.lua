@@ -512,6 +512,7 @@ local function setGraySky(on)
             LowGfx.GrayCreatedSky = s
         end
         clearGrayConns()
+        enforceGraySkyObjects()
         local myGrayToken = LowGfx.grayLoopToken
         local gTop = Color3.fromRGB(108, 110, 114)
         local gBot = Color3.fromRGB(92, 94, 98)
@@ -581,7 +582,6 @@ local function setGraySky(on)
             end)
             LowGfx.grayUpdating = false
         end)
-        enforceGraySkyObjects()
     else
         restoreAllGraySky()
     end
@@ -1105,6 +1105,8 @@ end
 LowGfx.CharCacheV = setmetatable({}, { __mode = "k" })
 LowGfx.CharCacheT = setmetatable({}, { __mode = "k" })
 local function charModel(inst)
+    local lc = LocalPlayer.Character
+    if lc and inst:IsDescendantOf(lc) then return lc end
     local p = inst.Parent
     local now = os.clock()
     while p and p ~= workspace do
@@ -1378,7 +1380,7 @@ function LowGfx.plasticize(inst, mat, sc)
     end
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
     if wasGlow or State.plasticSkills then
-        if wasGlow then
+        if wasGlow and (not inst.CanCollide or charModel(inst) ~= nil) then
             local h, sat, v = inst.Color:ToHSV()
             if v > 0.15 and v < 0.999 then
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
@@ -1461,8 +1463,13 @@ local function reduce(inst)
         return
     end
     if cls == "Accessory" then
+        local lc = LocalPlayer.Character
+        if (lc and inst:IsDescendantOf(lc)) or (cachedChar and inst:IsDescendantOf(cachedChar)) then
+            Done[inst] = true
+            return
+        end
         local m = charModel(inst)
-        if m and m ~= (cachedChar or LocalPlayer.Character) then
+        if m and m ~= lc and m ~= cachedChar and Players:GetPlayerFromCharacter(m) ~= LocalPlayer then
             Done[inst] = true
             State.stripped = State.stripped + 1
             setProp(inst, "Parent", nil)
@@ -2554,6 +2561,8 @@ local DeepScan = {
     n = 0,
 }
 
+local DEEPSCAN_CACHE_FILE = "KatoMonitorDeepScan_Cache.json"
+
 function LowGfx.saveDeepScanCache()
     DeepScan.savedCache = {
         total = DeepScan.total,
@@ -2563,6 +2572,42 @@ function LowGfx.saveDeepScanCache()
         targets = DeepScan.targets,
         n = DeepScan.n,
     }
+    if type(writefile) == "function" then
+        pcall(function()
+            writefile(DEEPSCAN_CACHE_FILE, HttpService:JSONEncode({
+                done = true,
+                total = DeepScan.total,
+                models = DeepScan.models,
+                fx = DeepScan.fx,
+                tex = DeepScan.tex,
+            }))
+        end)
+    end
+end
+
+function LowGfx.loadDeepScanCache()
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then return false end
+    local okEx, exists = pcall(isfile, DEEPSCAN_CACHE_FILE)
+    if not okEx or not exists then return false end
+    local okR, raw = pcall(readfile, DEEPSCAN_CACHE_FILE)
+    if not okR or type(raw) ~= "string" or raw == "" then return false end
+    local okJ, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not okJ or type(data) ~= "table" or not data.done then return false end
+    DeepScan.done = true
+    DeepScan.scanning = false
+    DeepScan.total = tonumber(data.total) or 0
+    DeepScan.models = tonumber(data.models) or 0
+    DeepScan.fx = tonumber(data.fx) or 0
+    DeepScan.tex = tonumber(data.tex) or 0
+    DeepScan.savedCache = {
+        total = DeepScan.total,
+        models = DeepScan.models,
+        fx = DeepScan.fx,
+        tex = DeepScan.tex,
+        targets = {},
+        n = 0,
+    }
+    return true
 end
 
 LowGfx.deepApplyToken = 0
@@ -2681,7 +2726,9 @@ function LowGfx.startDeepScan()
                 DeepScan.scanning = false
                 DeepScan.done = true
                 LowGfx.saveDeepScanCache()
-                if State.enabled and LowGfx.active then
+                if State.enabled and not State.lowGfx and setLowGfx then
+                    pcall(setLowGfx, true)
+                elseif State.enabled and LowGfx.active then
                     pcall(applyLowEnv)
                 end
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
@@ -2976,8 +3023,9 @@ LowGfx.btnDeepScan = makeButton("Quét toàn game", 0, 210, 142, 38, LowGfx.star
 LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 146, 210, 142, 38, function()
     State.plasticSkills = not State.plasticSkills
     if LowGfx.active and State.enabled then
-        stopLow(false)
-        startLow()
+        if State.plasticSkills then
+            sweep()
+        end
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
@@ -3479,7 +3527,7 @@ LowGfx.loadSavedSettings()
 if State.autoLoad then pcall(queueAutoLoad) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
 task.delay(1.8, function() if alive then LowGfx.startModeScan() end end)
-task.delay(2.8, function() if alive then LowGfx.startDeepScan() end end)
+LowGfx.loadDeepScanCache()
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
