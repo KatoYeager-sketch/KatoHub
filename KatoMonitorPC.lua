@@ -26,10 +26,10 @@ local CONFIG = {
     CLEAN = { WINDOW = 8, MAX_WINDOW = 30, COOLDOWN = 30 },
 
     LOW = {
-        BUDGET = 32,
-        SWEEP_BUDGET = 45,
+        BUDGET = 28,
+        SWEEP_BUDGET = 40,
         FRAME_TIME_BUDGET = 0.00075,
-        LOW_FPS_BUDGET = 0.0004,
+        LOW_FPS_BUDGET = 0.00035,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
@@ -753,7 +753,7 @@ end
 local function processRestoreQueue()
     if not LowGfx.restoring then return end
     local rq = LowGfx.restoreQueue
-    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.003 or 0.006
+    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.006 or 0.012
     local t0 = os.clock()
     local n = 0
     while LowGfx.restoreHead <= LowGfx.restoreTail do
@@ -766,7 +766,7 @@ local function processRestoreQueue()
             pcall(restoreOneMod, obj, props)
         end
         n = n + 1
-        if n >= 2000 or (os.clock() - t0) >= budgetTime then break end
+        if n >= 4000 or (os.clock() - t0) >= budgetTime then break end
     end
     if LowGfx.restoreHead > LowGfx.restoreTail then
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
@@ -1034,8 +1034,8 @@ applyLowEnv = function()
     setProp(Lighting, "EnvironmentSpecularScale", 0)
     if not State.graySky then
         pcall(function()
-            if Lighting.Brightness > 1.15 then setProp(Lighting, "Brightness", 1.15) end
-            if Lighting.ExposureCompensation > -0.1 then setProp(Lighting, "ExposureCompensation", -0.1) end
+            if Lighting.Brightness > 0.75 then setProp(Lighting, "Brightness", 0.75) end
+            if Lighting.ExposureCompensation > -0.35 then setProp(Lighting, "ExposureCompensation", -0.35) end
         end)
     end
 
@@ -1133,10 +1133,26 @@ local function nameHasKeyword(name, list)
     return hit
 end
 
+local SELF_BODY_PARTS = {
+    Head = true, Torso = true, ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true,
+    UpperTorso = true, LowerTorso = true, LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
+    RightUpperArm = true, RightLowerArm = true, RightHand = true,
+    LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true,
+    RightUpperLeg = true, RightLowerLeg = true, RightFoot = true,
+    HumanoidRootPart = true,
+}
+local function isSelfBodyPart(inst)
+    return SELF_BODY_PARTS[inst.Name] == true and inst.Parent == (cachedChar or LocalPlayer.Character)
+end
 local function skipObject(inst)
     if not CONFIG.LOW.INCLUDE_SELF then
         local c = cachedChar or LocalPlayer.Character
-        if c and inst:IsDescendantOf(c) then return true end
+        if c and inst:IsDescendantOf(c) then
+            if isSelfBodyPart(inst) or inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic") or inst:FindFirstAncestorOfClass("Accessory") then
+                return true
+            end
+            return false
+        end
     end
     if not CONFIG.LOW.INCLUDE_PLAYERS then
         local m = charModel(inst)
@@ -1350,6 +1366,15 @@ local function reduce(inst)
         State.stripped = State.stripped + 1
         return
     end
+    if cls == "Accessory" then
+        local m = charModel(inst)
+        if m and not Players:GetPlayerFromCharacter(m) then
+            Done[inst] = true
+            State.stripped = State.stripped + 1
+            setProp(inst, "Parent", nil)
+        end
+        return
+    end
     local rule = CONFIG.STRIP[cls]
     if rule then
         if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
@@ -1367,7 +1392,9 @@ local function reduce(inst)
     if inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if skipObject(inst) then return end
         local isBoss = isSpecialBossObject(inst)
-        local isCharPart = charModel(inst) ~= nil
+        local cm = charModel(inst)
+        local isCharPart = cm ~= nil
+        local isPlayerChar = cm ~= nil and Players:GetPlayerFromCharacter(cm) ~= nil
         local isWaterFx = (not isCharPart) and (not inst.CanCollide) and nameHasKeyword(inst.Name, CONFIG.WATER_FX_KEYWORDS)
         local isWaterSurf = nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS)
         if isWaterFx then
@@ -1393,7 +1420,7 @@ local function reduce(inst)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and not isCharPart then
+                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) then
                     setProp(inst, "TextureID", "")
                 end
                 pcall(function()
@@ -1409,7 +1436,8 @@ local function reduce(inst)
             State.parts = State.parts + 1
         end
     elseif inst:IsA("DataModelMesh") then
-        if not skipObject(inst) and not charModel(inst) then
+        local cm2 = charModel(inst)
+        if not skipObject(inst) and (not cm2 or not Players:GetPlayerFromCharacter(cm2) or not isSelfBodyPart(inst)) then
             pcall(function()
                 if inst:IsA("FileMesh") and inst.TextureId ~= "" then
                     setProp(inst, "TextureId", "")
@@ -1583,13 +1611,13 @@ local function processQueue()
         itemBudget = 12
         sweepBudget = 16
     elseif curFps >= 90 then
-        budgetTime = 0.00045
-        itemBudget = 18
-        sweepBudget = 16
-    elseif curFps >= 55 then
         budgetTime = 0.0006
-        itemBudget = 24
+        itemBudget = 22
         sweepBudget = 24
+    elseif curFps >= 55 then
+        budgetTime = 0.00075
+        itemBudget = 28
+        sweepBudget = 32
     end
     if os.clock() < (LowGfx.settleUntil or 0) then
         budgetTime = budgetTime * 0.5
@@ -1634,65 +1662,15 @@ LowGfx.addedBurstFrame = 0
 LowGfx.addedBurstCount = 0
 
 local function onAdded(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
-    local nowClock = os.clock()
-    if nowClock - LowGfx.addedBurstFrame > 0.016 then
-        LowGfx.addedBurstFrame = nowClock
-        LowGfx.addedBurstCount = 0
-    end
-    LowGfx.addedBurstCount = LowGfx.addedBurstCount + 1
+    if not LowGfx.active or Done[inst] or Counted[inst] then return end
     local cls = inst.ClassName
-    if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Highlight" or cls == "Sparkles" then
-        Done[inst] = true
-        if inst.Enabled then setProp(inst, "Enabled", false) end
-        if cls == "Highlight" then
-            setProp(inst, "FillTransparency", 1)
-            setProp(inst, "OutlineTransparency", 1)
-        elseif cls ~= "Sparkles" and inst.Brightness ~= 0 then
-            setProp(inst, "Brightness", 0)
+    if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
+    if CONFIG.EFFECT[cls] or CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" then
+        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
+            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+            LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
-        State.stripped = State.stripped + 1
-    elseif cls == "Explosion" then
-        Done[inst] = true
-        if inst.Visible then setProp(inst, "Visible", false) end
-        State.stripped = State.stripped + 1
-    elseif CONFIG.EFFECT[cls] then
-        Done[inst] = true
-        LowGfx.treatEffect(inst)
-        State.stripped = State.stripped + 1
-    elseif CONFIG.STRIP[cls] and (State.mode == "Combat" or State.plasticSkills) then
-        if (cls == "Decal" or cls == "Texture") and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
-            Done[inst] = true
-        elseif not skipObject(inst) then
-            Done[inst] = true
-            State.stripped = State.stripped + 1
-            setProp(inst, CONFIG.STRIP[cls][1], CONFIG.STRIP[cls][2])
-        end
-    elseif (State.mode == "Combat" or State.plasticSkills) and inst:IsA("DataModelMesh") then
-        local okV, vc = pcall(LowGfx.rawGet, inst, "VertexColor")
-        if okV and typeof(vc) == "Vector3" and (vc.X > 1 or vc.Y > 1 or vc.Z > 1) then
-            setProp(inst, "VertexColor", Vector3.new(math.min(vc.X, 1), math.min(vc.Y, 1), math.min(vc.Z, 1)))
-        end
-    elseif LowGfx.addedBurstCount > 40 and inst:IsA("BasePart") and inst.CanCollide and not inst:IsA("Terrain") then
-        LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
-        LowGfx.fastQueue[LowGfx.fastTail] = inst
-    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and (State.mode == "Combat" or State.plasticSkills or inst.Material == Enum.Material.Neon) then
-        local selfSkill = (State.plasticSkills or inst.Material == Enum.Material.Neon) and (not inst:FindFirstAncestorOfClass("Accessory")) and (not inst.CanCollide)
-        if selfSkill or not skipObject(inst) then
-            local mat = isSpecialBossObject(inst) and Enum.Material.Plastic or Enum.Material.SmoothPlastic
-            LowGfx.plasticize(inst, mat)
-            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
-            if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" and (State.plasticSkills or inst.CanCollide) and (not charModel(inst)) then
-                setProp(inst, "TextureID", "")
-            end
-            Counted[inst] = true
-            State.parts = State.parts + 1
-        end
-    elseif State.mode == "Combat" then
-        LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
-        LowGfx.fastQueue[LowGfx.fastTail] = inst
-    else
+    elseif LowGfx.tail - LowGfx.head < 25000 then
         push(inst)
     end
 end
@@ -1709,7 +1687,7 @@ local function startClean(ram)
     State.lastClean[key] = os.date("%H:%M:%S")
     pcall(pruneMods)
     if type(collectgarbage) == "function" then
-        pcall(collectgarbage, "step", 250)
+        pcall(collectgarbage, "step", 40)
     end
     if not LowGfx.sweeping and LowGfx.head > LowGfx.tail and not (DeepScan and DeepScan.done) then
         sweep()
@@ -1737,8 +1715,20 @@ local function startLow()
         pcall(applyLowEnv)
         if DeepScan and DeepScan.done and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and LowGfx.applyDeepScanResults then
             pcall(LowGfx.applyDeepScanResults)
+            LowGfx.sweeping = true
+            for _, folderName in ipairs({ "Enemies", "Characters" }) do
+                local f = workspace:FindFirstChild(folderName)
+                if f then push(f); pushScan(f) end
+            end
+            if LocalPlayer.Character then push(LocalPlayer.Character); pushScan(LocalPlayer.Character) end
         elseif DeepScan and DeepScan.done and #DeepScan.targets > 0 and LowGfx.applyDeepScanResults then
             pcall(LowGfx.applyDeepScanResults)
+            LowGfx.sweeping = true
+            for _, folderName in ipairs({ "Enemies", "Characters" }) do
+                local f = workspace:FindFirstChild(folderName)
+                if f then push(f); pushScan(f) end
+            end
+            if LocalPlayer.Character then push(LocalPlayer.Character); pushScan(LocalPlayer.Character) end
         else
             sweep()
         end
@@ -1754,6 +1744,7 @@ local function stopLow(immediate)
     Done = setmetatable({}, { __mode = "k" })
     Counted = setmetatable({}, { __mode = "k" })
     LowGfx.deepApplyToken = (LowGfx.deepApplyToken or 0) + 1
+    LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
     pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
@@ -1818,7 +1809,7 @@ end
 ENV.BF_Monitor = { Destroy = destroy, State = State }
 
 track(workspace.DescendantAdded:Connect(function(inst)
-    if LowGfx.active then pcall(onAdded, inst) end
+    if LowGfx.active then onAdded(inst) end
 end))
 
 track(Lighting.ChildAdded:Connect(function(e)
@@ -1848,7 +1839,11 @@ end
 
 track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
     if alive and State.graySky then
-        pcall(applyGrayLightingFloor)
+        local nowC = os.clock()
+        if nowC - (LowGfx.lastGrayClock or 0) >= 0.5 then
+            LowGfx.lastGrayClock = nowC
+            pcall(applyGrayLightingFloor)
+        end
     end
 end))
 
@@ -1870,13 +1865,17 @@ do
             frames, last = 0, now
             if LowGfx.fpsHud and State.uiHidden then
                 local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
-                local curR = LowGfx.lastRam or currentRam()
+                local curR = LowGfx.lastRam or 0
                 local k = State.level
                 local th = State.levels[k]
                 local rc = curR >= th and "#f87171" or "#4ade80"
                 local pg = currentPing()
                 local pc = pg < 100 and "#4ade80" or (pg < 200 and "#fbbf24" or "#f87171")
-                LowGfx.fpsHud.Text = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d MB</font> | PING: <font color="%s">%d ms</font>'):format(fc, State.fps, k, rc, curR, pc, pg)
+                local hudTxt = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d MB</font> | PING: <font color="%s">%d ms</font>'):format(fc, State.fps, k, rc, curR, pc, pg)
+                if hudTxt ~= LowGfx.lastHudTxt then
+                    LowGfx.lastHudTxt = hudTxt
+                    LowGfx.fpsHud.Text = hudTxt
+                end
             end
         end
         if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
@@ -2235,7 +2234,7 @@ function LowGfx.applyDeepScanResults()
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
             local elapsed = os.clock() - tStart
             local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0003 or 0.00055)
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0004 or 0.0012)
             while i <= targetIdx and os.clock() < deadline do
                 local inst = targets[i]
                 i = i + 1
@@ -3278,9 +3277,6 @@ function LowGfx.startMainLoop()
             else
                 Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
             end
-            if type(collectgarbage) == "function" then
-                pcall(collectgarbage, "step", 200)
-            end
             if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
                 pcall(startClean, ram)
             end
@@ -3290,7 +3286,8 @@ function LowGfx.startMainLoop()
             Clean.autoHudFreed = 0
         end
 
-        if State.graySky then
+        if State.graySky and tick() - (LowGfx.lastGrayEnforce or 0) >= 5 then
+            LowGfx.lastGrayEnforce = tick()
             pcall(enforceGraySkyObjects)
         end
 
