@@ -281,6 +281,7 @@ end
 CONFIG.SKY_GRAY_PROPS = {
     "CelestialBodiesShown", "StarCount",
     "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp",
+    "SunTextureId", "MoonTextureId", "SunAngularSize", "MoonAngularSize",
 }
 CONFIG.ATM_GRAY_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
 
@@ -482,6 +483,8 @@ local function restoreAllGraySky()
     LowGfx.grayUpdating = false
     if LowGfx.active and applyLowEnv then
         pcall(applyLowEnv)
+    elseif LowGfx.OrigEnv and LowGfx.restoreOrigEnv then
+        pcall(LowGfx.restoreOrigEnv)
     end
 end
 
@@ -884,6 +887,7 @@ end
 local function restoreRobloxGfxLevel()
     if not LowGfx.gfxTouched then return end
     LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
+    local myTok = LowGfx.gfxApplyToken
     local savedAuto = (OrigSavedQuality ~= nil) and (OrigSavedQuality == Enum.SavedQualitySetting.Automatic)
     if OrigSavedQuality ~= nil then
         pcall(function()
@@ -902,7 +906,19 @@ local function restoreRobloxGfxLevel()
             end
         end)
     end
-    LowGfx.gfxTouched = false
+    task.delay(0.05, function()
+        if not alive or LowGfx.active or myTok ~= LowGfx.gfxApplyToken then return end
+        local rs2 = renderingSettings()
+        if rs2 then
+            pcall(function()
+                local target = savedAuto and Enum.QualityLevel.Automatic or OrigRenderQuality
+                if target ~= nil and rs2.QualityLevel ~= target then
+                    rs2.QualityLevel = target
+                end
+            end)
+        end
+        LowGfx.gfxTouched = false
+    end)
 end
 
 LowGfx.OrigEnv = nil
@@ -970,6 +986,23 @@ function LowGfx.restoreOrigEnv()
         end
     end
     LowGfx.OrigEnv = nil
+end
+
+function LowGfx.restoreEnvModsNow()
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    local cam = workspace.CurrentCamera
+    for obj, props in pairs(Mods) do
+        if obj == Lighting or obj == terrain or obj == LowGfx.rsRef or (obj and (obj.Parent == Lighting or obj.Parent == cam or obj.Parent == terrain)) then
+            pcall(restoreOneMod, obj, props)
+            Mods[obj] = nil
+        end
+    end
+    for obj, props in pairs(LowGfx.Restoring) do
+        if obj == Lighting or obj == terrain or obj == LowGfx.rsRef or (obj and (obj.Parent == Lighting or obj.Parent == cam or obj.Parent == terrain)) then
+            pcall(restoreOneMod, obj, props)
+            LowGfx.Restoring[obj] = nil
+        end
+    end
 end
 
 LowGfx.postLocks = LowGfx.postLocks or setmetatable({}, { __mode = "k" })
@@ -1720,7 +1753,9 @@ local function stopLow(immediate)
     clearQueue()
     Done = setmetatable({}, { __mode = "k" })
     Counted = setmetatable({}, { __mode = "k" })
+    LowGfx.deepApplyToken = (LowGfx.deepApplyToken or 0) + 1
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
+    pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
     restoreAllMods(immediate)
     pcall(restoreRobloxGfxLevel)
@@ -2200,7 +2235,7 @@ function LowGfx.applyDeepScanResults()
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
             local elapsed = os.clock() - tStart
             local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 22) and 0.0009 or 0.0025)
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0003 or 0.00055)
             while i <= targetIdx and os.clock() < deadline do
                 local inst = targets[i]
                 i = i + 1
@@ -2261,8 +2296,8 @@ function LowGfx.startDeepScan()
             local dsScale = LowGfx.scale()
             local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.00035 or 0.00075)
             local processed = 0
-            local maxBatch = math.max(8, math.floor(48 * dsScale))
-            if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 15 then maxBatch = 0 end
+            local maxBatch = math.max(10, math.floor(65 * dsScale))
+            if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 20 then maxBatch = 0 end
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
                 local inst = bfs[head]
@@ -2290,17 +2325,13 @@ function LowGfx.startDeepScan()
                             end
                         end
                     end
-                    if LowGfx.active and State.enabled then
-                        if inst.Parent == Lighting then
-                            pcall(muteLightingChild, inst)
-                        elseif not Done[inst] and not Counted[inst] then
-                            push(inst)
-                        end
+                    if LowGfx.active and State.enabled and inst.Parent == Lighting then
+                        pcall(muteLightingChild, inst)
                     end
                 end
             end
 
-            if head > tail and dt >= DeepScan.duration then
+            if head > tail then
                 DeepScan.scanning = false
                 DeepScan.done = true
                 LowGfx.saveDeepScanCache()
@@ -2319,7 +2350,7 @@ function LowGfx.startDeepScan()
                 lastUiT = dt
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            task.wait(0.04)
+            RunService.Heartbeat:Wait()
         end
     end)
 end
@@ -3125,17 +3156,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
     local deepLine
     if DeepScan.scanning then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.YELLOW, ("Đang quét (còn %ds)..."):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))))
+        deepLine = "Quét toàn game: " .. col(LowGfx.YELLOW, ("Đang quét (%.0fs)..."):format(DeepScan.elapsed))
     elseif DeepScan.done then
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
+        deepLine = "Quét toàn game: " .. col(LowGfx.GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
     else
-        deepLine = "Quét toàn game (" .. DeepScan.duration .. "s): " .. col(LowGfx.GRAY, "Chờ quét")
+        deepLine = "Quét toàn game: " .. col(LowGfx.GRAY, "Chờ quét")
     end
 
     LowGfx.cachedGuideNotes = LowGfx.cachedGuideNotes or table.concat({
         "",
         col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game gây lag/drop FPS (chỉ thu thập mục tiêu nhẹ 0.45ms/bước, đẩy vào hàng đợi thay vì reduce đồng bộ) và tốc độ 400% trong 10 giây, quét xong mới hiện chữ Xong và tổng số mục đã quét; hoàn trả tính năng Bầu trời xám gốc, tắt là khôi phục bầu trời cũ ngay lập tức; xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; thêm cảnh báo nổi bật khi RAM vượt ngưỡng; sửa lỗi bấm OFF Giảm đồ họa trả đúng cài đặt gốc; giữ nguyên chức năng gốc và đảm bảo dưới 200 biến local cấp cao.",
+        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ; sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; thêm cảnh báo nổi bật khi RAM vượt ngưỡng; đảm bảo dưới 200 biến local cấp cao.",
         col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
         col(LowGfx.BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
         col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
@@ -3171,7 +3202,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     LowGfx.btnMode.BackgroundColor3 = C.sel
     LowGfx.btnScanMode.Text = ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)"
     LowGfx.btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
-    LowGfx.btnDeepScan.Text = DeepScan.scanning and ("Quét toàn game (%ds)"):format(math.max(0, math.ceil(DeepScan.duration - DeepScan.elapsed))) or "Quét toàn game"
+    LowGfx.btnDeepScan.Text = DeepScan.scanning and ("Đang quét (%.0fs)"):format(DeepScan.elapsed) or "Quét toàn game"
     LowGfx.btnDeepScan.BackgroundColor3 = DeepScan.scanning and C.reset or C.btn
     if LowGfx.btnPlasticize then
         LowGfx.btnPlasticize.Text = "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF")
