@@ -1149,7 +1149,7 @@ local function skipObject(inst)
     if not CONFIG.LOW.INCLUDE_SELF then
         local c = cachedChar or LocalPlayer.Character
         if c and inst:IsDescendantOf(c) then
-            if isSelfBodyPart(inst) or inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic") or (not State.plasticSkills and inst:FindFirstAncestorOfClass("Accessory")) then
+            if isSelfBodyPart(inst) or inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic") or inst:FindFirstAncestorOfClass("Accessory") then
                 return true
             end
             return false
@@ -1339,7 +1339,7 @@ function LowGfx.plasticize(inst, mat, sc)
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
             end
         end
-        if not inst.CanCollide then
+        if State.plasticSkills or not inst.CanCollide then
             LowGfx.lockPlastic(inst)
         end
     end
@@ -1376,7 +1376,7 @@ local function reduce(inst)
     end
     if cls == "Accessory" then
         local m = charModel(inst)
-        if m and not Players:GetPlayerFromCharacter(m) then
+        if m and m ~= (cachedChar or LocalPlayer.Character) then
             Done[inst] = true
             State.stripped = State.stripped + 1
             setProp(inst, "Parent", nil)
@@ -1406,12 +1406,12 @@ local function reduce(inst)
     end
     if inst:IsA("BasePart") and not inst:IsA("Terrain") then
         if skipObject(inst) then return end
-        local isBoss = isSpecialBossObject(inst)
         local cm = charModel(inst)
         local isCharPart = cm ~= nil
         local isPlayerChar = cm ~= nil and Players:GetPlayerFromCharacter(cm) ~= nil
+        local isBoss = (not isPlayerChar) and isSpecialBossObject(inst) or false
         local isWaterFx = (not isCharPart) and (not inst.CanCollide) and nameHasKeyword(inst.Name, CONFIG.WATER_FX_KEYWORDS)
-        local isWaterSurf = nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS)
+        local isWaterSurf = (not isCharPart) and nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) or false
         if isWaterFx then
             if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
@@ -1455,7 +1455,7 @@ local function reduce(inst)
                 end
             end)
         end
-    elseif inst:IsA("Model") and not Players:GetPlayerFromCharacter(inst) then
+    elseif State.mode == "Scenery" and inst:IsA("Model") then
         pcall(function()
             if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
                 setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
@@ -1624,13 +1624,13 @@ local function processQueue()
         itemBudget = 12
         sweepBudget = 16
     elseif curFps >= 90 then
-        budgetTime = 0.00045
-        itemBudget = 16
-        sweepBudget = 18
+        budgetTime = 0.00032
+        itemBudget = 12
+        sweepBudget = 12
     elseif curFps >= 55 then
-        budgetTime = 0.0006
-        itemBudget = 20
-        sweepBudget = 24
+        budgetTime = 0.0004
+        itemBudget = 14
+        sweepBudget = 16
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
         budgetTime = (curFps > 0 and curFps < 30) and 0.002 or 0.005
@@ -1703,12 +1703,7 @@ local function onAdded(inst)
         if inst.Visible then setProp(inst, "Visible", false) end
         State.stripped = State.stripped + 1
         return
-    elseif CONFIG.EFFECT[cls] then
-        Done[inst] = true
-        LowGfx.treatEffect(inst)
-        State.stripped = State.stripped + 1
-        return
-    elseif CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" then
+    elseif CONFIG.EFFECT[cls] or CONFIG.STRIP[cls] or cls == "Accessory" or cls == "MeshPart" or cls == "SpecialMesh" or cls == "FileMesh" or (State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain")) then
         if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
@@ -2933,33 +2928,6 @@ new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.fpsHud)
 new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1.2, Transparency = 0.45 }, LowGfx.fpsHud)
 new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, LowGfx.fpsHud)
 
-LowGfx.ramAlertHud = new("TextLabel", {
-    Name = "RamAlertHud",
-    AnchorPoint = Vector2.new(1, 1),
-    Position = UDim2.new(1, -14, 1, -14),
-    Size = UDim2.fromOffset(0, 0),
-    AutomaticSize = Enum.AutomaticSize.XY,
-    BackgroundColor3 = Color3.fromRGB(95, 14, 20),
-    BackgroundTransparency = 0.12,
-    BorderSizePixel = 0,
-    Font = Enum.Font.SourceSansBold,
-    TextSize = 15,
-    RichText = true,
-    TextColor3 = C.text,
-    TextXAlignment = Enum.TextXAlignment.Right,
-    Text = "",
-    Visible = false,
-    Active = false,
-    Selectable = false,
-    ZIndex = 90,
-}, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.ramAlertHud)
-new("UIStroke", { Color = Color3.fromRGB(255, 78, 78), Thickness = 2.2, Transparency = 0.05 }, LowGfx.ramAlertHud)
-new("UIPadding", {
-    PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
-    PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
-}, LowGfx.ramAlertHud)
-
 track(UserInputService.InputBegan:Connect(function(input)
     if (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) and LowGfx.isPosInGfxDropdown(input.Position) then
         LowGfx.activeGfxLockInputs[input] = true
@@ -3175,20 +3143,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d MB"):format(r)), col(pc, ("%d ms"):format(pg)))
         end
     end
-    if LowGfx.ramAlertHud then
-        local showAlert = (r >= th)
-        LowGfx.ramAlertHud.Visible = showAlert
-        if showAlert then
-            local freedNow = Clean.active and Clean.gain or Clean.autoHudFreed
-            local line2 = LowGfx.active
-                and (col(LowGfx.YELLOW, "Đang tự động dọn RAM: ") .. col(LowGfx.GREEN, ("+%.1f MB"):format(math.max(0, freedNow))))
-                or col(LowGfx.YELLOW, "Khuyên dùng: Bật Giảm đồ họa để hạ RAM")
-            LowGfx.ramAlertHud.Text = ("%s\n%s"):format(
-                col(LowGfx.RED, ("⚠ CẢNH BÁO RAM VƯỢT NGƯỠNG (%s): %d / %d MB"):format(key, r, th)),
-                line2
-            )
-        end
-    end
+
 
     if State.uiHidden then return end
     local hotkeyNotes = table.concat({
@@ -3219,7 +3174,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     LowGfx.cachedGuideNotes = LowGfx.cachedGuideNotes or table.concat({
         "",
         col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ; sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; thêm cảnh báo nổi bật khi RAM vượt ngưỡng; đảm bảo dưới 200 biến local cấp cao.",
+        col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ; sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
         col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
         col(LowGfx.BLUE, "• Scenery:") .. " Khi bật sẽ giảm đồ họa toàn diện, xóa bớt các hiệu ứng chiêu thức của 1 số vũ khí, phù hợp khi FARM/TREO FARM.",
         col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
