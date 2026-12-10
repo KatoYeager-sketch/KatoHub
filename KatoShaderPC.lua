@@ -39,31 +39,31 @@ local PRESETS = {
         envDiff = 0.22, envSpec = 0.16, dof = false, autoFog = false,
     },
     [1] = {
-        bright = 1.74, exposure = -0.06, sat = 0.06, contrast = 0.18,
+        bright = 1.80, exposure = -0.04, sat = 0.08, contrast = 0.20,
         bloom = 0.07, bloomSize = 12, bloomThr = 2.25, rays = 0.04, raysSpread = 0.64,
         tint = Color3.fromRGB(252, 253, 255), warm = Color3.fromRGB(255, 247, 234), warmMix = 0.06,
         sunGold = Color3.fromRGB(255, 230, 174), sunMix = 0.10, glare = 0.03,
-        ambient = Color3.fromRGB(88, 98, 118), ambMix = 0.14,
-        atmDensity = 0.10, atmOffset = 0.08, atmHaze = 0.46, shadowSoft = 0.12,
-        envDiff = 0.72, envSpec = 0.10, dof = false, autoFog = true,
+        ambient = Color3.fromRGB(78, 88, 108), ambMix = 0.14,
+        atmDensity = 0.10, atmOffset = 0.08, atmHaze = 0.46, shadowSoft = 0.10,
+        envDiff = 0.44, envSpec = 0.24, dof = false, autoFog = true,
     },
     [2] = {
-        bright = 1.84, exposure = -0.04, sat = 0.10, contrast = 0.23,
+        bright = 1.90, exposure = -0.02, sat = 0.12, contrast = 0.25,
         bloom = 0.09, bloomSize = 14, bloomThr = 2.10, rays = 0.06, raysSpread = 0.70,
         tint = Color3.fromRGB(253, 252, 250), warm = Color3.fromRGB(255, 243, 222), warmMix = 0.08,
         sunGold = Color3.fromRGB(255, 224, 154), sunMix = 0.14, glare = 0.05,
-        ambient = Color3.fromRGB(92, 102, 124), ambMix = 0.16,
-        atmDensity = 0.13, atmOffset = 0.10, atmHaze = 0.56, shadowSoft = 0.08,
-        envDiff = 0.85, envSpec = 0.14, dof = true, autoFog = true,
+        ambient = Color3.fromRGB(82, 92, 114), ambMix = 0.16,
+        atmDensity = 0.13, atmOffset = 0.10, atmHaze = 0.56, shadowSoft = 0.07,
+        envDiff = 0.56, envSpec = 0.32, dof = true, autoFog = true,
     },
     [3] = {
-        bright = 1.94, exposure = -0.02, sat = 0.14, contrast = 0.28,
+        bright = 2.00, exposure = 0.00, sat = 0.16, contrast = 0.30,
         bloom = 0.11, bloomSize = 16, bloomThr = 2.00, rays = 0.08, raysSpread = 0.76,
         tint = Color3.fromRGB(254, 251, 247), warm = Color3.fromRGB(255, 239, 212), warmMix = 0.10,
         sunGold = Color3.fromRGB(255, 220, 138), sunMix = 0.18, glare = 0.07,
-        ambient = Color3.fromRGB(96, 108, 132), ambMix = 0.18,
-        atmDensity = 0.16, atmOffset = 0.12, atmHaze = 0.66, shadowSoft = 0.05,
-        envDiff = 0.96, envSpec = 0.18, dof = true, autoFog = true,
+        ambient = Color3.fromRGB(86, 98, 122), ambMix = 0.18,
+        atmDensity = 0.16, atmOffset = 0.12, atmHaze = 0.66, shadowSoft = 0.04,
+        envDiff = 0.68, envSpec = 0.40, dof = true, autoFog = true,
     },
 }
 
@@ -705,11 +705,11 @@ local function applyAll()
     end
 
     if futureBoost > 0 then
-        b = b * (1 + futureBoost * 0.22) + futureBoost * 0.35
-        e = e + futureBoost * 0.14
-        contrastVal = contrastVal * futureMult + futureBoost * 0.03
-        satVal = satVal * futureMult + futureBoost * 0.04
-        bloomInt = math.clamp(bloomInt * futureMult, 0.08, 0.55)
+        b = b * (1 + futureBoost * 0.08) + futureBoost * 0.08
+        e = e + futureBoost * 0.03
+        contrastVal = contrastVal * (1 + futureBoost * 0.25) + futureBoost * 0.02
+        satVal = satVal * (1 + futureBoost * 0.20)
+        bloomInt = math.clamp(bloomInt * (1 + futureBoost * 0.25), 0.06, 0.24)
         bloomThrVal = math.max(1.22, bloomThrVal - futureBoost * 0.12)
         raysInt = raysInt * futureMult
         ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.85)
@@ -748,7 +748,7 @@ local function applyAll()
         local ambFloor = f.nightVision
             and (combat
                 and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(118, 128, 154), nightFactor)
-                or Color3.fromRGB(102, 108, 122):Lerp(Color3.fromRGB(114, 124, 150), nightFactor))
+                or Color3.fromRGB(52, 60, 80):Lerp(Color3.fromRGB(64, 76, 104), nightFactor))
             or (combat
                 and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(86, 102, 140), nightFactor)
                 or Color3.fromRGB(48, 56, 74):Lerp(Color3.fromRGB(44, 54, 78), nightFactor))
