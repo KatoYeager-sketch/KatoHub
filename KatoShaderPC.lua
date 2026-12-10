@@ -705,11 +705,11 @@ local function applyAll()
     end
 
     if futureBoost > 0 then
-        b = b * (1 + futureBoost * 0.08) + futureBoost * 0.08
-        e = e + futureBoost * 0.03
-        contrastVal = contrastVal * (1 + futureBoost * 0.25) + futureBoost * 0.02
-        satVal = satVal * (1 + futureBoost * 0.20)
-        bloomInt = math.clamp(bloomInt * (1 + futureBoost * 0.25), 0.06, 0.24)
+        b = b * (1 + futureBoost * 0.16) + futureBoost * 0.20
+        e = e + futureBoost * 0.08
+        contrastVal = contrastVal + futureBoost * 0.08
+        satVal = satVal + futureBoost * 0.07
+        bloomInt = math.clamp(bloomInt * (1 + futureBoost * 0.45), 0.08, 0.28)
         bloomThrVal = math.max(1.22, bloomThrVal - futureBoost * 0.12)
         raysInt = raysInt * futureMult
         ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.85)
