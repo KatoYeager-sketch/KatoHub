@@ -1415,7 +1415,7 @@ LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
     local curMat = inst.Material
-    if not inst.CanCollide and not LowGfx.isTransformPart(inst) and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) then
+    if not inst.CanCollide and not State.plasticSkills and not LowGfx.isTransformPart(inst) and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) then
         if curMat == Enum.Material.ForceField or curMat == Enum.Material.Glass or inst.Transparency >= 0.75 then
             return
         end
@@ -1423,6 +1423,8 @@ function LowGfx.plasticize(inst, mat, sc)
         if vv <= 0.15 and curMat == Enum.Material.Neon then
             return
         end
+    elseif State.plasticSkills and inst.Transparency >= 0.9 and not LowGfx.isTransformPart(inst) then
+        return
     end
     local wasGlow = LowGfx.GLOW_MATERIALS[curMat]
     if wasGlow and not State.plasticSkills then
@@ -1462,26 +1464,27 @@ LowGfx.TRANSFORM_KEYWORDS = {
 
 function LowGfx.isTransformPart(inst, cmOpt)
     if not inst or not inst:IsA("BasePart") then return false end
-    if inst:FindFirstAncestorOfClass("Tool") then return false end
-    if inst:FindFirstAncestor("Effects") or inst:FindFirstAncestor("VFX") or inst:FindFirstAncestor("FX") or inst:FindFirstAncestor("Debris") then
-        return false
-    end
     local cm = cmOpt or charModel(inst)
     if not cm then
         local c = cachedChar or LocalPlayer.Character
         if c and inst:IsDescendantOf(c) then cm = c end
     end
     if not cm then
-        if not nameHasKeyword(inst.Name, LowGfx.SKILL_FX_KEYWORDS) then
-            if nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) then return true end
-            local p = inst.Parent
-            if p and p ~= workspace and p:IsA("Model") and nameHasKeyword(p.Name, LowGfx.TRANSFORM_KEYWORDS) then
-                return true
-            end
+        if nameHasKeyword(inst.Name, LowGfx.SKILL_FX_KEYWORDS) then return false end
+        local p = inst.Parent
+        local hitKw = nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS)
+            or (p and p ~= workspace and p:IsA("Model") and nameHasKeyword(p.Name, LowGfx.TRANSFORM_KEYWORDS))
+        if not hitKw then return false end
+        if inst:FindFirstAncestor("Effects") or inst:FindFirstAncestor("VFX") or inst:FindFirstAncestor("FX") or inst:FindFirstAncestor("Debris") then
+            return false
         end
-        return false
+        return true
     end
     if isSelfBodyPart(inst) then return false end
+    if inst:FindFirstAncestorOfClass("Tool") then return false end
+    if inst:FindFirstAncestor("Effects") or inst:FindFirstAncestor("VFX") or inst:FindFirstAncestor("FX") or inst:FindFirstAncestor("Debris") then
+        return false
+    end
     if inst.Parent ~= cm and inst.Parent and inst.Parent:IsA("Model") then
         return true
     end
@@ -1611,7 +1614,6 @@ local function reduce(inst)
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
         elseif isBoss and State.mode ~= "Scenery" and not State.plasticSkills then
             if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
@@ -1834,10 +1836,10 @@ local function processQueue()
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
-    if curFps > 0 and curFps < 45 then
-        budgetTime = 0.00035
-        itemBudget = 10
-        sweepBudget = 6
+    if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > 0.025) then
+        budgetTime = 0.0003
+        itemBudget = 6
+        sweepBudget = 4
     elseif curFps >= 90 then
         budgetTime = 0.0008
         itemBudget = 28
@@ -1997,7 +1999,7 @@ local function onAdded(inst)
             LowGfx.sc = false
             if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
         elseif cls == "ParticleEmitter" then
-            local burst = LowGfx.addedBurstCount > 10
+            local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
                 local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8)
                 if burst then
@@ -2022,7 +2024,7 @@ local function onAdded(inst)
                 end
             end
         elseif cls == "Beam" or cls == "Trail" then
-            local burst = LowGfx.addedBurstCount > 10
+            local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
                 if burst then
                     if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
@@ -2067,7 +2069,18 @@ local function onAdded(inst)
             LowGfx.forceProp = prevForce
             return
         end
-        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 400 then
+        if State.plasticSkills and not inst.CanCollide and inst.Transparency < 0.9 and not isSelfBodyPart(inst) then
+            Done[inst] = true
+            Counted[inst] = true
+            State.parts = State.parts + 1
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            LowGfx.forceProp = prevForce
+            return
+        end
+        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 2500 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
@@ -3132,6 +3145,8 @@ LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function(
     State.plasticSkills = not State.plasticSkills
     if LowGfx.active and State.enabled then
         if State.plasticSkills then
+            Done = setmetatable({}, { __mode = "k" })
+            Counted = setmetatable({}, { __mode = "k" })
             sweep()
         end
     end
