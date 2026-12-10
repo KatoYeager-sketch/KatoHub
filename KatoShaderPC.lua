@@ -39,31 +39,31 @@ local PRESETS = {
         envDiff = 0.22, envSpec = 0.16, dof = false, autoFog = false,
     },
     [1] = {
-        bright = 1.94, exposure = -0.02, sat = 0.12, contrast = 0.15,
-        bloom = 0.08, bloomSize = 12, bloomThr = 2.20, rays = 0.05, raysSpread = 0.66,
-        tint = Color3.fromRGB(252, 252, 255), warm = Color3.fromRGB(255, 245, 228), warmMix = 0.08,
-        sunGold = Color3.fromRGB(255, 228, 164), sunMix = 0.12, glare = 0.04,
-        ambient = Color3.fromRGB(108, 118, 138), ambMix = 0.26,
-        atmDensity = 0.10, atmOffset = 0.08, atmHaze = 0.48, shadowSoft = 0.16,
-        envDiff = 0.62, envSpec = 0.22, dof = false, autoFog = true,
+        bright = 1.74, exposure = -0.06, sat = 0.06, contrast = 0.18,
+        bloom = 0.07, bloomSize = 12, bloomThr = 2.25, rays = 0.04, raysSpread = 0.64,
+        tint = Color3.fromRGB(252, 253, 255), warm = Color3.fromRGB(255, 247, 234), warmMix = 0.06,
+        sunGold = Color3.fromRGB(255, 230, 174), sunMix = 0.10, glare = 0.03,
+        ambient = Color3.fromRGB(88, 98, 118), ambMix = 0.14,
+        atmDensity = 0.10, atmOffset = 0.08, atmHaze = 0.46, shadowSoft = 0.12,
+        envDiff = 0.72, envSpec = 0.10, dof = false, autoFog = true,
     },
     [2] = {
-        bright = 2.06, exposure = 0.00, sat = 0.18, contrast = 0.20,
-        bloom = 0.10, bloomSize = 14, bloomThr = 2.05, rays = 0.07, raysSpread = 0.72,
-        tint = Color3.fromRGB(253, 251, 249), warm = Color3.fromRGB(255, 241, 216), warmMix = 0.10,
-        sunGold = Color3.fromRGB(255, 222, 144), sunMix = 0.16, glare = 0.06,
-        ambient = Color3.fromRGB(114, 124, 146), ambMix = 0.28,
-        atmDensity = 0.13, atmOffset = 0.10, atmHaze = 0.58, shadowSoft = 0.12,
-        envDiff = 0.76, envSpec = 0.28, dof = true, autoFog = true,
+        bright = 1.84, exposure = -0.04, sat = 0.10, contrast = 0.23,
+        bloom = 0.09, bloomSize = 14, bloomThr = 2.10, rays = 0.06, raysSpread = 0.70,
+        tint = Color3.fromRGB(253, 252, 250), warm = Color3.fromRGB(255, 243, 222), warmMix = 0.08,
+        sunGold = Color3.fromRGB(255, 224, 154), sunMix = 0.14, glare = 0.05,
+        ambient = Color3.fromRGB(92, 102, 124), ambMix = 0.16,
+        atmDensity = 0.13, atmOffset = 0.10, atmHaze = 0.56, shadowSoft = 0.08,
+        envDiff = 0.85, envSpec = 0.14, dof = true, autoFog = true,
     },
     [3] = {
-        bright = 2.18, exposure = 0.02, sat = 0.23, contrast = 0.24,
-        bloom = 0.12, bloomSize = 16, bloomThr = 1.95, rays = 0.09, raysSpread = 0.78,
-        tint = Color3.fromRGB(254, 250, 245), warm = Color3.fromRGB(255, 236, 204), warmMix = 0.12,
-        sunGold = Color3.fromRGB(255, 218, 128), sunMix = 0.20, glare = 0.08,
-        ambient = Color3.fromRGB(118, 130, 154), ambMix = 0.30,
-        atmDensity = 0.16, atmOffset = 0.12, atmHaze = 0.68, shadowSoft = 0.08,
-        envDiff = 0.90, envSpec = 0.34, dof = true, autoFog = true,
+        bright = 1.94, exposure = -0.02, sat = 0.14, contrast = 0.28,
+        bloom = 0.11, bloomSize = 16, bloomThr = 2.00, rays = 0.08, raysSpread = 0.76,
+        tint = Color3.fromRGB(254, 251, 247), warm = Color3.fromRGB(255, 239, 212), warmMix = 0.10,
+        sunGold = Color3.fromRGB(255, 220, 138), sunMix = 0.18, glare = 0.07,
+        ambient = Color3.fromRGB(96, 108, 132), ambMix = 0.18,
+        atmDensity = 0.16, atmOffset = 0.12, atmHaze = 0.66, shadowSoft = 0.05,
+        envDiff = 0.96, envSpec = 0.18, dof = true, autoFog = true,
     },
 }
 
@@ -751,7 +751,7 @@ local function applyAll()
                 or Color3.fromRGB(102, 108, 122):Lerp(Color3.fromRGB(114, 124, 150), nightFactor))
             or (combat
                 and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(86, 102, 140), nightFactor)
-                or Color3.fromRGB(68, 76, 94):Lerp(Color3.fromRGB(58, 68, 92), nightFactor))
+                or Color3.fromRGB(48, 56, 74):Lerp(Color3.fromRGB(44, 54, 78), nightFactor))
         if o.Ambient then put(Lighting, "Ambient", floorColor(o.Ambient:Lerp(targetAmb, ambMixVal), ambFloor)) end
         if o.OutdoorAmbient then put(Lighting, "OutdoorAmbient", floorColor(o.OutdoorAmbient:Lerp(targetAmb, ambMixVal), ambFloor)) end
         if o.ColorShift_Top then
@@ -795,11 +795,11 @@ local function applyAll()
         put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC) * futureMult, 0.16, 0.65))
         put(Lighting, "EnvironmentSpecularScale", math.clamp((p.envSpec - nightFactor * 0.02 + nvC * 0.5) * futureMult, 0.12, 0.55))
     elseif f.reflect then
-        local baseDiff = cfg.envReflect * 0.70 + p.envDiff * 0.55 + fpFactor * 0.06
-        local baseSpec = cfg.envReflect * 0.42 + p.envSpec * 0.35 + nightFactor * 0.04
-        local nvBoost = f.nightVision and (nightFactor * 0.06) or 0
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.08) + nvBoost) * futureMult, 0, 1))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.5) * futureMult, 0, 0.55))
+        local baseDiff = cfg.envReflect * 0.72 + p.envDiff * 0.58 + fpFactor * 0.06
+        local baseSpec = cfg.envReflect * 0.28 + p.envSpec * 0.32 + nightFactor * 0.02
+        local nvBoost = f.nightVision and (nightFactor * 0.05) or 0
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.06) + nvBoost) * futureMult, 0, 1))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.3) * futureMult, 0, 0.38))
     elseif o then
         pcall(function()
             if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
@@ -836,7 +836,7 @@ local function applyAll()
         Fx.bloom.Threshold = math.max(combat and 1.45 or 1.85, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.65) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
-        Fx.cc.Brightness = (combat and 0.02 or -0.005) + (f.nightVision and (nightFactor * 0.03) or 0) + ((not combat) and (fpFactor * 0.006) or (nightFactor * 0.015 + sunsetFactor * 0.01))
+        Fx.cc.Brightness = (combat and 0.02 or -0.015) + (f.nightVision and (nightFactor * 0.03) or 0) + ((not combat) and (fpFactor * 0.006) or (nightFactor * 0.015 + sunsetFactor * 0.01))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
         Fx.cc.Saturation = math.clamp(satVal, -1, 1)
         local tintCol = p.tint
