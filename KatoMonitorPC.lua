@@ -522,10 +522,14 @@ local function setGraySky(on)
             end
         end)
         local cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
-        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
-            if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
-            LowGfx.grayUpdating = true
-            pcall(function()
+        local gAmb = Color3.fromRGB(134, 136, 140)
+        local gOutAmb = Color3.fromRGB(160, 162, 166)
+        local tex = getGraySkyAsset()
+        local targetDens = (tex ~= "") and 0 or 0.45
+        local targetHaze = (tex ~= "") and 0 or 2.2
+        local skyFaces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+        local lastGrayStep = 0
+        local function grayStep()
                 if cachedTerrain and cachedTerrain.Parent then
                     for _, tc in ipairs(cachedTerrain:GetChildren()) do
                         if tc:IsA("Clouds") and tc.Enabled then
@@ -539,8 +543,6 @@ local function setGraySky(on)
                 if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
                 if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
                 if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
-                local gAmb = Color3.fromRGB(134, 136, 140)
-                local gOutAmb = Color3.fromRGB(160, 162, 166)
                 if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
                 if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
                 if LowGfx.GrayLightOrig then
@@ -549,9 +551,6 @@ local function setGraySky(on)
                     if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
                     if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
                 end
-                local tex = getGraySkyAsset()
-                local targetDens = (tex ~= "") and 0 or 0.45
-                local targetHaze = (tex ~= "") and 0 or 2.2
                 for _, ch in ipairs(Lighting:GetChildren()) do
                     if ch:IsA("Atmosphere") then
                         if not LowGfx.GrayAtmOrig[ch] and ch ~= LowGfx.GrayCreatedAtm then
@@ -571,7 +570,7 @@ local function setGraySky(on)
                             if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                             if ch.StarCount ~= 0 then ch.StarCount = 0 end
                             if tex ~= "" and LowGfx.GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
-                                for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                                for _, face in ipairs(skyFaces) do
                                     ch[face] = tex
                                 end
                                 LowGfx.GraySkyAppliedTex[ch] = ch.SkyboxBk
@@ -579,7 +578,15 @@ local function setGraySky(on)
                         end
                     end
                 end
-            end)
+        end
+        pcall(grayStep)
+        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
+            if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
+            local nowC = os.clock()
+            if nowC - lastGrayStep < 0.25 then return end
+            lastGrayStep = nowC
+            LowGfx.grayUpdating = true
+            pcall(grayStep)
             LowGfx.grayUpdating = false
         end)
     else
@@ -748,7 +755,7 @@ end
 local function processRestoreQueue()
     if not LowGfx.restoring then return end
     local rq = LowGfx.restoreQueue
-    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.006 or 0.012
+    local budgetTime = (State.fps > 0 and State.fps < 25) and 0.002 or 0.0035
     local t0 = os.clock()
     local n = 0
     while LowGfx.restoreHead <= LowGfx.restoreTail do
@@ -761,7 +768,7 @@ local function processRestoreQueue()
             pcall(restoreOneMod, obj, props)
         end
         n = n + 1
-        if n >= 4000 or (os.clock() - t0) >= budgetTime then break end
+        if n >= 250 or (n % 8 == 0 and (os.clock() - t0) >= budgetTime) then break end
     end
     if LowGfx.restoreHead > LowGfx.restoreTail then
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
@@ -1608,7 +1615,7 @@ function LowGfx.stepRetreat(deadline, limit)
     local arr = LowGfx.ScArr
     local n = 0
     while R.i <= R.n and n < limit do
-        if os.clock() >= deadline then break end
+        if n % 8 == 0 and os.clock() >= deadline then break end
         local obj = arr[R.i]
         arr[R.i] = nil
         R.i = R.i + 1
@@ -1672,7 +1679,7 @@ local function stepSweep(deadline, sweepBudget)
     local lim = sweepBudget or CONFIG.LOW.SWEEP_BUDGET
     local n = 0
     while n < lim and LowGfx.scanHead <= LowGfx.scanTail do
-        if os.clock() >= deadline then break end
+        if n % 8 == 0 and os.clock() >= deadline then break end
         local parentInst = st[LowGfx.scanHead]
         st[LowGfx.scanHead] = nil
         LowGfx.scanHead = LowGfx.scanHead + 1
@@ -1706,47 +1713,44 @@ local function processQueue()
     local nowClk = os.clock()
     local camMoving = nowClk < (LowGfx.camMovingUntil or 0)
     cachedChar = LocalPlayer.Character
-    do
-        local now = os.clock()
-        if now - (LowGfx.cachedRootClock or 0) >= 0.08 then
-            LowGfx.cachedRootClock = now
-            local root = cachedChar and cachedChar:FindFirstChild("HumanoidRootPart")
-            LowGfx.cachedRootPos = root and root.Position or nil
-        end
+    if nowClk - (LowGfx.cachedRootClock or 0) >= 0.25 then
+        LowGfx.cachedRootClock = nowClk
+        local root = cachedChar and cachedChar:FindFirstChild("HumanoidRootPart")
+        LowGfx.cachedRootPos = root and root.Position or nil
     end
     local curFps = State.fps or 0
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     if curFps > 0 and curFps < 30 then
-        budgetTime = 0.0008
-        itemBudget = 30
-        sweepBudget = 20
+        budgetTime = 0.0005
+        itemBudget = 20
+        sweepBudget = 12
     elseif curFps >= 90 then
-        budgetTime = 0.0016
-        itemBudget = 80
-        sweepBudget = 50
-    elseif curFps >= 55 then
-        budgetTime = 0.0018
-        itemBudget = 80
-        sweepBudget = 50
+        budgetTime = 0.0010
+        itemBudget = 45
+        sweepBudget = 25
+    elseif curFps >= 50 then
+        budgetTime = 0.0011
+        itemBudget = 45
+        sweepBudget = 25
     else
-        budgetTime = 0.0014
-        itemBudget = 60
-        sweepBudget = 40
+        budgetTime = 0.0009
+        itemBudget = 32
+        sweepBudget = 18
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = (curFps > 0 and curFps < 25) and 0.0035 or 0.008
-        itemBudget = 600
-        sweepBudget = 400
+        budgetTime = (curFps > 0 and curFps < 25) and 0.0012 or 0.0022
+        itemBudget = 120
+        sweepBudget = 80
     else
         if camMoving then
-            sweepBudget = math.min(sweepBudget, 12)
+            sweepBudget = math.min(sweepBudget, 10)
         end
         if nowClk < (LowGfx.settleUntil or 0) then
             budgetTime = budgetTime * 0.65
-            itemBudget = math.max(16, math.floor(itemBudget * 0.65))
-            sweepBudget = math.max(10, math.floor(sweepBudget * 0.65))
+            itemBudget = math.max(12, math.floor(itemBudget * 0.65))
+            sweepBudget = math.max(8, math.floor(sweepBudget * 0.65))
         end
     end
     local deadline = os.clock() + budgetTime
@@ -1754,9 +1758,9 @@ local function processQueue()
     if LowGfx.sweeping then stepSweep(deadline, sweepBudget) end
     local fq, n = LowGfx.fastQueue, 0
     if fq then
-        local fLim = math.max(itemBudget, 120)
+        local fLim = math.max(itemBudget, 60)
         while n < fLim and LowGfx.fastHead <= LowGfx.fastTail do
-            if os.clock() >= deadline then break end
+            if n % 8 == 0 and os.clock() >= deadline then break end
             local inst = fq[LowGfx.fastHead]
             fq[LowGfx.fastHead] = nil
             LowGfx.fastHead = LowGfx.fastHead + 1
@@ -1769,7 +1773,7 @@ local function processQueue()
     end
     local q = LowGfx.queue
     while n < itemBudget and LowGfx.head <= LowGfx.tail do
-        if os.clock() >= deadline then break end
+        if n % 8 == 0 and os.clock() >= deadline then break end
         local inst = q[LowGfx.head]
         q[LowGfx.head] = nil
         LowGfx.head = LowGfx.head + 1
@@ -1878,13 +1882,7 @@ local function onAdded(inst)
             LowGfx.sc = true
             pcall(hideEffect, inst)
             LowGfx.sc = false
-            task.defer(function()
-                if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent then
-                    LowGfx.sc = true
-                    pcall(hideEffect, inst)
-                    LowGfx.sc = false
-                end
-            end)
+            if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
         elseif cls == "ParticleEmitter" then
             if State.plasticSkills then
                 setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
@@ -2193,15 +2191,17 @@ track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
 end))
 
 do
-    local frames, last = 0, tick()
+    local frames, last, lastWatch = 0, os.clock(), 0
     track(RunService.Heartbeat:Connect(function(dt)
+        if not alive then return end
         frames = frames + 1
         local nowClk = os.clock()
         if dt and dt > 0 then
             local ema = LowGfx.dtEma
             LowGfx.dtEma = ema and (ema * 0.92 + dt * 0.08) or dt
         end
-        if LowGfx.active then
+        local hasWork = LowGfx.active and (LowGfx.sweeping or LowGfx.head <= LowGfx.tail or (LowGfx.fastHead or 1) <= (LowGfx.fastTail or 0) or LowGfx.retreat)
+        if hasWork and frames % 3 == 0 then
             local cam = workspace.CurrentCamera
             if cam then
                 local lv = cam.CFrame.LookVector
@@ -2212,11 +2212,10 @@ do
                 LowGfx.lastCamLook = lv
             end
         end
-        local now = tick()
-        if now - last >= CONFIG.FPS_SAMPLE then
-            local rawFps = frames / (now - last)
+        if nowClk - last >= CONFIG.FPS_SAMPLE then
+            local rawFps = frames / (nowClk - last)
             State.fps = (State.fps <= 0) and rawFps or (State.fps * 0.7 + rawFps * 0.3)
-            frames, last = 0, now
+            frames, last = 0, nowClk
             if LowGfx.fpsHud and State.uiHidden then
                 local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
                 local curR = LowGfx.lastRam or 0
@@ -2231,8 +2230,17 @@ do
                     LowGfx.fpsHud.Text = hudTxt
                 end
             end
+            if nowClk - lastWatch >= 3 then
+                lastWatch = nowClk
+                if gui and not gui.Parent then pcall(mountGui) end
+                if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
+                if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
+                if LowGfx.lastLoopBeat and nowClk - LowGfx.lastLoopBeat > 6 then
+                    pcall(LowGfx.startMainLoop)
+                end
+            end
         end
-        if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
+        if hasWork then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
     end))
 end
 
@@ -2626,8 +2634,11 @@ function LowGfx.applyDeepScanResults()
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
             local elapsed = os.clock() - tStart
             local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0018 or 0.0045)
-            while i <= targetIdx and os.clock() < deadline do
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0010 or 0.0018)
+            local stepN = 0
+            while i <= targetIdx do
+                if stepN % 8 == 0 and os.clock() >= deadline then break end
+                stepN = stepN + 1
                 local inst = targets[i]
                 i = i + 1
                 if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
@@ -3481,46 +3492,56 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         info.Text = nextInfoTxt
     end
 
-    LowGfx.btnToggle.Text = "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
-    LowGfx.btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-    LowGfx.btnHide.Text = (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")"
-    LowGfx.btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")"
-    LowGfx.btnRender.BackgroundColor3 = State.render3d and C.on or C.off
-    LowGfx.btnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
-    LowGfx.btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
-    LowGfx.btnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
-    LowGfx.btnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
-    LowGfx.btnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
-    LowGfx.btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
-    LowGfx.btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
-    LowGfx.btnSave.BackgroundColor3 = savedFlash and C.on or C.save
-    local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
-    LowGfx.btnGfxLevel.Text = "Mức ĐH: " .. gfxStr .. (LowGfx.gfxDropdown and LowGfx.gfxDropdown.Visible and " ▲" or " ▼")
-    LowGfx.btnGfxLevel.BackgroundColor3 = (State.gfxLevel == "AUTO") and C.btn or C.sel
-    for val, ob in pairs(LowGfx.gfxOptionBtns) do
-        ob.BackgroundColor3 = (State.gfxLevel == val) and C.sel or C.btn
+    local uc = LowGfx._uiCache
+    if not uc then uc = {}; LowGfx._uiCache = uc end
+    local function setTxt(obj, txt)
+        if obj and uc[obj] ~= txt then uc[obj] = txt; obj.Text = txt end
     end
-    LowGfx.btnMode.Text = "Chế độ: " .. State.mode
-    LowGfx.btnMode.BackgroundColor3 = C.sel
-    LowGfx.btnScanMode.Text = ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)"
-    LowGfx.btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
-    LowGfx.btnDeepScan.Text = DeepScan.scanning and ("Đang quét (%.0fs)"):format(DeepScan.elapsed) or "Quét toàn game"
-    LowGfx.btnDeepScan.BackgroundColor3 = DeepScan.scanning and C.reset or C.btn
+    local ubg = LowGfx._uiBgCache
+    if not ubg then ubg = {}; LowGfx._uiBgCache = ubg end
+    local function setBg(obj, bg)
+        if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
+    end
+    setTxt(LowGfx.btnToggle, "Hệ thống: " .. (State.enabled and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")")
+    setBg(LowGfx.btnToggle, State.enabled and C.on or C.off)
+    setTxt(LowGfx.btnHide, (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")")
+    setTxt(LowGfx.btnRender, "Render 3D: " .. (State.render3d and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Render3D.Name .. ")")
+    setBg(LowGfx.btnRender, State.render3d and C.on or C.off)
+    setTxt(LowGfx.btnLow, "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF"))
+    setBg(LowGfx.btnLow, State.lowGfx and C.on or C.off)
+    setTxt(LowGfx.btnGraySky, "Xám bầu trời: " .. (State.graySky and "ON" or "OFF"))
+    setBg(LowGfx.btnGraySky, State.graySky and C.on or C.btn)
+    setTxt(LowGfx.btnAutoLoad, "Auto Load: " .. (State.autoLoad and "ON" or "OFF"))
+    setBg(LowGfx.btnAutoLoad, State.autoLoad and C.on or C.btn)
+    setTxt(LowGfx.btnSave, savedFlash and "Đã lưu ✓" or "Lưu cài đặt")
+    setBg(LowGfx.btnSave, savedFlash and C.on or C.save)
+    local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
+    setTxt(LowGfx.btnGfxLevel, "Mức ĐH: " .. gfxStr .. (LowGfx.gfxDropdown and LowGfx.gfxDropdown.Visible and " ▲" or " ▼"))
+    setBg(LowGfx.btnGfxLevel, (State.gfxLevel == "AUTO") and C.btn or C.sel)
+    for val, ob in pairs(LowGfx.gfxOptionBtns) do
+        setBg(ob, (State.gfxLevel == val) and C.sel or C.btn)
+    end
+    setTxt(LowGfx.btnMode, "Chế độ: " .. State.mode)
+    setBg(LowGfx.btnMode, C.sel)
+    setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
+    setBg(LowGfx.btnScanMode, ModeScan.scanning and C.reset or C.btn)
+    setTxt(LowGfx.btnDeepScan, DeepScan.scanning and ("Đang quét (%.0fs)"):format(DeepScan.elapsed) or "Quét toàn game")
+    setBg(LowGfx.btnDeepScan, DeepScan.scanning and C.reset or C.btn)
     if LowGfx.btnPlasticize then
-        LowGfx.btnPlasticize.Text = "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF")
-        LowGfx.btnPlasticize.BackgroundColor3 = State.plasticSkills and C.on or C.btn
+        setTxt(LowGfx.btnPlasticize, "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF"))
+        setBg(LowGfx.btnPlasticize, State.plasticSkills and C.on or C.btn)
     end
     for mode, b in pairs(LowGfx.fpsButtons) do
-        b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
+        setBg(b, (State.fpsMode == mode) and C.sel or C.btn)
     end
     for k, b in pairs(LowGfx.levelButtons) do
-        b.BackgroundColor3 = (State.level == k) and C.sel or C.btn
+        setBg(b, (State.level == k) and C.sel or C.btn)
     end
-    if not LowGfx.fpsBox:IsFocused() then LowGfx.fpsBox.Text = tostring(State.customFps) end
+    if not LowGfx.fpsBox:IsFocused() then setTxt(LowGfx.fpsBox, tostring(State.customFps)) end
     for k, b in pairs(LowGfx.levelBoxes) do
-        if not b:IsFocused() then b.Text = tostring(State.levels[k]) end
+        if not b:IsFocused() then setTxt(b, tostring(State.levels[k])) end
     end
-    if LowGfx.mainSizeLbl then LowGfx.mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if LowGfx.mainSizeLbl then setTxt(LowGfx.mainSizeLbl, ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5))) end
 end
 
 LowGfx.loadSavedSettings()
@@ -3541,80 +3562,66 @@ function LowGfx.startMainLoop()
     local myToken = LowGfx.loopToken
     task.spawn(function()
         local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
+        local function loopStep()
+            local nowT = tick()
+            local threshold = State.levels[State.level]
+            local ram, extRam = currentRam()
+            LowGfx.lastRam = ram
+
+            if State.enabled and State.fpsMode ~= "DEFAULT" and nowT - lastCap >= 10 then
+                if type(getfpscap) == "function" then
+                    local tgt = targetFps()
+                    local okC, curC = pcall(getfpscap)
+                    local numC = tonumber(curC)
+                    if okC and numC and numC > 0 and tgt and math.abs(numC - tgt) >= 1 then
+                        applyFps()
+                    end
+                end
+                lastCap = nowT
+            end
+
+            if State.enabled and State.lowGfx and LowGfx.active and nowT - lastEnforce >= CONFIG.LOW.ENFORCE_SECONDS then
+                lastEnforce = nowT
+                pcall(applyLowEnv)
+            end
+
+            if nowT - lastPrune >= 20 then
+                lastPrune = nowT
+                pcall(pruneMods)
+            end
+
+            updateClean(ram)
+
+            if State.enabled and ram >= threshold then
+                State.overSince = State.overSince or nowT
+                if not Clean.autoHudBase then
+                    Clean.autoHudBase = ram
+                    Clean.autoHudFreed = 0
+                else
+                    Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
+                end
+                if LowGfx.active and not Clean.active and nowT >= Clean.nextAllowed then
+                    pcall(startClean, ram)
+                end
+            else
+                State.overSince = nil
+                Clean.autoHudBase = nil
+                Clean.autoHudFreed = 0
+            end
+
+            if State.graySky and nowT - (LowGfx.lastGrayEnforce or 0) >= 5 then
+                LowGfx.lastGrayEnforce = nowT
+                pcall(enforceGraySkyObjects)
+            end
+
+            pcall(LowGfx.refreshUI, ram, threshold, extRam)
+        end
         while alive and myToken == LowGfx.loopToken do
             LowGfx.lastLoopBeat = os.clock()
-        pcall(function()
-        local threshold = State.levels[State.level]
-        local ram, extRam = currentRam()
-        LowGfx.lastRam = ram
-
-        if State.enabled and State.fpsMode ~= "DEFAULT" and tick() - lastCap >= 10 then
-            if type(getfpscap) == "function" then
-                local tgt = targetFps()
-                local okC, curC = pcall(getfpscap)
-                local numC = tonumber(curC)
-                if okC and numC and numC > 0 and tgt and math.abs(numC - tgt) >= 1 then
-                    applyFps()
-                end
-            end
-            lastCap = tick()
+            pcall(loopStep)
+            LowGfx.lastLoopBeat = os.clock()
+            task.wait(1.25)
         end
-
-        if State.enabled and State.lowGfx and LowGfx.active and tick() - lastEnforce >= CONFIG.LOW.ENFORCE_SECONDS then
-            lastEnforce = tick()
-            pcall(applyLowEnv)
-        end
-
-        if tick() - lastPrune >= 20 then
-            lastPrune = tick()
-            pcall(pruneMods)
-        end
-
-        updateClean(ram)
-
-        if State.enabled and ram >= threshold then
-            State.overSince = State.overSince or tick()
-            if not Clean.autoHudBase then
-                Clean.autoHudBase = ram
-                Clean.autoHudFreed = 0
-            else
-                Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
-            end
-            if LowGfx.active and not Clean.active and tick() >= Clean.nextAllowed then
-                pcall(startClean, ram)
-            end
-        else
-            State.overSince = nil
-            Clean.autoHudBase = nil
-            Clean.autoHudFreed = 0
-        end
-
-        if State.graySky and tick() - (LowGfx.lastGrayEnforce or 0) >= 5 then
-            LowGfx.lastGrayEnforce = tick()
-            pcall(enforceGraySkyObjects)
-        end
-
-        pcall(LowGfx.refreshUI, ram, threshold, extRam)
-        end)
-        LowGfx.lastLoopBeat = os.clock()
-        task.wait(1.0)
-    end
-end)
+    end)
 end
 LowGfx.startMainLoop()
-
-do
-    local lastWatch = 0
-    track(RunService.Heartbeat:Connect(function()
-        if not alive then return end
-        local now = os.clock()
-        if now - lastWatch < 3 then return end
-        lastWatch = now
-        if gui and not gui.Parent then pcall(mountGui) end
-        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
-        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
-        if now - LowGfx.lastLoopBeat > 6 then
-            pcall(LowGfx.startMainLoop)
-        end
-    end))
-end
