@@ -3540,10 +3540,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
 
     if not LowGfx.guideLbl and info and info.Parent then
+        if not info.Parent:FindFirstChildOfClass("UIListLayout") then
+            local lay = Instance.new("UIListLayout")
+            lay.SortOrder = Enum.SortOrder.LayoutOrder
+            lay.Padding = UDim.new(0, 6)
+            lay.Parent = info.Parent
+            info.LayoutOrder = 1
+        end
         local gl = Instance.new("TextLabel")
         gl.Name = "GuideNotes"
         gl.BackgroundTransparency = 1
-        gl.Size = UDim2.new(1, 0, 0, 0)
+        gl.Size = UDim2.new(1, -8, 0, 0)
         gl.AutomaticSize = Enum.AutomaticSize.Y
         gl.Font = info.Font
         gl.TextSize = info.TextSize
@@ -3552,7 +3559,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.TextYAlignment = Enum.TextYAlignment.Top
         gl.TextWrapped = true
         gl.RichText = true
-        gl.LayoutOrder = (info.LayoutOrder or 0) + 1
+        gl.LayoutOrder = 2
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
             col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ; sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
