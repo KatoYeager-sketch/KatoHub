@@ -1715,15 +1715,49 @@ pcall(fit)
     applyLoadedMode(State.Scenery, data.Scenery)
 end
 
+local function restoreForModeSwitch()
+    restoreObj(Lighting)
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if terrain then restoreObj(terrain) end
+    local sky = Lighting:FindFirstChildOfClass("Sky")
+    if sky then restoreObj(sky) end
+    Fx.terrainModified = false
+    for _, e in ipairs(Fx.muted) do restoreObj(e) end
+    Fx.muted = {}
+    if Fx.atm then
+        if Fx.atmOwn then
+            pcall(rawSet, Fx.atm, "Density", 0)
+        else
+            restoreObj(Fx.atm)
+        end
+    end
+    if Fx.bloom then pcall(rawSet, Fx.bloom, "Enabled", false) end
+    if Fx.cc then pcall(rawSet, Fx.cc, "Enabled", false) end
+    if Fx.rays then pcall(rawSet, Fx.rays, "Enabled", false) end
+    if Fx.dof then
+        pcall(rawSet, Fx.dof, "Enabled", false)
+        pcall(rawSet, Fx.dof, "FarIntensity", 0)
+    end
+    restoreTamed()
+    State.lockVals = nil
+end
+
 local function setMode(m)
     if State.mode ~= m then
-        State.lockVals = nil
-        if m == "Scenery" then
+        if State.enabled then
+            restoreForModeSwitch()
+        else
+            State.lockVals = nil
             restoreTamed()
         end
     end
     State.mode = m
-    applyAll()
+    if State.enabled then
+        if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
+            startSunsetScan()
+        end
+        pcall(applyAll)
+    end
     refreshUI()
 end
 
