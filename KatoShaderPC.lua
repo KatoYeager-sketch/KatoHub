@@ -40,7 +40,7 @@ local PRESETS = {
     },
     [1] = {
         bright = 1.94, exposure = -0.02, sat = 0.12, contrast = 0.15,
-        bloom = 0.09, bloomSize = 14, bloomThr = 1.62, rays = 0.05, raysSpread = 0.66,
+        bloom = 0.08, bloomSize = 12, bloomThr = 2.20, rays = 0.05, raysSpread = 0.66,
         tint = Color3.fromRGB(252, 252, 255), warm = Color3.fromRGB(255, 245, 228), warmMix = 0.08,
         sunGold = Color3.fromRGB(255, 228, 164), sunMix = 0.12, glare = 0.04,
         ambient = Color3.fromRGB(108, 118, 138), ambMix = 0.26,
@@ -49,7 +49,7 @@ local PRESETS = {
     },
     [2] = {
         bright = 2.06, exposure = 0.00, sat = 0.18, contrast = 0.20,
-        bloom = 0.12, bloomSize = 16, bloomThr = 1.56, rays = 0.07, raysSpread = 0.72,
+        bloom = 0.10, bloomSize = 14, bloomThr = 2.05, rays = 0.07, raysSpread = 0.72,
         tint = Color3.fromRGB(253, 251, 249), warm = Color3.fromRGB(255, 241, 216), warmMix = 0.10,
         sunGold = Color3.fromRGB(255, 222, 144), sunMix = 0.16, glare = 0.06,
         ambient = Color3.fromRGB(114, 124, 146), ambMix = 0.28,
@@ -58,7 +58,7 @@ local PRESETS = {
     },
     [3] = {
         bright = 2.18, exposure = 0.02, sat = 0.23, contrast = 0.24,
-        bloom = 0.15, bloomSize = 20, bloomThr = 1.50, rays = 0.09, raysSpread = 0.78,
+        bloom = 0.12, bloomSize = 16, bloomThr = 1.95, rays = 0.09, raysSpread = 0.78,
         tint = Color3.fromRGB(254, 250, 245), warm = Color3.fromRGB(255, 236, 204), warmMix = 0.12,
         sunGold = Color3.fromRGB(255, 218, 128), sunMix = 0.20, glare = 0.08,
         ambient = Color3.fromRGB(118, 130, 154), ambMix = 0.30,
@@ -410,9 +410,15 @@ end
 
 local function muteBlur()
     for _, e in ipairs(Lighting:GetChildren()) do
-        if (e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF" then
+        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") then
             if not Orig[e] then
                 backup(e, { "Enabled" })
+            end
+            local trackedMute = false
+            for _, m in ipairs(Fx.muted) do
+                if m == e then trackedMute = true break end
+            end
+            if not trackedMute then
                 Fx.muted[#Fx.muted + 1] = e
             end
             put(e, "Enabled", false)
@@ -685,7 +691,7 @@ local function applyAll()
         warmMixVal = math.clamp(warmMixVal + sunsetFactor * 0.28, 0, 0.68)
     else
         b = b - nightFactor * (f.nightVision and 0.05 or 0.24) - duskFactor * 0.04 + sunsetFactor * 0.08 * sceneSunsetMult
-        e = e + nightClear * 0.08 - (f.nightVision and 0 or nightFactor * 0.08) - duskFactor * 0.01 + sunsetFactor * 0.03 * sceneSunsetMult
+        e = e + nightClear * 0.02 - (f.nightVision and 0.04 or nightFactor * 0.10) - duskFactor * 0.02 + sunsetFactor * 0.02 * sceneSunsetMult
         contrastVal = contrastVal + nightFactor * 0.04 + duskFactor * 0.02 + sunsetFactor * 0.03 * sceneSunsetMult + fpFactor * 0.05
         satVal = satVal + duskFactor * 0.04 + nightFactor * 0.04 + sunsetFactor * 0.11 * sceneSunsetMult + fpFactor * 0.07
         bloomInt = math.clamp(bloomInt + nightFactor * 0.03 + sunsetFactor * 0.05 * sceneSunsetMult + fpFactor * 0.02, 0.08, 0.34)
@@ -719,7 +725,7 @@ local function applyAll()
 
     makeFx()
 
-    local nightFloorB = f.nightVision and (combat and 1.38 or 1.30) or 0.25
+    local nightFloorB = f.nightVision and (combat and 1.38 or 1.05) or 0.25
     local targetB = math.max(b, nightFloorB * nightFactor)
     put(Lighting, "Brightness", math.clamp(targetB, 0.25, 5.0))
     local nightFloorE = f.nightVision and -0.05 or -2.5
@@ -827,7 +833,7 @@ local function applyAll()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
         Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.22) or bloomInt, 0, 0.34)
         Fx.bloom.Size = math.clamp((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + math.floor(fpFactor), 10, 28)
-        Fx.bloom.Threshold = math.max(1.28, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.38) or bloomThrVal)
+        Fx.bloom.Threshold = math.max(combat and 1.45 or 1.85, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.65) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.02 or -0.005) + (f.nightVision and (nightFactor * 0.03) or 0) + ((not combat) and (fpFactor * 0.006) or (nightFactor * 0.015 + sunsetFactor * 0.01))
@@ -1008,7 +1014,29 @@ local function setEnabled(on)
             end)
         end
         task.defer(function()
-            if alive and State.enabled then pcall(applyAll) end
+            if alive and State.enabled then
+                pcall(applyAll)
+                if State.mode == "Scenery" then
+                    task.spawn(function()
+                        local n = 0
+                        for _, inst in ipairs(workspace:GetDescendants()) do
+                            if not (alive and State.enabled and State.mode == "Scenery") then break end
+                            if not Tamed[inst] and (inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight")) then
+                                local okB, br = pcall(rawGet, inst, "Brightness")
+                                if okB and type(br) == "number" and br > 2.2 then
+                                    Tamed[inst] = { Brightness = br }
+                                    pcall(rawSet, inst, "Brightness", math.min(3.2, 2.2 + (br - 2.2) * 0.30))
+                                end
+                            end
+                            n = n + 1
+                            if n >= 400 then
+                                n = 0
+                                task.wait()
+                            end
+                        end
+                    end)
+                end
+            end
         end)
         if State.future then
             task.defer(function()
@@ -1724,6 +1752,7 @@ local function restoreForModeSwitch()
     Fx.terrainModified = false
     for _, e in ipairs(Fx.muted) do restoreObj(e) end
     Fx.muted = {}
+    Fx.lastMute = 0
     if Fx.atm then
         if Fx.atmOwn then
             pcall(rawSet, Fx.atm, "Density", 0)
@@ -1757,6 +1786,26 @@ local function setMode(m)
             startSunsetScan()
         end
         pcall(applyAll)
+        if m == "Scenery" then
+            task.spawn(function()
+                local n = 0
+                for _, inst in ipairs(workspace:GetDescendants()) do
+                    if not (alive and State.enabled and State.mode == "Scenery") then break end
+                    if not Tamed[inst] and (inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight")) then
+                        local okB, br = pcall(rawGet, inst, "Brightness")
+                        if okB and type(br) == "number" and br > 2.2 then
+                            Tamed[inst] = { Brightness = br }
+                            pcall(rawSet, inst, "Brightness", math.min(3.2, 2.2 + (br - 2.2) * 0.30))
+                        end
+                    end
+                    n = n + 1
+                    if n >= 400 then
+                        n = 0
+                        task.wait()
+                    end
+                end
+            end)
+        end
     end
     refreshUI()
 end
@@ -2460,6 +2509,8 @@ local function syncShiftLockPassthrough()
     local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
     local allow = not locked
     if main then main.Active = allow end
+    if titleBar then titleBar.Active = allow end
+    if mini then mini.Active = allow end
     if scroll then
         scroll.Active = allow
         scroll.ScrollingEnabled = allow
@@ -2467,6 +2518,16 @@ local function syncShiftLockPassthrough()
     if rightPanel then
         rightPanel.Active = allow
         rightPanel.ScrollingEnabled = allow
+    end
+    if gui then
+        for _, inst in ipairs(gui:GetDescendants()) do
+            if inst:IsA("TextButton") or inst:IsA("TextBox") then
+                inst.Active = allow
+                if locked and inst:IsA("TextBox") and inst:IsFocused() then
+                    pcall(function() inst:ReleaseFocus() end)
+                end
+            end
+        end
     end
 end
 track(UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(syncShiftLockPassthrough))
