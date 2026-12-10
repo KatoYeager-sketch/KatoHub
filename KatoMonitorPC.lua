@@ -138,7 +138,7 @@ function LowGfx.scale()
     local f = State.fps or 0
     local s = 1
     if f > 0 and f < 20 then s = 0.45
-    elseif f > 0 and f < 30 then s = 0.65
+    elseif f > 0 and f < 30 then s = 0.5
     elseif f > 0 and f < 45 then s = 0.85 end
     if os.clock() < (LowGfx.settleUntil or 0) then s = s * 0.6 end
     return s
@@ -260,12 +260,18 @@ end
 
 local function applyFps()
     LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 1.0)
-    local tgt = State.enabled and targetFps() or ENV.BF_OrigFps
-    if State.fpsMode == "DEFAULT" and (not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0) then
-        setFpsCap(0)
-    else
-        setFpsCap(tgt)
+    if State.fpsMode == "DEFAULT" or not State.enabled then
+        if not LowGfx.fpsModified then return end
+        LowGfx.fpsModified = false
+        if not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0 then
+            setFpsCap(0)
+        else
+            setFpsCap(ENV.BF_OrigFps)
+        end
+        return
     end
+    LowGfx.fpsModified = true
+    setFpsCap(targetFps())
 end
 
 local function setFpsMode(mode)
@@ -1291,16 +1297,16 @@ end
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
-        setProp(inst, "Rate", inst.Rate * 0.22)
-        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+        setProp(inst, "Rate", math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)))
+        if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
     elseif cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
-        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+        if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
     elseif cls == "Smoke" then
-        setProp(inst, "Opacity", inst.Opacity * 0.20)
+        setProp(inst, "Opacity", inst.Opacity * 0.45)
     elseif cls == "Fire" then
-        setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
+        setProp(inst, "Size", math.max(1.4, inst.Size * 0.55))
     else
         hideEffect(inst)
     end
@@ -1314,25 +1320,24 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
-            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8))
             if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-            elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
+        elseif cls == "Beam" or cls == "Trail" then
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
             if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-            elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.15)
+        elseif cls == "Smoke" then
+            setProp(inst, "Opacity", inst.Opacity * 0.50)
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
+            setProp(inst, "Size", math.max(1.5, inst.Size * 0.60))
         else
             hideEffect(inst)
         end
-    elseif State.mode == "Combat" and not isSpecialBossObject(inst) then
+    elseif State.mode == "Combat" then
         LowGfx.softenEffect(inst)
     else
-        LowGfx.sc = (State.mode == "Scenery")
-        pcall(hideEffect, inst)
         LowGfx.sc = false
+        pcall(hideEffect, inst)
     end
 end
 
@@ -1547,11 +1552,11 @@ local function reduce(inst)
     end
     local rule = CONFIG.STRIP[cls]
     if rule then
-        if State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
+        if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and (inst.Parent.Transparency >= 0.45 or LowGfx.isFxPart(inst.Parent)) and not LowGfx.isTransformPart(inst.Parent) then
             Done[inst] = true
             return
         end
-        if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
+        if State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
             Done[inst] = true
             return
         end
@@ -1829,10 +1834,10 @@ local function processQueue()
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
-    if curFps > 0 and curFps < 35 then
-        budgetTime = 0.0004
-        itemBudget = 14
-        sweepBudget = 8
+    if curFps > 0 and curFps < 45 then
+        budgetTime = 0.00035
+        itemBudget = 10
+        sweepBudget = 6
     elseif curFps >= 90 then
         budgetTime = 0.0008
         itemBudget = 28
@@ -1855,9 +1860,9 @@ local function processQueue()
             sweepBudget = math.min(sweepBudget, 8)
         end
         if nowClk < (LowGfx.settleUntil or 0) then
-            budgetTime = budgetTime * 0.65
-            itemBudget = math.max(10, math.floor(itemBudget * 0.65))
-            sweepBudget = math.max(6, math.floor(sweepBudget * 0.65))
+            budgetTime = budgetTime * 0.5
+            itemBudget = math.max(10, math.floor(itemBudget * 0.5))
+            sweepBudget = math.max(6, math.floor(sweepBudget * 0.5))
         end
     end
     local deadline = os.clock() + budgetTime
@@ -1928,7 +1933,7 @@ function LowGfx.deferPlasticCheck(inst)
                     if c == "ParticleEmitter" then
                         if obj.Rate > 8 then setProp(obj, "Rate", 8) end
                         if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
-                        elseif c == "Beam" or c == "Trail" then
+                    elseif c == "Beam" or c == "Trail" then
                         if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
                         elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
                         setProp(obj, "Material", Enum.Material.SmoothPlastic)
@@ -1992,25 +1997,47 @@ local function onAdded(inst)
             LowGfx.sc = false
             if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
         elseif cls == "ParticleEmitter" then
+            local burst = LowGfx.addedBurstCount > 10
             if State.plasticSkills then
-                setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
-                if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                if LowGfx.addedBurstCount <= 15 then setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45)) end
-                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8)
+                if burst then
+                    pcall(LowGfx.rawSet, inst, "Rate", r)
+                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                else
+                    setProp(inst, "Rate", r)
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+                    if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                end
             else
-                local cap = (LowGfx.addedBurstCount > 20) and 6 or 14
-                setProp(inst, "Rate", math.min(inst.Rate * 0.22, cap))
-                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
-                if LowGfx.addedBurstCount <= 15 then setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25)) end
+                local cap = burst and 10 or 18
+                local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), cap)
+                if burst then
+                    pcall(LowGfx.rawSet, inst, "Rate", r)
+                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                else
+                    setProp(inst, "Rate", r)
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+                end
             end
         elseif cls == "Beam" or cls == "Trail" then
+            local burst = LowGfx.addedBurstCount > 10
             if State.plasticSkills then
-                if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                if LowGfx.addedBurstCount <= 15 then setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50)) end
-                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                if burst then
+                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                else
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
+                    if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                end
             else
-                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
-                if LowGfx.addedBurstCount <= 15 then setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30)) end
+                if burst then
+                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                else
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+                end
             end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", inst.Opacity * (State.plasticSkills and 0.5 or 0.15))
@@ -2040,7 +2067,7 @@ local function onAdded(inst)
             LowGfx.forceProp = prevForce
             return
         end
-        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 8000 then
+        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 400 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
@@ -2769,10 +2796,10 @@ function LowGfx.startDeepScan()
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
             local dsScale = LowGfx.scale()
-            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.00035 or 0.00075)
+            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.0002 or 0.0004)
             local processed = 0
-            local maxBatch = math.max(10, math.floor(65 * dsScale))
-            if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 20 then maxBatch = 0 end
+            local maxBatch = math.max(6, math.floor(25 * dsScale))
+            if os.clock() < (LowGfx.pauseUntil or 0) or LowGfx.sweeping or (State.pending or 0) > 0 then maxBatch = 0 end
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
                 local inst = bfs[head]
@@ -2821,7 +2848,7 @@ function LowGfx.startDeepScan()
                 lastUiT = dt
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            RunService.Heartbeat:Wait()
+            task.wait(0.05)
         end
     end)
 end
@@ -3644,12 +3671,18 @@ function LowGfx.startMainLoop()
     LowGfx.loopToken = LowGfx.loopToken + 1
     local myToken = LowGfx.loopToken
     task.spawn(function()
-        local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
+        local lastCap, lastEnforce, lastPrune, lastRamT = 0, tick(), tick(), 0
         local function loopStep()
             local nowT = tick()
             local threshold = State.levels[State.level]
-            local ram, extRam = currentRam()
-            LowGfx.lastRam = ram
+            local ramInt = Clean.active and 2.0 or 4.0
+            local ram, extRam = LowGfx.lastRam or 0, LowGfx.lastExtRam
+            if lastRamT == 0 or (nowT - lastRamT) >= ramInt then
+                lastRamT = nowT
+                ram, extRam = currentRam()
+                LowGfx.lastRam = ram
+                LowGfx.lastExtRam = extRam
+            end
 
             if State.enabled and State.fpsMode ~= "DEFAULT" and nowT - lastCap >= 10 then
                 if type(getfpscap) == "function" then
@@ -3697,13 +3730,15 @@ function LowGfx.startMainLoop()
                 pcall(enforceGraySkyObjects)
             end
 
-            pcall(LowGfx.refreshUI, ram, threshold, extRam)
+            if not State.uiHidden then
+                pcall(LowGfx.refreshUI, ram, threshold, extRam)
+            end
         end
         while alive and myToken == LowGfx.loopToken do
             LowGfx.lastLoopBeat = os.clock()
             pcall(loopStep)
             LowGfx.lastLoopBeat = os.clock()
-            task.wait(1.25)
+            task.wait((Clean.active or ModeScan.scanning) and 1.0 or 1.5)
         end
     end)
 end
