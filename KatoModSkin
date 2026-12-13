@@ -24,11 +24,11 @@ local Config = {
     ToggleKey = Enum.KeyCode.Insert,
     EnabledKey = Enum.KeyCode.M,
     Profiles = {
-        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true, Rainbow = false, PresetName = nil },
-        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true, Rainbow = false, PresetName = "Kitsune Red" },
-        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true, Rainbow = false, PresetName = "Super Pain" },
-        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true, Rainbow = false, PresetName = "Lôi Tím" },
-        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true, Rainbow = false, PresetName = "Ngọc Bích" },
+        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = {} },
+        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 235, 235), Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Kitsune Red" } },
+        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Super Pain" } },
+        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Lôi Tím" } },
+        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Ngọc Bích" } },
     }
 }
 
@@ -51,13 +51,40 @@ local Presets = {
     { Name = "Rainbow 7 Màu", C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(0, 170, 255),   Rainbow = true  },
 }
 
+local PresetMap = {}
+for _, p in ipairs(Presets) do
+    PresetMap[p.Name] = p
+end
+
+local BodyParts = {
+    Head = true, Torso = true, HumanoidRootPart = true,
+    ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true,
+    UpperTorso = true, LowerTorso = true,
+    LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
+    RightUpperArm = true, RightLowerArm = true, RightHand = true,
+    LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true,
+    RightUpperLeg = true, RightLowerLeg = true, RightFoot = true,
+}
+
 local OriginalProps = setmetatable({}, { __mode = "k" })
+local TrackedInstances = setmetatable({}, { __mode = "k" })
+local OwnedContainers = setmetatable({}, { __mode = "k" })
 
 local function saveOriginal(inst, prop)
     if not OriginalProps[inst] then OriginalProps[inst] = {} end
     if OriginalProps[inst][prop] == nil then
         OriginalProps[inst][prop] = inst[prop]
     end
+end
+
+local function restoreInstance(inst)
+    local props = OriginalProps[inst]
+    if props and inst and inst.Parent then
+        for prop, val in pairs(props) do
+            pcall(function() inst[prop] = val end)
+        end
+    end
+    OriginalProps[inst] = nil
 end
 
 local function restoreAll()
@@ -69,6 +96,7 @@ local function restoreAll()
         end
     end
     table.clear(OriginalProps)
+    table.clear(TrackedInstances)
 end
 
 local function detectToolCategory(tool)
@@ -131,23 +159,47 @@ local function isOtherPlayerOrMap(inst)
     return false
 end
 
+local function getRootContainer(inst)
+    local effectsFolder = Workspace:FindFirstChild("Effects")
+    local worldOrigin = Workspace:FindFirstChild("_WorldOrigin")
+    local curr = inst
+    while curr and curr.Parent do
+        if curr.Parent == Workspace or curr.Parent == effectsFolder or curr.Parent == worldOrigin then
+            if curr ~= effectsFolder and curr ~= worldOrigin then
+                return curr
+            end
+        end
+        curr = curr.Parent
+    end
+    return nil
+end
+
 local function isOwnedByLocalPlayer(inst)
     local char = LocalPlayer.Character
     if not char then return false end
     if inst:IsDescendantOf(char) then return true end
     if isOtherPlayerOrMap(inst) then return false end
 
+    local container = getRootContainer(inst)
+    if container and OwnedContainers[container] then
+        return true
+    end
+
     local curr = inst
-    for _ = 1, 5 do
+    for _ = 1, 6 do
         if not curr or curr == Workspace then break end
         for _, attrName in ipairs({ "Owner", "Player", "Creator", "Caster", "User" }) do
             local attr = curr:GetAttribute(attrName)
             if attr ~= nil then
-                return tostring(attr) == LocalPlayer.Name or tostring(attr) == tostring(LocalPlayer.UserId)
+                local owned = tostring(attr) == LocalPlayer.Name or tostring(attr) == tostring(LocalPlayer.UserId)
+                if owned and container then OwnedContainers[container] = true end
+                return owned
             end
             local valObj = curr:FindFirstChild(attrName)
             if valObj and valObj:IsA("ValueBase") then
-                return tostring(valObj.Value) == LocalPlayer.Name or valObj.Value == LocalPlayer or valObj.Value == char
+                local owned = tostring(valObj.Value) == LocalPlayer.Name or valObj.Value == LocalPlayer or valObj.Value == char
+                if owned and container then OwnedContainers[container] = true end
+                return owned
             end
         end
         curr = curr.Parent
@@ -157,17 +209,21 @@ local function isOwnedByLocalPlayer(inst)
     if not root then return false end
 
     local pos = nil
-    local parentPart = inst:FindFirstAncestorWhichIsA("BasePart")
-    if parentPart then
-        pos = parentPart.Position
+    if inst:IsA("BasePart") then
+        pos = inst.Position
     else
-        local attach = inst:FindFirstAncestorWhichIsA("Attachment")
-        if attach then pos = attach.WorldPosition end
+        local parentPart = inst:FindFirstAncestorWhichIsA("BasePart")
+        if parentPart then
+            pos = parentPart.Position
+        else
+            local attach = inst:FindFirstAncestorWhichIsA("Attachment")
+            if attach then pos = attach.WorldPosition end
+        end
     end
     if not pos then return false end
 
     local myDist = (pos - root.Position).Magnitude
-    if myDist > 25 then return false end
+    if myDist > 30 then return false end
 
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
@@ -178,46 +234,77 @@ local function isOwnedByLocalPlayer(inst)
         end
     end
 
+    if container then
+        OwnedContainers[container] = true
+    end
     return true
 end
 
-local function isVFXInstance(inst)
-    return inst:IsA("ParticleEmitter")
-        or inst:IsA("Trail")
-        or inst:IsA("Beam")
-        or inst:IsA("PointLight")
-        or inst:IsA("SpotLight")
-        or inst:IsA("SurfaceLight")
-        or inst:IsA("Fire")
-        or inst:IsA("Sparkles")
-        or inst:IsA("Highlight")
+local function isCharacterPartToSkip(inst)
+    local char = LocalPlayer.Character
+    if not char or not inst:IsDescendantOf(char) then return false end
+    if inst:FindFirstAncestorOfClass("Tool") then return false end
+    if inst:FindFirstAncestorOfClass("Accessory") then return true end
+    if inst:IsA("BasePart") and BodyParts[inst.Name] then return true end
+    return false
 end
 
 local function applyToInstance(inst, isToolPart, toolRef)
     if not Config.Enabled or not inst or not inst.Parent then return end
     local profile = getActiveProfile(toolRef)
+    if not profile.HasColor then
+        restoreInstance(inst)
+        return
+    end
+
     local c1, c2 = getProfileColors(profile)
+    local changed = false
 
     if Config.RecolorVFX then
         if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
             saveOriginal(inst, "Color")
             inst.Color = makeColorSequence(profile)
+            changed = true
         elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
             saveOriginal(inst, "Color")
             inst.Color = c1
+            changed = true
         elseif inst:IsA("Fire") then
             saveOriginal(inst, "Color")
             saveOriginal(inst, "SecondaryColor")
             inst.Color = c1
             inst.SecondaryColor = c2
+            changed = true
         elseif inst:IsA("Sparkles") then
             saveOriginal(inst, "SparkleColor")
             inst.SparkleColor = c1
+            changed = true
         elseif inst:IsA("Highlight") then
             saveOriginal(inst, "FillColor")
             saveOriginal(inst, "OutlineColor")
             inst.FillColor = c1
             inst.OutlineColor = c2
+            changed = true
+        elseif inst:IsA("Decal") or inst:IsA("Texture") then
+            if not isCharacterPartToSkip(inst) then
+                saveOriginal(inst, "Color3")
+                inst.Color3 = c1
+                changed = true
+            end
+        elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+            if inst:FindFirstAncestorOfClass("BillboardGui") or inst:FindFirstAncestorOfClass("SurfaceGui") then
+                saveOriginal(inst, "ImageColor3")
+                inst.ImageColor3 = c1
+                changed = true
+            end
+        elseif inst:IsA("BasePart") and not isToolPart and not isCharacterPartToSkip(inst) then
+            saveOriginal(inst, "Color")
+            inst.Color = c1
+            changed = true
+        elseif inst:IsA("SpecialMesh") and not isToolPart and not isCharacterPartToSkip(inst) then
+            saveOriginal(inst, "VertexColor")
+            inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
+            changed = true
         end
     end
 
@@ -225,10 +312,20 @@ local function applyToInstance(inst, isToolPart, toolRef)
         if inst:IsA("BasePart") then
             saveOriginal(inst, "Color")
             inst.Color = c1
+            changed = true
         elseif inst:IsA("SpecialMesh") then
             saveOriginal(inst, "VertexColor")
             inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
+            changed = true
+        elseif inst:IsA("Decal") or inst:IsA("Texture") then
+            saveOriginal(inst, "Color3")
+            inst.Color3 = c1
+            changed = true
         end
+    end
+
+    if changed then
+        TrackedInstances[inst] = { isTool = isToolPart, tool = toolRef }
     end
 end
 
@@ -245,10 +342,18 @@ end
 local function applyToExisting()
     if not Config.Enabled then return end
     local char = LocalPlayer.Character
-    if not char then return end
-    for _, desc in ipairs(char:GetDescendants()) do
-        local tool = getLocalTool(desc)
-        applyToInstance(desc, tool ~= nil, tool)
+    if char then
+        for _, desc in ipairs(char:GetDescendants()) do
+            local tool = getLocalTool(desc)
+            applyToInstance(desc, tool ~= nil, tool)
+        end
+    end
+    for inst, info in pairs(TrackedInstances) do
+        if inst and inst.Parent then
+            applyToInstance(inst, info.isTool, info.tool)
+        else
+            TrackedInstances[inst] = nil
+        end
     end
 end
 
@@ -274,14 +379,13 @@ if LocalPlayer.Character then hookCharacter(LocalPlayer.Character) end
 table.insert(Connections, LocalPlayer.CharacterAdded:Connect(hookCharacter))
 
 table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
-    if not Config.Enabled or not Config.RecolorVFX then return end
-    if isVFXInstance(desc) then
-        task.defer(function()
-            if desc and desc.Parent and isOwnedByLocalPlayer(desc) then
-                applyToInstance(desc, false, nil)
-            end
-        end)
-    end
+    if not Config.Enabled then return end
+    task.defer(function()
+        if desc and desc.Parent and isOwnedByLocalPlayer(desc) then
+            local tool = getLocalTool(desc)
+            applyToInstance(desc, tool ~= nil, tool)
+        end
+    end)
 end))
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -543,9 +647,37 @@ PreviewBox.BackgroundColor3 = Color3.new(1, 1, 1)
 Instance.new("UICorner", PreviewBox).CornerRadius = UDim.new(0, 6)
 local PreviewGrad = Instance.new("UIGradient", PreviewBox)
 
+local function syncProfileFromSelectedPresets(prof)
+    local list = prof.SelectedPresets
+    if #list == 0 then
+        prof.HasColor = false
+        prof.Rainbow = false
+        return
+    end
+    prof.HasColor = true
+    local p1 = PresetMap[list[1]]
+    if #list == 1 then
+        prof.C1 = p1.C1
+        prof.C2 = p1.C2
+        prof.Rainbow = p1.Rainbow
+    else
+        local p2 = PresetMap[list[2]]
+        prof.C1 = p1.C1
+        prof.C2 = p2.C1
+        prof.Rainbow = p1.Rainbow or p2.Rainbow
+    end
+end
+
+local function isPresetSelected(prof, name)
+    for _, n in ipairs(prof.SelectedPresets) do
+        if n == name then return true end
+    end
+    return false
+end
+
 local function refreshUI()
     local prof = Config.Profiles[SelectedCategory]
-    PreviewGrad.Color = makeColorSequence(prof)
+    PreviewGrad.Color = prof.HasColor and makeColorSequence(prof) or ColorSequence.new(Color3.fromRGB(40, 44, 56))
     local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
     if Sliders.R then Sliders.R.Set(math.floor(c.R * 255 + 0.5)) end
     if Sliders.G then Sliders.G.Set(math.floor(c.G * 255 + 0.5)) end
@@ -559,9 +691,10 @@ local function refreshUI()
     BtnSecondary.BackgroundColor3 = (EditingTarget == "Secondary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
 
     for _, item in ipairs(PresetButtons) do
-        local isSelected = (prof.PresetName == item.Name)
-        item.Stroke.Enabled = isSelected
-        item.Button.BackgroundColor3 = isSelected and Color3.fromRGB(48, 54, 72) or Color3.fromRGB(36, 40, 52)
+        local selected = isPresetSelected(prof, item.Name)
+        item.Stroke.Enabled = selected
+        item.LedBar.Visible = selected
+        item.Button.BackgroundColor3 = selected and Color3.fromRGB(48, 55, 74) or Color3.fromRGB(36, 40, 52)
     end
 end
 
@@ -590,9 +723,12 @@ BtnSecondary.MouseButton1Click:Connect(function()
 end)
 
 GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", true, function(v)
-    Config.Profiles[SelectedCategory].Gradient = v
-    Config.Profiles[SelectedCategory].Rainbow = false
-    Config.Profiles[SelectedCategory].PresetName = nil
+    local prof = Config.Profiles[SelectedCategory]
+    prof.Gradient = v
+    if not v and #prof.SelectedPresets > 1 then
+        prof.SelectedPresets = { prof.SelectedPresets[1] }
+        syncProfileFromSelectedPresets(prof)
+    end
     refreshUI()
     if Config.Enabled then applyToExisting() end
 end)
@@ -664,7 +800,8 @@ end
 local function updateRGB(r, g, b)
     local prof = Config.Profiles[SelectedCategory]
     prof.Rainbow = false
-    prof.PresetName = nil
+    prof.HasColor = true
+    table.clear(prof.SelectedPresets)
     local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
     local newCol = Color3.fromRGB(
         r or math.floor(c.R * 255 + 0.5),
@@ -683,7 +820,7 @@ Sliders.B = createSlider("B", Color3.fromRGB(75, 145, 245), function(v) updateRG
 local PresetLabel = Instance.new("TextLabel", Body)
 PresetLabel.Size = UDim2.new(1, -6, 0, 18)
 PresetLabel.BackgroundTransparency = 1
-PresetLabel.Text = "Bảng Màu & Skin Đặc Biệt:"
+PresetLabel.Text = "Bảng Màu & Skin Đặc Biệt (Bấm lần 2 để OFF):"
 PresetLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
 PresetLabel.Font = Enum.Font.GothamBold
 PresetLabel.TextSize = 11
@@ -693,9 +830,16 @@ local PresetGrid = Instance.new("Frame", Body)
 PresetGrid.Size = UDim2.new(1, -6, 0, 0)
 PresetGrid.AutomaticSize = Enum.AutomaticSize.Y
 PresetGrid.BackgroundTransparency = 1
+
+local GridPadding = Instance.new("UIPadding", PresetGrid)
+GridPadding.PaddingLeft = UDim.new(0, 3)
+GridPadding.PaddingRight = UDim.new(0, 3)
+GridPadding.PaddingTop = UDim.new(0, 3)
+GridPadding.PaddingBottom = UDim.new(0, 3)
+
 local GridLayout = Instance.new("UIGridLayout", PresetGrid)
-GridLayout.CellSize = UDim2.new(0.48, 0, 0, 28)
-GridLayout.CellPadding = UDim2.new(0.04, 0, 0, 6)
+GridLayout.CellSize = UDim2.new(0.48, 0, 0, 30)
+GridLayout.CellPadding = UDim2.new(0.04, 0, 0, 7)
 
 for _, p in ipairs(Presets) do
     local pb = Instance.new("TextButton", PresetGrid)
@@ -706,15 +850,9 @@ for _, p in ipairs(Presets) do
     pb.TextSize = 11
     Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 6)
 
-    local ledStroke = Instance.new("UIStroke", pb)
-    ledStroke.Thickness = 2
-    ledStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    ledStroke.Color = Color3.new(1, 1, 1)
-    ledStroke.Enabled = false
-
-    local ledGrad = Instance.new("UIGradient", ledStroke)
+    local ledSeq
     if p.Rainbow then
-        ledGrad.Color = ColorSequence.new({
+        ledSeq = ColorSequence.new({
             ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
             ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 0)),
             ColorSequenceKeypoint.new(0.4, Color3.fromRGB(0, 255, 100)),
@@ -723,13 +861,33 @@ for _, p in ipairs(Presets) do
             ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
         })
     else
-        ledGrad.Color = ColorSequence.new({
+        ledSeq = ColorSequence.new({
             ColorSequenceKeypoint.new(0, p.C1),
             ColorSequenceKeypoint.new(0.35, Color3.new(1, 1, 1)),
             ColorSequenceKeypoint.new(0.65, p.C2),
             ColorSequenceKeypoint.new(1, p.C1),
         })
     end
+
+    local ledStroke = Instance.new("UIStroke", pb)
+    ledStroke.Thickness = 2
+    ledStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    ledStroke.Color = Color3.new(1, 1, 1)
+    ledStroke.Enabled = false
+
+    local ledGrad = Instance.new("UIGradient", ledStroke)
+    ledGrad.Color = ledSeq
+
+    local ledBar = Instance.new("Frame", pb)
+    ledBar.Size = UDim2.new(1, -12, 0, 3)
+    ledBar.Position = UDim2.new(0, 6, 1, -4)
+    ledBar.BackgroundColor3 = Color3.new(1, 1, 1)
+    ledBar.BorderSizePixel = 0
+    ledBar.Visible = false
+    Instance.new("UICorner", ledBar).CornerRadius = UDim.new(1, 0)
+
+    local barGrad = Instance.new("UIGradient", ledBar)
+    barGrad.Color = ledSeq
 
     local dot = Instance.new("Frame", pb)
     dot.Size = UDim2.new(0, 14, 0, 14)
@@ -747,33 +905,66 @@ for _, p in ipairs(Presets) do
         Button = pb,
         Stroke = ledStroke,
         Grad = ledGrad,
+        LedBar = ledBar,
+        BarGrad = barGrad,
     })
 
     pb.MouseButton1Click:Connect(function()
         local prof = Config.Profiles[SelectedCategory]
-        prof.C1 = p.C1
-        prof.C2 = p.C2
-        prof.Rainbow = p.Rainbow
-        prof.PresetName = p.Name
+        local list = prof.SelectedPresets
+        local foundIdx = nil
+        for i, name in ipairs(list) do
+            if name == p.Name then
+                foundIdx = i
+                break
+            end
+        end
+
+        if foundIdx then
+            table.remove(list, foundIdx)
+        else
+            if prof.Gradient then
+                if #list >= 2 then
+                    table.remove(list, 1)
+                end
+                table.insert(list, p.Name)
+            else
+                table.clear(list)
+                table.insert(list, p.Name)
+            end
+        end
+
+        syncProfileFromSelectedPresets(prof)
         refreshUI()
         if Config.Enabled then applyToExisting() end
     end)
 end
 
-local lastRainbowTick = 0
+local lastSyncTick = 0
 table.insert(Connections, RunService.Heartbeat:Connect(function()
-    local rot = (os.clock() * 180) % 360
+    local now = os.clock()
+    local rot = (now * 220) % 360
+    local slide = math.sin(now * 4) * 0.4
     for _, item in ipairs(PresetButtons) do
         if item.Stroke.Enabled then
             item.Grad.Rotation = rot
+            item.BarGrad.Offset = Vector2.new(slide, 0)
         end
     end
 
     if not Config.Enabled then return end
-    local prof = getActiveProfile(nil)
-    if prof.Rainbow and (os.clock() - lastRainbowTick) >= 0.08 then
-        lastRainbowTick = os.clock()
-        applyToExisting()
+    if (now - lastSyncTick) >= 0.05 then
+        lastSyncTick = now
+        if getActiveProfile(nil).Rainbow then
+            PreviewGrad.Color = makeColorSequence(Config.Profiles[SelectedCategory])
+        end
+        for inst, info in pairs(TrackedInstances) do
+            if inst and inst.Parent then
+                applyToInstance(inst, info.isTool, info.tool)
+            else
+                TrackedInstances[inst] = nil
+            end
+        end
     end
 end))
 
