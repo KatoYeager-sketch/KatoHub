@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer
@@ -23,21 +24,31 @@ local Config = {
     ToggleKey = Enum.KeyCode.Insert,
     EnabledKey = Enum.KeyCode.M,
     Profiles = {
-        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true },
-        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true },
-        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true },
-        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true },
-        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true },
+        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true, Rainbow = false },
+        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true, Rainbow = false },
+        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true, Rainbow = false },
+        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true, Rainbow = false },
+        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true, Rainbow = false },
     }
 }
 
 local Presets = {
-    { Name = "Kitsune Red", C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 235, 235) },
-    { Name = "Galaxy",      C1 = Color3.fromRGB(115, 40, 255), C2 = Color3.fromRGB(255, 85, 210) },
-    { Name = "Lôi Tím",     C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255) },
-    { Name = "Super Pain",  C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65) },
-    { Name = "Ngọc Bích",   C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35) },
-    { Name = "Trắng Đen",   C1 = Color3.fromRGB(255, 255, 255),C2 = Color3.fromRGB(25, 25, 25) },
+    { Name = "Kitsune Red",   C1 = Color3.fromRGB(255, 35, 65),   C2 = Color3.fromRGB(255, 235, 235), Rainbow = false },
+    { Name = "Kitsune Xanh",  C1 = Color3.fromRGB(55, 165, 255),  C2 = Color3.fromRGB(225, 245, 255), Rainbow = false },
+    { Name = "Galaxy",        C1 = Color3.fromRGB(115, 40, 255),  C2 = Color3.fromRGB(255, 85, 210),  Rainbow = false },
+    { Name = "Lôi Tím",       C1 = Color3.fromRGB(165, 55, 255),  C2 = Color3.fromRGB(245, 160, 255), Rainbow = false },
+    { Name = "Super Pain",    C1 = Color3.fromRGB(70, 210, 255),  C2 = Color3.fromRGB(255, 215, 65),  Rainbow = false },
+    { Name = "Divine Portal", C1 = Color3.fromRGB(255, 205, 45),  C2 = Color3.fromRGB(255, 250, 210), Rainbow = false },
+    { Name = "Ngọc Bích",     C1 = Color3.fromRGB(20, 235, 175),  C2 = Color3.fromRGB(15, 25, 35),    Rainbow = false },
+    { Name = "Đỏ Xanh",       C1 = Color3.fromRGB(235, 45, 70),   C2 = Color3.fromRGB(45, 130, 255),  Rainbow = false },
+    { Name = "Xanh Vàng",     C1 = Color3.fromRGB(40, 120, 255),  C2 = Color3.fromRGB(255, 230, 75),  Rainbow = false },
+    { Name = "Đỏ Đen",        C1 = Color3.fromRGB(200, 15, 35),   C2 = Color3.fromRGB(20, 10, 15),    Rainbow = false },
+    { Name = "Trắng Đen",     C1 = Color3.fromRGB(255, 255, 255), C2 = Color3.fromRGB(25, 25, 25),    Rainbow = false },
+    { Name = "Đỏ Thuần",      C1 = Color3.fromRGB(255, 30, 30),   C2 = Color3.fromRGB(255, 30, 30),   Rainbow = false },
+    { Name = "Xanh Lá",       C1 = Color3.fromRGB(45, 235, 95),   C2 = Color3.fromRGB(160, 255, 185), Rainbow = false },
+    { Name = "Cam Cháy",      C1 = Color3.fromRGB(255, 115, 20),  C2 = Color3.fromRGB(255, 210, 60),  Rainbow = false },
+    { Name = "Hồng Neon",     C1 = Color3.fromRGB(255, 60, 180),  C2 = Color3.fromRGB(255, 185, 235), Rainbow = false },
+    { Name = "Rainbow 7 Màu", C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(0, 170, 255),   Rainbow = true  },
 }
 
 local OriginalProps = setmetatable({}, { __mode = "k" })
@@ -84,19 +95,108 @@ local function getActiveProfile(toolOverride)
     return Config.Profiles[cat] or Config.Profiles.Chung
 end
 
+local function getProfileColors(profile)
+    if profile.Rainbow then
+        local h1 = (os.clock() * 0.35) % 1
+        local h2 = (h1 + 0.25) % 1
+        return Color3.fromHSV(h1, 0.9, 1), Color3.fromHSV(h2, 0.9, 1)
+    end
+    return profile.C1, profile.C2
+end
+
 local function makeColorSequence(profile)
-    if profile.Gradient then
+    local c1, c2 = getProfileColors(profile)
+    if profile.Gradient or profile.Rainbow then
         return ColorSequence.new({
-            ColorSequenceKeypoint.new(0, profile.C1),
-            ColorSequenceKeypoint.new(1, profile.C2),
+            ColorSequenceKeypoint.new(0, c1),
+            ColorSequenceKeypoint.new(1, c2),
         })
     end
-    return ColorSequence.new(profile.C1)
+    return ColorSequence.new(c1)
+end
+
+local function isOtherPlayerOrMap(inst)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and inst:IsDescendantOf(plr.Character) then
+            return true
+        end
+    end
+    local blockedNames = { "Map", "Enemies", "NPCs", "Terrain", "Sea", "Boats" }
+    for _, folderName in ipairs(blockedNames) do
+        local folder = Workspace:FindFirstChild(folderName)
+        if folder and inst:IsDescendantOf(folder) then
+            return true
+        end
+    end
+    return false
+end
+
+local function isOwnedByLocalPlayer(inst)
+    local char = LocalPlayer.Character
+    if not char then return false end
+    if inst:IsDescendantOf(char) then return true end
+    if isOtherPlayerOrMap(inst) then return false end
+
+    local curr = inst
+    for _ = 1, 5 do
+        if not curr or curr == Workspace then break end
+        for _, attrName in ipairs({ "Owner", "Player", "Creator", "Caster", "User" }) do
+            local attr = curr:GetAttribute(attrName)
+            if attr ~= nil then
+                return tostring(attr) == LocalPlayer.Name or tostring(attr) == tostring(LocalPlayer.UserId)
+            end
+            local valObj = curr:FindFirstChild(attrName)
+            if valObj and valObj:IsA("ValueBase") then
+                return tostring(valObj.Value) == LocalPlayer.Name or valObj.Value == LocalPlayer or valObj.Value == char
+            end
+        end
+        curr = curr.Parent
+    end
+
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+
+    local pos = nil
+    local parentPart = inst:FindFirstAncestorWhichIsA("BasePart")
+    if parentPart then
+        pos = parentPart.Position
+    else
+        local attach = inst:FindFirstAncestorWhichIsA("Attachment")
+        if attach then pos = attach.WorldPosition end
+    end
+    if not pos then return false end
+
+    local myDist = (pos - root.Position).Magnitude
+    if myDist > 25 then return false end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local oRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+            if oRoot and (pos - oRoot.Position).Magnitude < myDist then
+                return false
+            end
+        end
+    end
+
+    return true
+end
+
+local function isVFXInstance(inst)
+    return inst:IsA("ParticleEmitter")
+        or inst:IsA("Trail")
+        or inst:IsA("Beam")
+        or inst:IsA("PointLight")
+        or inst:IsA("SpotLight")
+        or inst:IsA("SurfaceLight")
+        or inst:IsA("Fire")
+        or inst:IsA("Sparkles")
+        or inst:IsA("Highlight")
 end
 
 local function applyToInstance(inst, isToolPart, toolRef)
     if not Config.Enabled or not inst or not inst.Parent then return end
     local profile = getActiveProfile(toolRef)
+    local c1, c2 = getProfileColors(profile)
 
     if Config.RecolorVFX then
         if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
@@ -104,32 +204,32 @@ local function applyToInstance(inst, isToolPart, toolRef)
             inst.Color = makeColorSequence(profile)
         elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
             saveOriginal(inst, "Color")
-            inst.Color = profile.C1
+            inst.Color = c1
         elseif inst:IsA("Fire") then
             saveOriginal(inst, "Color")
             saveOriginal(inst, "SecondaryColor")
-            inst.Color = profile.C1
-            inst.SecondaryColor = profile.C2
+            inst.Color = c1
+            inst.SecondaryColor = c2
         elseif inst:IsA("Sparkles") then
             saveOriginal(inst, "SparkleColor")
-            inst.SparkleColor = profile.C1
+            inst.SparkleColor = c1
+        elseif inst:IsA("Highlight") then
+            saveOriginal(inst, "FillColor")
+            saveOriginal(inst, "OutlineColor")
+            inst.FillColor = c1
+            inst.OutlineColor = c2
         end
     end
 
     if Config.RecolorTools and isToolPart then
         if inst:IsA("BasePart") then
             saveOriginal(inst, "Color")
-            inst.Color = profile.C1
+            inst.Color = c1
         elseif inst:IsA("SpecialMesh") then
             saveOriginal(inst, "VertexColor")
-            inst.VertexColor = Vector3.new(profile.C1.R, profile.C1.G, profile.C1.B)
+            inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
         end
     end
-end
-
-local function isInLocalCharacter(inst)
-    local char = LocalPlayer.Character
-    return char and inst:IsDescendantOf(char)
 end
 
 local function getLocalTool(inst)
@@ -145,19 +245,10 @@ end
 local function applyToExisting()
     if not Config.Enabled then return end
     local char = LocalPlayer.Character
-    if char then
-        for _, desc in ipairs(char:GetDescendants()) do
-            local tool = getLocalTool(desc)
-            applyToInstance(desc, tool ~= nil, tool)
-        end
-    end
-    local vfxFolder = Workspace:FindFirstChild("Effects") or Workspace:FindFirstChild("_WorldOrigin")
-    if vfxFolder then
-        for _, desc in ipairs(vfxFolder:GetDescendants()) do
-            if desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or desc:IsA("Light") then
-                applyToInstance(desc, false, nil)
-            end
-        end
+    if not char then return end
+    for _, desc in ipairs(char:GetDescendants()) do
+        local tool = getLocalTool(desc)
+        applyToInstance(desc, tool ~= nil, tool)
     end
 end
 
@@ -184,17 +275,22 @@ table.insert(Connections, LocalPlayer.CharacterAdded:Connect(hookCharacter))
 
 table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
     if not Config.Enabled or not Config.RecolorVFX then return end
-    if desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or desc:IsA("Light") or desc:IsA("Fire") then
-        local char = LocalPlayer.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if isInLocalCharacter(desc) then
-            task.defer(applyToInstance, desc, false, nil)
-        elseif root then
-            local parentPart = desc:FindFirstAncestorWhichIsA("BasePart")
-            if parentPart and (parentPart.Position - root.Position).Magnitude <= 120 then
-                task.defer(applyToInstance, desc, false, nil)
+    if isVFXInstance(desc) then
+        task.defer(function()
+            if desc and desc.Parent and isOwnedByLocalPlayer(desc) then
+                applyToInstance(desc, false, nil)
             end
-        end
+        end)
+    end
+end))
+
+local lastRainbowTick = 0
+table.insert(Connections, RunService.Heartbeat:Connect(function()
+    if not Config.Enabled then return end
+    local prof = getActiveProfile(nil)
+    if prof.Rainbow and (os.clock() - lastRainbowTick) >= 0.08 then
+        lastRainbowTick = os.clock()
+        applyToExisting()
     end
 end))
 
@@ -207,10 +303,11 @@ local ok = pcall(function() ScreenGui.Parent = CoreGui end)
 if not ok then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
 local Main = Instance.new("Frame", ScreenGui)
-Main.Size = UDim2.new(0, 360, 0, 490)
-Main.Position = UDim2.new(0.5, -180, 0.5, -245)
+Main.Size = UDim2.new(0, 360, 0, 510)
+Main.Position = UDim2.new(0.5, -180, 0.5, -255)
 Main.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 Main.BorderSizePixel = 0
+Main.Active = true
 Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
 local stroke = Instance.new("UIStroke", Main)
 stroke.Color = Color3.fromRGB(55, 60, 75)
@@ -225,49 +322,50 @@ ToggleBubble.TextColor3 = Color3.fromRGB(240, 242, 248)
 ToggleBubble.Font = Enum.Font.GothamBold
 ToggleBubble.TextSize = 13
 ToggleBubble.AutoButtonColor = false
+ToggleBubble.Active = true
 Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
 local bubbleStroke = Instance.new("UIStroke", ToggleBubble)
 bubbleStroke.Color = Color3.fromRGB(65, 115, 225)
 bubbleStroke.Thickness = 2
 
 do
-    local dragging, dragInput, dragStart, startPos, moved
+    local dragging = false
+    local dragStart, startPos, moved = nil, nil, false
+
     ToggleBubble.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             moved = false
             dragStart = input.Position
             startPos = ToggleBubble.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                    if not moved then
-                        Main.Visible = not Main.Visible
-                    end
-                end
-            end)
         end
     end)
-    ToggleBubble.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if input == dragInput and dragging then
+
+    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
             if delta.Magnitude > 5 then
                 moved = true
             end
             ToggleBubble.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
-    end)
+    end))
+
+    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            dragging = false
+            if not moved then
+                Main.Visible = not Main.Visible
+            end
+        end
+    end))
 end
 
 local TopBar = Instance.new("Frame", Main)
 TopBar.Size = UDim2.new(1, 0, 0, 38)
 TopBar.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
 TopBar.BorderSizePixel = 0
+TopBar.Active = true
 Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
 
 local Title = Instance.new("TextLabel", TopBar)
@@ -301,28 +399,29 @@ CloseBtn.TextSize = 12
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 
 do
-    local dragging, dragInput, dragStart, startPos
+    local dragging = false
+    local dragStart, startPos = nil, nil
+
     TopBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
             startPos = Main.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then dragging = false end
-            end)
         end
     end)
-    TopBar.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if input == dragInput and dragging then
+
+    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
             Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
-    end)
+    end))
+
+    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+            dragging = false
+        end
+    end))
 end
 
 local Body = Instance.new("ScrollingFrame", Main)
@@ -330,6 +429,7 @@ Body.Size = UDim2.new(1, -16, 1, -48)
 Body.Position = UDim2.new(0, 8, 0, 44)
 Body.BackgroundTransparency = 1
 Body.BorderSizePixel = 0
+Body.Active = true
 Body.ScrollBarThickness = 4
 Body.CanvasSize = UDim2.new(0, 0, 0, 0)
 Body.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -494,6 +594,7 @@ end)
 
 GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", true, function(v)
     Config.Profiles[SelectedCategory].Gradient = v
+    Config.Profiles[SelectedCategory].Rainbow = false
     refreshUI()
     if Config.Enabled then applyToExisting() end
 end)
@@ -502,10 +603,11 @@ local function createSlider(channelName, barColor, onChange)
     local Wrap = Instance.new("Frame", Body)
     Wrap.Size = UDim2.new(1, -6, 0, 34)
     Wrap.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+    Wrap.Active = true
     Instance.new("UICorner", Wrap).CornerRadius = UDim.new(0, 8)
 
     local Label = Instance.new("TextLabel", Wrap)
-    Label.Size = UDim2.new(0, 50, 0, 16)
+    Label.Size = UDim2.new(0, 60, 0, 16)
     Label.Position = UDim2.new(0, 10, 0, 2)
     Label.BackgroundTransparency = 1
     Label.Text = channelName .. ": 255"
@@ -515,9 +617,10 @@ local function createSlider(channelName, barColor, onChange)
     Label.TextXAlignment = Enum.TextXAlignment.Left
 
     local Track = Instance.new("Frame", Wrap)
-    Track.Size = UDim2.new(1, -20, 0, 8)
-    Track.Position = UDim2.new(0, 10, 0, 20)
+    Track.Size = UDim2.new(1, -20, 0, 10)
+    Track.Position = UDim2.new(0, 10, 0, 19)
     Track.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
+    Track.Active = true
     Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
 
     local Fill = Instance.new("Frame", Track)
@@ -540,16 +643,16 @@ local function createSlider(channelName, barColor, onChange)
             updateFromX(input.Position.X)
         end
     end)
-    UserInputService.InputChanged:Connect(function(input)
+    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             updateFromX(input.Position.X)
         end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+    end))
+    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
             dragging = false
         end
-    end)
+    end))
 
     return {
         Set = function(val)
@@ -562,6 +665,7 @@ end
 
 local function updateRGB(r, g, b)
     local prof = Config.Profiles[SelectedCategory]
+    prof.Rainbow = false
     local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
     local newCol = Color3.fromRGB(
         r or math.floor(c.R * 255 + 0.5),
@@ -580,14 +684,15 @@ Sliders.B = createSlider("B", Color3.fromRGB(75, 145, 245), function(v) updateRG
 local PresetLabel = Instance.new("TextLabel", Body)
 PresetLabel.Size = UDim2.new(1, -6, 0, 18)
 PresetLabel.BackgroundTransparency = 1
-PresetLabel.Text = "Preset Nhanh (áp cho tab đang chọn):"
+PresetLabel.Text = "Bảng Màu & Skin Đặc Biệt:"
 PresetLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
 PresetLabel.Font = Enum.Font.GothamBold
 PresetLabel.TextSize = 11
 PresetLabel.TextXAlignment = Enum.TextXAlignment.Left
 
 local PresetGrid = Instance.new("Frame", Body)
-PresetGrid.Size = UDim2.new(1, -6, 0, 96)
+PresetGrid.Size = UDim2.new(1, -6, 0, 0)
+PresetGrid.AutomaticSize = Enum.AutomaticSize.Y
 PresetGrid.BackgroundTransparency = 1
 local GridLayout = Instance.new("UIGridLayout", PresetGrid)
 GridLayout.CellSize = UDim2.new(0.48, 0, 0, 28)
@@ -596,22 +701,28 @@ GridLayout.CellPadding = UDim2.new(0.04, 0, 0, 6)
 for _, p in ipairs(Presets) do
     local pb = Instance.new("TextButton", PresetGrid)
     pb.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
-    pb.Text = p.Name
+    pb.Text = "   " .. p.Name
     pb.TextColor3 = Color3.new(1, 1, 1)
     pb.Font = Enum.Font.GothamMedium
     pb.TextSize = 11
     Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 6)
 
     local dot = Instance.new("Frame", pb)
-    dot.Size = UDim2.new(0, 12, 0, 12)
-    dot.Position = UDim2.new(0, 8, 0.5, -6)
-    dot.BackgroundColor3 = p.C1
+    dot.Size = UDim2.new(0, 14, 0, 14)
+    dot.Position = UDim2.new(0, 7, 0.5, -7)
+    dot.BackgroundColor3 = Color3.new(1, 1, 1)
     Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+    local dotGrad = Instance.new("UIGradient", dot)
+    dotGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, p.C1),
+        ColorSequenceKeypoint.new(1, p.C2),
+    })
 
     pb.MouseButton1Click:Connect(function()
         local prof = Config.Profiles[SelectedCategory]
         prof.C1 = p.C1
         prof.C2 = p.C2
+        prof.Rainbow = p.Rainbow
         refreshUI()
         if Config.Enabled then applyToExisting() end
     end)
@@ -621,7 +732,7 @@ local minimized = false
 MinBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
     Body.Visible = not minimized
-    Main.Size = minimized and UDim2.new(0, 360, 0, 38) or UDim2.new(0, 360, 0, 490)
+    Main.Size = minimized and UDim2.new(0, 360, 0, 38) or UDim2.new(0, 360, 0, 510)
     MinBtn.Text = minimized and "+" or "-"
 end)
 
