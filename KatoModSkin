@@ -216,6 +216,54 @@ local stroke = Instance.new("UIStroke", Main)
 stroke.Color = Color3.fromRGB(55, 60, 75)
 stroke.Thickness = 1.2
 
+local ToggleBubble = Instance.new("TextButton", ScreenGui)
+ToggleBubble.Size = UDim2.new(0, 44, 0, 44)
+ToggleBubble.Position = UDim2.new(0, 20, 0.5, -22)
+ToggleBubble.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+ToggleBubble.Text = "UI"
+ToggleBubble.TextColor3 = Color3.fromRGB(240, 242, 248)
+ToggleBubble.Font = Enum.Font.GothamBold
+ToggleBubble.TextSize = 13
+ToggleBubble.AutoButtonColor = false
+Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
+local bubbleStroke = Instance.new("UIStroke", ToggleBubble)
+bubbleStroke.Color = Color3.fromRGB(65, 115, 225)
+bubbleStroke.Thickness = 2
+
+do
+    local dragging, dragInput, dragStart, startPos, moved
+    ToggleBubble.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPos = ToggleBubble.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if not moved then
+                        Main.Visible = not Main.Visible
+                    end
+                end
+            end)
+        end
+    end)
+    ToggleBubble.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 5 then
+                moved = true
+            end
+            ToggleBubble.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
 local TopBar = Instance.new("Frame", Main)
 TopBar.Size = UDim2.new(1, 0, 0, 38)
 TopBar.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
@@ -334,16 +382,18 @@ end
 
 local MainToggle = createToggle("Bật Mod Hiển Thị [M]", Config.Enabled, function(v)
     Config.Enabled = v
+    bubbleStroke.Color = v and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
     if v then applyToExisting() else restoreAll() end
 end)
 
-table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then return end
+table.insert(Connections, UserInputService.InputBegan:Connect(function(input)
+    if UserInputService:GetFocusedTextBox() then return end
     if input.KeyCode == Config.ToggleKey then
         Main.Visible = not Main.Visible
     elseif input.KeyCode == Config.EnabledKey then
         Config.Enabled = not Config.Enabled
         MainToggle.Set(Config.Enabled)
+        bubbleStroke.Color = Config.Enabled and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
         if Config.Enabled then applyToExisting() else restoreAll() end
     end
 end))
