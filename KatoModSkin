@@ -24,11 +24,11 @@ local Config = {
     ToggleKey = Enum.KeyCode.Insert,
     EnabledKey = Enum.KeyCode.M,
     Profiles = {
-        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true, Rainbow = false },
-        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true, Rainbow = false },
-        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true, Rainbow = false },
-        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true, Rainbow = false },
-        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true, Rainbow = false },
+        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true, Rainbow = false, PresetName = nil },
+        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true, Rainbow = false, PresetName = "Kitsune Red" },
+        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true, Rainbow = false, PresetName = "Super Pain" },
+        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true, Rainbow = false, PresetName = "Lôi Tím" },
+        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true, Rainbow = false, PresetName = "Ngọc Bích" },
     }
 }
 
@@ -284,16 +284,6 @@ table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
     end
 end))
 
-local lastRainbowTick = 0
-table.insert(Connections, RunService.Heartbeat:Connect(function()
-    if not Config.Enabled then return end
-    local prof = getActiveProfile(nil)
-    if prof.Rainbow and (os.clock() - lastRainbowTick) >= 0.08 then
-        lastRainbowTick = os.clock()
-        applyToExisting()
-    end
-end))
-
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = GUI_NAME
 ScreenGui.ResetOnSpawn = false
@@ -524,6 +514,7 @@ TabLayout.FillDirection = Enum.FillDirection.Horizontal
 TabLayout.Padding = UDim.new(0, 4)
 
 local TabButtons = {}
+local PresetButtons = {}
 local GradToggle
 local Sliders = {}
 
@@ -566,6 +557,12 @@ local function refreshUI()
     end
     BtnPrimary.BackgroundColor3 = (EditingTarget == "Primary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
     BtnSecondary.BackgroundColor3 = (EditingTarget == "Secondary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
+
+    for _, item in ipairs(PresetButtons) do
+        local isSelected = (prof.PresetName == item.Name)
+        item.Stroke.Enabled = isSelected
+        item.Button.BackgroundColor3 = isSelected and Color3.fromRGB(48, 54, 72) or Color3.fromRGB(36, 40, 52)
+    end
 end
 
 for _, cat in ipairs(Categories) do
@@ -595,6 +592,7 @@ end)
 GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", true, function(v)
     Config.Profiles[SelectedCategory].Gradient = v
     Config.Profiles[SelectedCategory].Rainbow = false
+    Config.Profiles[SelectedCategory].PresetName = nil
     refreshUI()
     if Config.Enabled then applyToExisting() end
 end)
@@ -666,6 +664,7 @@ end
 local function updateRGB(r, g, b)
     local prof = Config.Profiles[SelectedCategory]
     prof.Rainbow = false
+    prof.PresetName = nil
     local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
     local newCol = Color3.fromRGB(
         r or math.floor(c.R * 255 + 0.5),
@@ -673,7 +672,7 @@ local function updateRGB(r, g, b)
         b or math.floor(c.B * 255 + 0.5)
     )
     if EditingTarget == "Primary" then prof.C1 = newCol else prof.C2 = newCol end
-    PreviewGrad.Color = makeColorSequence(prof)
+    refreshUI()
     if Config.Enabled then applyToExisting() end
 end
 
@@ -707,6 +706,31 @@ for _, p in ipairs(Presets) do
     pb.TextSize = 11
     Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 6)
 
+    local ledStroke = Instance.new("UIStroke", pb)
+    ledStroke.Thickness = 2
+    ledStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    ledStroke.Color = Color3.new(1, 1, 1)
+    ledStroke.Enabled = false
+
+    local ledGrad = Instance.new("UIGradient", ledStroke)
+    if p.Rainbow then
+        ledGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+            ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 0)),
+            ColorSequenceKeypoint.new(0.4, Color3.fromRGB(0, 255, 100)),
+            ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 200, 255)),
+            ColorSequenceKeypoint.new(0.8, Color3.fromRGB(170, 0, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+        })
+    else
+        ledGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, p.C1),
+            ColorSequenceKeypoint.new(0.35, Color3.new(1, 1, 1)),
+            ColorSequenceKeypoint.new(0.65, p.C2),
+            ColorSequenceKeypoint.new(1, p.C1),
+        })
+    end
+
     local dot = Instance.new("Frame", pb)
     dot.Size = UDim2.new(0, 14, 0, 14)
     dot.Position = UDim2.new(0, 7, 0.5, -7)
@@ -718,15 +742,40 @@ for _, p in ipairs(Presets) do
         ColorSequenceKeypoint.new(1, p.C2),
     })
 
+    table.insert(PresetButtons, {
+        Name = p.Name,
+        Button = pb,
+        Stroke = ledStroke,
+        Grad = ledGrad,
+    })
+
     pb.MouseButton1Click:Connect(function()
         local prof = Config.Profiles[SelectedCategory]
         prof.C1 = p.C1
         prof.C2 = p.C2
         prof.Rainbow = p.Rainbow
+        prof.PresetName = p.Name
         refreshUI()
         if Config.Enabled then applyToExisting() end
     end)
 end
+
+local lastRainbowTick = 0
+table.insert(Connections, RunService.Heartbeat:Connect(function()
+    local rot = (os.clock() * 180) % 360
+    for _, item in ipairs(PresetButtons) do
+        if item.Stroke.Enabled then
+            item.Grad.Rotation = rot
+        end
+    end
+
+    if not Config.Enabled then return end
+    local prof = getActiveProfile(nil)
+    if prof.Rainbow and (os.clock() - lastRainbowTick) >= 0.08 then
+        lastRainbowTick = os.clock()
+        applyToExisting()
+    end
+end))
 
 local minimized = false
 MinBtn.MouseButton1Click:Connect(function()
