@@ -131,7 +131,7 @@ function LowGfx.scale()
     local f = State.fps or 0
     local s = 1
     if f > 0 and f < 20 then s = 0.45
-    elseif f > 0 and f < 30 then s = 0.65
+    elseif f > 0 and f < 30 then s = 0.5
     elseif f > 0 and f < 45 then s = 0.85 end
     if os.clock() < (LowGfx.settleUntil or 0) then s = s * 0.6 end
     return s
@@ -255,12 +255,18 @@ end
 
 local function applyFps()
     LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 1.0)
-    local tgt = State.enabled and targetFps() or ENV.BF_OrigFps
-    if State.fpsMode == "DEFAULT" and (not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0) then
-        setFpsCap(0)
-    else
-        setFpsCap(tgt)
+    if State.fpsMode == "DEFAULT" or not State.enabled then
+        if not LowGfx.fpsModified then return end
+        LowGfx.fpsModified = false
+        if not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0 then
+            setFpsCap(0)
+        else
+            setFpsCap(ENV.BF_OrigFps)
+        end
+        return
     end
+    LowGfx.fpsModified = true
+    setFpsCap(targetFps())
 end
 
 local function setFpsMode(mode)
@@ -518,6 +524,13 @@ local function setGraySky(on)
             end
         end)
         local cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
+        local gAmb = Color3.fromRGB(134, 136, 140)
+        local gOutAmb = Color3.fromRGB(160, 162, 166)
+        local tex = getGraySkyAsset()
+        local targetDens = (tex ~= "") and 0 or 0.45
+        local targetHaze = (tex ~= "") and 0 or 2.2
+        local skyFaces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+        local lastGrayStep = 0
         local function grayStep()
                 if cachedTerrain and cachedTerrain.Parent then
                     for _, tc in ipairs(cachedTerrain:GetChildren()) do
@@ -532,8 +545,6 @@ local function setGraySky(on)
                 if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
                 if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
                 if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
-                local gAmb = Color3.fromRGB(134, 136, 140)
-                local gOutAmb = Color3.fromRGB(160, 162, 166)
                 if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
                 if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
                 if LowGfx.GrayLightOrig then
@@ -542,9 +553,6 @@ local function setGraySky(on)
                     if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
                     if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
                 end
-                local tex = getGraySkyAsset()
-                local targetDens = (tex ~= "") and 0 or 0.45
-                local targetHaze = (tex ~= "") and 0 or 2.2
                 for _, ch in ipairs(Lighting:GetChildren()) do
                     if ch:IsA("Atmosphere") then
                         if not LowGfx.GrayAtmOrig[ch] and ch ~= LowGfx.GrayCreatedAtm then
@@ -564,7 +572,7 @@ local function setGraySky(on)
                             if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                             if ch.StarCount ~= 0 then ch.StarCount = 0 end
                             if tex ~= "" and LowGfx.GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
-                                for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                                for _, face in ipairs(skyFaces) do
                                     ch[face] = tex
                                 end
                                 LowGfx.GraySkyAppliedTex[ch] = ch.SkyboxBk
@@ -573,8 +581,12 @@ local function setGraySky(on)
                     end
                 end
         end
+        pcall(grayStep)
         RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
             if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
+            local nowC = os.clock()
+            if nowC - lastGrayStep < 0.25 then return end
+            lastGrayStep = nowC
             LowGfx.grayUpdating = true
             pcall(grayStep)
             LowGfx.grayUpdating = false
@@ -745,7 +757,7 @@ end
 local function processRestoreQueue()
     if not LowGfx.restoring then return end
     local rq = LowGfx.restoreQueue
-    local budgetTime = (State.fps > 0 and State.fps < 20) and 0.006 or 0.012
+    local budgetTime = (State.fps > 0 and State.fps < 25) and 0.002 or 0.0035
     local t0 = os.clock()
     local n = 0
     while LowGfx.restoreHead <= LowGfx.restoreTail do
@@ -758,7 +770,7 @@ local function processRestoreQueue()
             pcall(restoreOneMod, obj, props)
         end
         n = n + 1
-        if n >= 4000 or (os.clock() - t0) >= budgetTime then break end
+        if n >= 250 or (n % 8 == 0 and (os.clock() - t0) >= budgetTime) then break end
     end
     if LowGfx.restoreHead > LowGfx.restoreTail then
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
@@ -916,7 +928,7 @@ LowGfx.OrigEnv = nil
 function LowGfx.captureOrigEnv()
     if LowGfx.OrigEnv then return end
     local snap = { Lighting = {}, Terrain = {}, Rendering = {}, Children = {} }
-    for _, prop in ipairs({ "GlobalShadows", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "Brightness", "ExposureCompensation" }) do
+    for _, prop in ipairs({ "GlobalShadows", "ShadowSoftness", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "Brightness", "ExposureCompensation" }) do
         if State.graySky and LowGfx.GrayLightOrig and LowGfx.GrayLightOrig[prop] ~= nil then
             snap.Lighting[prop] = LowGfx.GrayLightOrig[prop]
         else
@@ -1018,15 +1030,57 @@ end
 
 LowGfx.postLocks = LowGfx.postLocks or setmetatable({}, { __mode = "k" })
 
+local function isHakiEffect(e)
+    local n = string.lower(e.Name or "")
+    return n:find("ken", 1, true) ~= nil
+        or n:find("haki", 1, true) ~= nil
+        or n:find("instinct", 1, true) ~= nil
+        or n:find("observation", 1, true) ~= nil
+        or n:find("quansat", 1, true) ~= nil
+        or n:find("sight", 1, true) ~= nil
+        or n:find("vision", 1, true) ~= nil
+        or n:find("dodge", 1, true) ~= nil
+end
+
+local FRUIT_TINT_KEYWORDS = {
+    "skill", "fruit", "portal", "room", "control", "shadow", "venom", "gas",
+    "gravity", "dragon", "kitsune", "dough", "spirit", "blizzard", "ice",
+    "flash", "blind", "domain", "vfx", "fx", "tint", "screen", "hit",
+    "aura", "transform", "awakening", "zone", "rift", "quake", "dark",
+}
+
+local function isFruitScreenTint(e)
+    if isHakiEffect(e) then return false end
+    if e.Parent == workspace.CurrentCamera then return true end
+    local n = string.lower(e.Name or "")
+    for i = 1, #FRUIT_TINT_KEYWORDS do
+        if n:find(FRUIT_TINT_KEYWORDS[i], 1, true) then return true end
+    end
+    local okTc, tc = pcall(function() return e.TintColor end)
+    if okTc and tc then
+        local mx = math.max(tc.R, tc.G, tc.B)
+        local mn = math.min(tc.R, tc.G, tc.B)
+        if (mx - mn) > 0.25 then return true end
+    end
+    local okCt, ct = pcall(function() return e.Contrast end)
+    if okCt and type(ct) == "number" and math.abs(ct) > 0.35 then
+        return true
+    end
+    return false
+end
+
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
-    if e:IsA("PostEffect") and not e:IsA("ColorCorrectionEffect") then
+    if e:IsA("PostEffect") then
+        if e:IsA("ColorCorrectionEffect") and not isFruitScreenTint(e) then return end
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
             track(e:GetPropertyChangedSignal("Enabled"):Connect(function()
                 if alive and LowGfx.active and e.Enabled then
-                    setProp(e, "Enabled", false)
+                    if not e:IsA("ColorCorrectionEffect") or isFruitScreenTint(e) then
+                        setProp(e, "Enabled", false)
+                    end
                 end
             end))
         end
@@ -1041,6 +1095,7 @@ end
 applyLowEnv = function()
     LowGfx.captureOrigEnv()
     setProp(Lighting, "GlobalShadows", false)
+    setProp(Lighting, "ShadowSoftness", 0)
     if type(sethiddenproperty) == "function" then setProp(Lighting, "Technology", Enum.Technology.Voxel) end
     setProp(Lighting, "EnvironmentDiffuseScale", 0)
     setProp(Lighting, "EnvironmentSpecularScale", 0)
@@ -1112,10 +1167,8 @@ local function charModel(inst)
             isChar = LowGfx.CharCacheV[p]
         else
             isChar = p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") ~= nil
-            if isChar then
-                LowGfx.CharCacheV[p] = true
-                LowGfx.CharCacheT[p] = now
-            end
+            LowGfx.CharCacheV[p] = isChar
+            LowGfx.CharCacheT[p] = now
         end
         if isChar then return p end
         p = p.Parent
@@ -1219,6 +1272,8 @@ local function hideEffect(inst)
         setProp(inst, "OutlineTransparency", 1)
     elseif cls == "Explosion" then
         if inst.Visible then setProp(inst, "Visible", false) end
+        if inst.BlastRadius ~= 0 then setProp(inst, "BlastRadius", 0) end
+        if inst.BlastPressure ~= 0 then setProp(inst, "BlastPressure", 0) end
     else
         if inst.Enabled then setProp(inst, "Enabled", false) end
         if inst.Brightness ~= 0 then setProp(inst, "Brightness", 0) end
@@ -1238,19 +1293,28 @@ end
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
-        setProp(inst, "Rate", inst.Rate * 0.22)
-        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+        setProp(inst, "Rate", math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)))
+        if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
     elseif cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
-        if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+        if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
     elseif cls == "Smoke" then
-        setProp(inst, "Opacity", inst.Opacity * 0.20)
+        setProp(inst, "Opacity", inst.Opacity * 0.45)
     elseif cls == "Fire" then
-        setProp(inst, "Size", math.max(1.2, inst.Size * 0.35))
+        setProp(inst, "Size", math.max(1.4, inst.Size * 0.55))
     else
         hideEffect(inst)
     end
+end
+
+function LowGfx.isPureParticleSkill(inst)
+    local p = inst.Parent
+    if p and p:IsA("Attachment") then p = p.Parent end
+    if not p or not p:IsA("BasePart") then return false end
+    if p:IsA("MeshPart") or p.Transparency < 0.95 then return false end
+    if p:FindFirstChildOfClass("Beam") or p:FindFirstChildOfClass("Trail") or p:FindFirstChildOfClass("SpecialMesh") then return false end
+    return true
 end
 
 function LowGfx.treatEffect(inst)
@@ -1261,25 +1325,28 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
-            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-            elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-            elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.15)
-        elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
+            if LowGfx.isPureParticleSkill(inst) then
+                local r = math.min(math.max(inst.Rate * 0.25, math.min(inst.Rate, 1)), 3)
+                setProp(inst, "Rate", r)
+                if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+            else
+                if inst.Enabled then setProp(inst, "Enabled", false) end
+                if inst.Rate ~= 0 then setProp(inst, "Rate", 0) end
+                setProp(inst, "Transparency", LowGfx.FX_INVISIBLE)
+                pcall(function() inst:Clear() end)
+            end
+        elseif cls == "Beam" or cls == "Trail" then
+            if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+            if inst.Texture == "" and inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
         else
             hideEffect(inst)
         end
-    elseif State.mode == "Combat" and not isSpecialBossObject(inst) then
+    elseif State.mode == "Combat" then
         LowGfx.softenEffect(inst)
     else
-        LowGfx.sc = (State.mode == "Scenery")
-        pcall(hideEffect, inst)
         LowGfx.sc = false
+        pcall(hideEffect, inst)
     end
 end
 
@@ -1319,32 +1386,45 @@ function LowGfx.clearPlasticLocks()
     LowGfx.plasticConns = {}
     LowGfx.PlasticLocks = setmetatable({}, { __mode = "k" })
 end
-function LowGfx.lockPlastic(inst)
-    if not State.plasticSkills and not LowGfx.GLOW_MATERIALS[inst.Material] then return end
+function LowGfx.lockPlastic(inst, forceLock)
+    if not forceLock and not State.plasticSkills and not LowGfx.GLOW_MATERIALS[inst.Material] then return end
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
-    if cm and not State.plasticSkills then return end
-    if #LowGfx.plasticConns >= 60 then
+    if cm and not State.plasticSkills and not forceLock then return end
+    if #LowGfx.plasticConns >= 600 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
+        if #aliveC >= 600 then
+            local trim = {}
+            for i = 1, 100 do
+                if aliveC[i] then pcall(function() aliveC[i]:Disconnect() end) end
+            end
+            for i = 101, #aliveC do
+                trim[#trim + 1] = aliveC[i]
+            end
+            aliveC = trim
+        end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 60 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
     if okSig and sig then
         local c
         c = sig:Connect(function()
-            if not alive or not LowGfx.active then
+            if not alive or not (LowGfx.active or (State.enabled and State.plasticSkills)) then
                 if c then pcall(function() c:Disconnect() end) end
                 return
             end
             if not inst.Parent then return end
-            if (State.plasticSkills or not charModel(inst)) and inst.Material ~= Enum.Material.SmoothPlastic then
+            if (forceLock or State.plasticSkills or not charModel(inst)) and inst.Material ~= Enum.Material.SmoothPlastic then
+                local pf = LowGfx.forceProp
+                LowGfx.forceProp = true
                 setProp(inst, "Material", Enum.Material.SmoothPlastic)
+                if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+                LowGfx.forceProp = pf
             end
         end)
         LowGfx.plasticConns[#LowGfx.plasticConns + 1] = c
@@ -1357,7 +1437,7 @@ LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
     local curMat = inst.Material
-    if not inst.CanCollide and not LowGfx.isTransformPart(inst) then
+    if not inst.CanCollide and not State.plasticSkills and not LowGfx.isTransformPart(inst) and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) then
         if curMat == Enum.Material.ForceField or curMat == Enum.Material.Glass or inst.Transparency >= 0.75 then
             return
         end
@@ -1382,8 +1462,8 @@ function LowGfx.plasticize(inst, mat, sc)
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
             end
         end
-        if (not inst.CanCollide and not State.plasticSkills) or (State.plasticSkills and charModel(inst) ~= nil) then
-            LowGfx.lockPlastic(inst)
+        if (not inst.CanCollide) or State.plasticSkills or charModel(inst) ~= nil then
+            LowGfx.lockPlastic(inst, State.plasticSkills)
         end
     end
 end
@@ -1402,19 +1482,29 @@ LowGfx.TRANSFORM_KEYWORDS = {
     "foot", "neck", "spine", "upper", "lower", "scale", "fur", "shell", "fin",
 }
 
-function LowGfx.isTransformPart(inst)
+function LowGfx.isTransformPart(inst, cmOpt)
     if not inst or not inst:IsA("BasePart") then return false end
-    local cm = charModel(inst)
+    local cm = cmOpt or charModel(inst)
     if not cm then
         local c = cachedChar or LocalPlayer.Character
         if c and inst:IsDescendantOf(c) then cm = c end
     end
-    if not cm then return false end
+    if not cm then
+        if nameHasKeyword(inst.Name, LowGfx.SKILL_FX_KEYWORDS) then return false end
+        local p = inst.Parent
+        local hitKw = nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS)
+            or (p and p ~= workspace and p:IsA("Model") and nameHasKeyword(p.Name, LowGfx.TRANSFORM_KEYWORDS))
+        if not hitKw then return false end
+        if inst:FindFirstAncestor("Effects") or inst:FindFirstAncestor("VFX") or inst:FindFirstAncestor("FX") or inst:FindFirstAncestor("Debris") then
+            return false
+        end
+        return true
+    end
+    if isSelfBodyPart(inst) then return false end
     if inst:FindFirstAncestorOfClass("Tool") then return false end
     if inst:FindFirstAncestor("Effects") or inst:FindFirstAncestor("VFX") or inst:FindFirstAncestor("FX") or inst:FindFirstAncestor("Debris") then
         return false
     end
-    if isSelfBodyPart(inst) then return false end
     if inst.Parent ~= cm and inst.Parent and inst.Parent:IsA("Model") then
         return true
     end
@@ -1448,8 +1538,38 @@ CONFIG.SAFE_SKIP_CLASSES = {
 }
 
 local function reduce(inst)
-    if not LowGfx.active or Done[inst] or Counted[inst] or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
+    local onlyPlastic = (not LowGfx.active) and State.enabled and State.plasticSkills
+    if not (LowGfx.active or onlyPlastic) or Done[inst] or Counted[inst] or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] or isShaderObject(inst) then return end
     local cls = inst.ClassName
+    if onlyPlastic then
+        if CONFIG.EFFECT[cls] then
+            Done[inst] = true
+            LowGfx.treatEffect(inst)
+            State.stripped = State.stripped + 1
+            return
+        end
+        if inst:IsA("BasePart") and not inst:IsA("Terrain") then
+            if skipObject(inst) then return end
+            LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, false)
+            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") then
+                if inst.TextureID ~= "" and not isSelfBodyPart(inst) then
+                    local _, _, vv = inst.Color:ToHSV()
+                    if vv > 0.03 then setProp(inst, "TextureID", "") end
+                end
+                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
+                    setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
+                end
+            end
+            if not Counted[inst] then
+                Counted[inst] = true
+                State.parts = State.parts + 1
+            end
+        end
+        return
+    end
 
     if CONFIG.EFFECT[cls] then
         if Done[inst] then return end
@@ -1461,6 +1581,10 @@ local function reduce(inst)
     if cls == "Accessory" then
         local lc = LocalPlayer.Character
         if (lc and inst:IsDescendantOf(lc)) or (cachedChar and inst:IsDescendantOf(cachedChar)) then
+            Done[inst] = true
+            return
+        end
+        if nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) or (inst.Parent and nameHasKeyword(inst.Parent.Name, LowGfx.TRANSFORM_KEYWORDS)) then
             Done[inst] = true
             return
         end
@@ -1481,11 +1605,11 @@ local function reduce(inst)
     end
     local rule = CONFIG.STRIP[cls]
     if rule then
-        if State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
+        if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and (inst.Parent.Transparency >= 0.45 or LowGfx.isFxPart(inst.Parent)) and not LowGfx.isTransformPart(inst.Parent) then
             Done[inst] = true
             return
         end
-        if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and not State.plasticSkills and LowGfx.isFxPart(inst.Parent) then
+        if State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
             Done[inst] = true
             return
         end
@@ -1502,8 +1626,35 @@ local function reduce(inst)
         local cm = charModel(inst)
         local isCharPart = cm ~= nil
         local isPlayerChar = cm ~= nil and Players:GetPlayerFromCharacter(cm) ~= nil
-        local isBoss = (not isPlayerChar) and isSpecialBossObject(inst) or false
-        local isWaterFx = (not isCharPart) and (not inst.CanCollide) and nameHasKeyword(inst.Name, CONFIG.WATER_FX_KEYWORDS)
+        local isBoss = (not State.plasticSkills) and (not isPlayerChar) and isSpecialBossObject(inst) or false
+        local isTrans = LowGfx.isTransformPart(inst, cm)
+        if State.mode == "Scenery" and not isTrans and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) and not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") and not isBoss and not nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) then
+            local nowWo = os.clock()
+            if nowWo - (LowGfx.woClock or 0) >= 2 then
+                LowGfx.woClock = nowWo
+                LowGfx.cachedWO = workspace:FindFirstChild("_WorldOrigin")
+                LowGfx.cachedLocs = LowGfx.cachedWO and LowGfx.cachedWO:FindFirstChild("Locations") or nil
+            end
+            local wo, locs = LowGfx.cachedWO, LowGfx.cachedLocs
+            local isSkillFx = inst:FindFirstAncestor("Effects") ~= nil
+                or inst:FindFirstAncestor("VFX") ~= nil
+                or inst:FindFirstAncestor("FX") ~= nil
+                or inst:FindFirstAncestor("Debris") ~= nil
+                or (not inst.CanCollide and (
+                    inst.Parent == workspace
+                    or (cachedChar and inst:IsDescendantOf(cachedChar) and not inst:FindFirstAncestorOfClass("Tool"))
+                    or (wo and inst:IsDescendantOf(wo) and not (locs and inst:IsDescendantOf(locs)))
+                ))
+            if isSkillFx then
+                Done[inst] = true
+                Counted[inst] = true
+                State.stripped = State.stripped + 1
+                setProp(inst, "Transparency", 1, true)
+                if inst.CastShadow then setProp(inst, "CastShadow", false, true) end
+                return
+            end
+        end
+        local isWaterFx = (not isCharPart) and (not isTrans) and (not inst.CanCollide) and nameHasKeyword(inst.Name, CONFIG.WATER_FX_KEYWORDS)
         local isWaterSurf = (not isCharPart) and nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) or false
         if isWaterFx then
             if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
@@ -1513,22 +1664,21 @@ local function reduce(inst)
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
         elseif isBoss and State.mode ~= "Scenery" and not State.plasticSkills then
             if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
         else
             LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, isBoss)
-            if not isCharPart or LowGfx.isTransformPart(inst) then
+            if not isCharPart or isTrans then
                 if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) and (not State.plasticSkills or inst.CanCollide or LowGfx.isTransformPart(inst)) then
+                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) then
                     local _, _, vv = inst.Color:ToHSV()
-                    if vv > 0.15 or inst.CanCollide then
+                    if vv > (State.plasticSkills and 0.03 or (isTrans and 0.08 or 0.15)) or inst.CanCollide then
                         setProp(inst, "TextureID", "")
                     end
                 end
@@ -1536,6 +1686,7 @@ local function reduce(inst)
                     setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
                 end
             end
+            if isTrans then LowGfx.lockPlastic(inst, true) end
 
         end
         if not Counted[inst] then
@@ -1544,7 +1695,9 @@ local function reduce(inst)
         end
     elseif inst:IsA("DataModelMesh") then
         local cm2 = charModel(inst)
-        if not skipObject(inst) and (not cm2 or not Players:GetPlayerFromCharacter(cm2) or not isSelfBodyPart(inst)) then
+        local parPart = inst.Parent
+        local keepSkillMeshTex = State.plasticSkills and parPart and parPart:IsA("BasePart") and not parPart.CanCollide
+        if not keepSkillMeshTex and not skipObject(inst) and (not cm2 or not Players:GetPlayerFromCharacter(cm2) or not isSelfBodyPart(inst)) then
             pcall(function()
                 if inst:IsA("FileMesh") and inst.TextureId ~= "" then
                     setProp(inst, "TextureId", "")
@@ -1569,6 +1722,7 @@ local function clearQueue()
     LowGfx.queue, LowGfx.head, LowGfx.tail = {}, 1, 0
     LowGfx.fastQueue, LowGfx.fastHead, LowGfx.fastTail = {}, 1, 0
     LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
+    LowGfx.curSweep = nil
     LowGfx.sweeping = false
     State.pending = 0
 end
@@ -1604,7 +1758,7 @@ function LowGfx.stepRetreat(deadline, limit)
     local arr = LowGfx.ScArr
     local n = 0
     while R.i <= R.n and n < limit do
-        if os.clock() >= deadline then break end
+        if n % 8 == 0 and os.clock() >= deadline then break end
         local obj = arr[R.i]
         arr[R.i] = nil
         R.i = R.i + 1
@@ -1665,29 +1819,52 @@ end
 local function stepSweep(deadline, sweepBudget)
     if not LowGfx.sweeping then return end
     local st = LowGfx.scanStack
-    local lim = sweepBudget or CONFIG.LOW.SWEEP_BUDGET
+    local lim = math.max((sweepBudget or CONFIG.LOW.SWEEP_BUDGET) * 3, 36)
     local n = 0
-    while n < lim and LowGfx.scanHead <= LowGfx.scanTail do
-        if os.clock() >= deadline then break end
-        local parentInst = st[LowGfx.scanHead]
-        st[LowGfx.scanHead] = nil
-        LowGfx.scanHead = LowGfx.scanHead + 1
-        n = n + 1
-        if parentInst and parentInst.Parent and not isShaderObject(parentInst) then
-            local children = parentInst:GetChildren()
-            for i = 1, #children do
-                local ch = children[i]
-                if not Done[ch] and not Counted[ch] then
-                    push(ch)
-                end
-                local cls = ch.ClassName
-                if cls ~= "Terrain" and not CONFIG.SAFE_SKIP_CLASSES[cls] and not CONFIG.EFFECT[cls] and not CONFIG.STRIP[cls] and ch:FindFirstChildWhichIsA("Instance") ~= nil then
-                    pushScan(ch)
+    while n < lim do
+        local cur = LowGfx.curSweep
+        if not cur then
+            if LowGfx.scanHead > LowGfx.scanTail then break end
+            local parentInst = st[LowGfx.scanHead]
+            st[LowGfx.scanHead] = nil
+            LowGfx.scanHead = LowGfx.scanHead + 1
+            if parentInst and parentInst.Parent and not isShaderObject(parentInst) then
+                local children = parentInst:GetChildren()
+                if #children > 0 then
+                    cur = { list = children, idx = 1, len = #children }
+                    LowGfx.curSweep = cur
                 end
             end
         end
+        if cur then
+            local list, idx, len = cur.list, cur.idx, cur.len
+            while idx <= len and n < lim do
+                if n % 8 == 0 and os.clock() >= deadline then
+                    cur.idx = idx
+                    return
+                end
+                local ch = list[idx]
+                list[idx] = nil
+                idx = idx + 1
+                n = n + 1
+                if ch and ch.Parent then
+                    if not Done[ch] and not Counted[ch] then
+                        push(ch)
+                    end
+                    local cls = ch.ClassName
+                    if cls ~= "Terrain" and not CONFIG.SAFE_SKIP_CLASSES[cls] and not CONFIG.EFFECT[cls] and not CONFIG.STRIP[cls] and ch:FindFirstChildWhichIsA("Instance") ~= nil then
+                        pushScan(ch)
+                    end
+                end
+            end
+            if idx > len then
+                LowGfx.curSweep = nil
+            else
+                cur.idx = idx
+            end
+        end
     end
-    if LowGfx.scanHead > LowGfx.scanTail then
+    if not LowGfx.curSweep and LowGfx.scanHead > LowGfx.scanTail then
         LowGfx.scanStack, LowGfx.scanHead, LowGfx.scanTail = {}, 1, 0
         LowGfx.sweeping = false
     end
@@ -1702,47 +1879,44 @@ local function processQueue()
     local nowClk = os.clock()
     local camMoving = nowClk < (LowGfx.camMovingUntil or 0)
     cachedChar = LocalPlayer.Character
-    do
-        local now = os.clock()
-        if now - (LowGfx.cachedRootClock or 0) >= 0.08 then
-            LowGfx.cachedRootClock = now
-            local root = cachedChar and cachedChar:FindFirstChild("HumanoidRootPart")
-            LowGfx.cachedRootPos = root and root.Position or nil
-        end
+    if nowClk - (LowGfx.cachedRootClock or 0) >= 0.25 then
+        LowGfx.cachedRootClock = nowClk
+        local root = cachedChar and cachedChar:FindFirstChild("HumanoidRootPart")
+        LowGfx.cachedRootPos = root and root.Position or nil
     end
     local curFps = State.fps or 0
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
-    if curFps > 0 and curFps < 30 then
-        budgetTime = 0.0008
-        itemBudget = 30
-        sweepBudget = 20
+    if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > 0.025) then
+        budgetTime = 0.0003
+        itemBudget = 6
+        sweepBudget = 4
     elseif curFps >= 90 then
-        budgetTime = 0.0015
-        itemBudget = 75
-        sweepBudget = 45
+        budgetTime = 0.0008
+        itemBudget = 28
+        sweepBudget = 16
     elseif curFps >= 50 then
-        budgetTime = 0.0017
-        itemBudget = 75
-        sweepBudget = 45
+        budgetTime = 0.0009
+        itemBudget = 28
+        sweepBudget = 16
     else
-        budgetTime = 0.0013
-        itemBudget = 55
-        sweepBudget = 35
+        budgetTime = 0.0007
+        itemBudget = 20
+        sweepBudget = 12
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = (curFps > 0 and curFps < 25) and 0.0035 or 0.008
-        itemBudget = 600
-        sweepBudget = 400
+        budgetTime = (curFps > 0 and curFps < 30) and 0.0009 or 0.0016
+        itemBudget = 75
+        sweepBudget = 40
     else
         if camMoving then
-            sweepBudget = math.min(sweepBudget, 10)
+            sweepBudget = math.min(sweepBudget, 8)
         end
         if nowClk < (LowGfx.settleUntil or 0) then
-            budgetTime = budgetTime * 0.65
-            itemBudget = math.max(16, math.floor(itemBudget * 0.65))
-            sweepBudget = math.max(10, math.floor(sweepBudget * 0.65))
+            budgetTime = budgetTime * 0.5
+            itemBudget = math.max(10, math.floor(itemBudget * 0.5))
+            sweepBudget = math.max(6, math.floor(sweepBudget * 0.5))
         end
     end
     local deadline = os.clock() + budgetTime
@@ -1750,9 +1924,8 @@ local function processQueue()
     if LowGfx.sweeping then stepSweep(deadline, sweepBudget) end
     local fq, n = LowGfx.fastQueue, 0
     if fq then
-        local fLim = math.max(itemBudget, 120)
-        while n < fLim and LowGfx.fastHead <= LowGfx.fastTail do
-            if os.clock() >= deadline then break end
+        while n < itemBudget and LowGfx.fastHead <= LowGfx.fastTail do
+            if n % 4 == 0 and os.clock() >= deadline then break end
             local inst = fq[LowGfx.fastHead]
             fq[LowGfx.fastHead] = nil
             LowGfx.fastHead = LowGfx.fastHead + 1
@@ -1765,7 +1938,7 @@ local function processQueue()
     end
     local q = LowGfx.queue
     while n < itemBudget and LowGfx.head <= LowGfx.tail do
-        if os.clock() >= deadline then break end
+        if n % 4 == 0 and os.clock() >= deadline then break end
         local inst = q[LowGfx.head]
         q[LowGfx.head] = nil
         LowGfx.head = LowGfx.head + 1
@@ -1795,7 +1968,7 @@ function LowGfx.deferPlasticCheck(inst)
         LowGfx.deferScheduled = false
         local items = LowGfx.deferList
         LowGfx.deferList = {}
-        if not alive or not LowGfx.active then return end
+        if not alive or not (LowGfx.active or (State.enabled and State.plasticSkills)) then return end
         local prevF = LowGfx.forceProp
         LowGfx.forceProp = true
         for i = 1, #items do
@@ -1812,13 +1985,28 @@ function LowGfx.deferPlasticCheck(inst)
                     end
                 elseif State.plasticSkills then
                     if c == "ParticleEmitter" then
-                        if obj.Rate > 8 then setProp(obj, "Rate", 8) end
-                        if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
-                        elseif c == "Beam" or c == "Trail" then
-                        if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
-                        elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
-                        setProp(obj, "Material", Enum.Material.SmoothPlastic)
+                        if LowGfx.isPureParticleSkill(obj) then
+                            if obj.Rate > 3 then setProp(obj, "Rate", 3) end
+                            if obj.Brightness > 0.35 then setProp(obj, "Brightness", 0.35) end
+                        else
+                            if obj.Enabled then setProp(obj, "Enabled", false) end
+                            if obj.Rate ~= 0 then setProp(obj, "Rate", 0) end
+                            setProp(obj, "Transparency", LowGfx.FX_INVISIBLE)
+                            pcall(function() obj:Clear() end)
+                        end
+                    elseif c == "Beam" or c == "Trail" then
+                        if obj.Brightness > 0.45 then setProp(obj, "Brightness", 0.45) end
+                        if obj.Texture == "" and obj.LightEmission ~= 0 then setProp(obj, "LightEmission", 0) end
+                    elseif obj:IsA("BasePart") then
+                        if obj.Material ~= Enum.Material.SmoothPlastic then setProp(obj, "Material", Enum.Material.SmoothPlastic) end
+                        if obj.MaterialVariant ~= "" then setProp(obj, "MaterialVariant", "") end
                         if obj.Reflectance ~= 0 then setProp(obj, "Reflectance", 0) end
+                        if obj.CastShadow then setProp(obj, "CastShadow", false) end
+                        if obj:IsA("MeshPart") and obj.TextureID ~= "" and not isSelfBodyPart(obj) then
+                            local _, _, vv = obj.Color:ToHSV()
+                            if vv > 0.03 then setProp(obj, "TextureID", "") end
+                        end
+                        LowGfx.lockPlastic(obj, true)
                     end
                 end
             end
@@ -1828,7 +2016,8 @@ function LowGfx.deferPlasticCheck(inst)
 end
 
 local function onAdded(inst)
-    if not LowGfx.active then return end
+    local onlyPlastic = (not LowGfx.active) and State.enabled and State.plasticSkills
+    if not (LowGfx.active or onlyPlastic) then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
     local wasPooled = Done[inst] or Counted[inst]
@@ -1838,12 +2027,14 @@ local function onAdded(inst)
     end
     local prevForce = LowGfx.forceProp
     if wasPooled then LowGfx.forceProp = true end
-    local nowC = os.clock()
-    if nowC - (LowGfx.addedBurstFrame or 0) > 0.016 then
-        LowGfx.addedBurstFrame = nowC
-        LowGfx.addedBurstCount = 0
+    if CONFIG.EFFECT[cls] then
+        local nowC = os.clock()
+        if nowC - (LowGfx.addedBurstFrame or 0) > 0.016 then
+            LowGfx.addedBurstFrame = nowC
+            LowGfx.addedBurstCount = 0
+        end
+        LowGfx.addedBurstCount = (LowGfx.addedBurstCount or 0) + 1
     end
-    LowGfx.addedBurstCount = (LowGfx.addedBurstCount or 0) + 1
     if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" then
         Done[inst] = true
         if inst.Enabled then setProp(inst, "Enabled", false) end
@@ -1864,6 +2055,8 @@ local function onAdded(inst)
     elseif cls == "Explosion" then
         Done[inst] = true
         if inst.Visible then setProp(inst, "Visible", false) end
+        if inst.BlastRadius ~= 0 then setProp(inst, "BlastRadius", 0) end
+        if inst.BlastPressure ~= 0 then setProp(inst, "BlastPressure", 0) end
         State.stripped = State.stripped + 1
         LowGfx.forceProp = prevForce
         return
@@ -1874,43 +2067,84 @@ local function onAdded(inst)
             LowGfx.sc = true
             pcall(hideEffect, inst)
             LowGfx.sc = false
-            task.defer(function()
-                if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent then
-                    LowGfx.sc = true
-                    pcall(hideEffect, inst)
-                    LowGfx.sc = false
-                end
-            end)
+            if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
         elseif cls == "ParticleEmitter" then
+            local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
-                setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.25, 1), 8))
-                if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
-                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                if LowGfx.isPureParticleSkill(inst) then
+                    local r = math.min(math.max(inst.Rate * 0.25, math.min(inst.Rate, 1)), 3)
+                    if burst then
+                        pcall(LowGfx.rawSet, inst, "Rate", r)
+                        if inst.Brightness > 0.35 then pcall(LowGfx.rawSet, inst, "Brightness", 0.35) end
+                    else
+                        setProp(inst, "Rate", r)
+                        if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+                        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+                        if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                    end
+                else
+                    if burst then
+                        if inst.Enabled then pcall(LowGfx.rawSet, inst, "Enabled", false) end
+                        if inst.Rate ~= 0 then pcall(LowGfx.rawSet, inst, "Rate", 0) end
+                        pcall(LowGfx.rawSet, inst, "Transparency", LowGfx.FX_INVISIBLE)
+                    else
+                        if inst.Enabled then setProp(inst, "Enabled", false) end
+                        if inst.Rate ~= 0 then setProp(inst, "Rate", 0) end
+                        setProp(inst, "Transparency", LowGfx.FX_INVISIBLE)
+                    end
+                    pcall(function() inst:Clear() end)
+                    if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                end
             else
-                local cap = (LowGfx.addedBurstCount > 20) and 6 or 14
-                setProp(inst, "Rate", math.min(inst.Rate * 0.22, cap))
-                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.25))
+                local cap = burst and 10 or 18
+                local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), cap)
+                if burst then
+                    pcall(LowGfx.rawSet, inst, "Rate", r)
+                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                else
+                    setProp(inst, "Rate", r)
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+                end
             end
         elseif cls == "Beam" or cls == "Trail" then
+            local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
-                if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.50))
-                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                if burst then
+                    if inst.Brightness > 0.45 then pcall(LowGfx.rawSet, inst, "Brightness", 0.45) end
+                    if inst.Texture == "" and inst.LightEmission ~= 0 then pcall(LowGfx.rawSet, inst, "LightEmission", 0) end
+                else
+                    if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
+                    if inst.Texture == "" and inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
+                    if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                end
             else
-                if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
-                setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+                if burst then
+                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                else
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+                end
             end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * (State.plasticSkills and 0.5 or 0.15))
+            if State.plasticSkills then
+                if inst.Enabled then setProp(inst, "Enabled", false) end
+                setProp(inst, "Opacity", 0)
+            else
+                setProp(inst, "Opacity", inst.Opacity * 0.15)
+            end
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(State.plasticSkills and 1.5 or 1.0, inst.Size * (State.plasticSkills and 0.6 or 0.30)))
+            if State.plasticSkills then
+                if inst.Enabled then setProp(inst, "Enabled", false) end
+            else
+                setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
+            end
         end
         LowGfx.forceProp = prevForce
         return
-    elseif State.mode == "Scenery" and inst:IsA("BasePart") and not inst:IsA("Terrain") then
-        if LowGfx.isTransformPart(inst) then
+    elseif inst:IsA("BasePart") and not inst:IsA("Terrain") then
+        local c = cachedChar or LocalPlayer.Character
+        if c and inst:IsDescendantOf(c) and LowGfx.isTransformPart(inst, c) then
             Done[inst] = true
             Counted[inst] = true
             State.parts = State.parts + 1
@@ -1925,55 +2159,40 @@ local function onAdded(inst)
                 end
                 if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
             end
-            LowGfx.lockPlastic(inst)
+            LowGfx.lockPlastic(inst, true)
             LowGfx.forceProp = prevForce
             return
         end
-        if not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") and not isSpecialBossObject(inst) and not nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) then
-            local wo = workspace:FindFirstChild("_WorldOrigin")
-            local locs = wo and wo:FindFirstChild("Locations")
-            local isSkillFx = inst:FindFirstAncestor("Effects") ~= nil
-                or inst:FindFirstAncestor("VFX") ~= nil
-                or inst:FindFirstAncestor("FX") ~= nil
-                or inst:FindFirstAncestor("Debris") ~= nil
-                or (not inst.CanCollide and (
-                    inst.Parent == workspace
-                    or (cachedChar and inst:IsDescendantOf(cachedChar) and not inst:FindFirstAncestorOfClass("Tool"))
-                    or (wo and inst:IsDescendantOf(wo) and not (locs and inst:IsDescendantOf(locs)))
-                ))
-            if isSkillFx then
-                Done[inst] = true
-                Counted[inst] = true
-                State.stripped = State.stripped + 1
-                setProp(inst, "Transparency", 1, true)
-                if inst.CastShadow then setProp(inst, "CastShadow", false, true) end
-                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
-                LowGfx.forceProp = prevForce
-                return
-            end
-        end
-        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
-            LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
-            LowGfx.fastQueue[LowGfx.fastTail] = inst
-        end
-        LowGfx.forceProp = prevForce
-        return
-    elseif State.plasticSkills and inst:IsA("BasePart") and not inst:IsA("Terrain") then
-        local cmSkill = charModel(inst)
-        if (not inst.CanCollide or cmSkill ~= nil) and not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") then
+        if State.plasticSkills and not isSelfBodyPart(inst) and not skipObject(inst) then
             Done[inst] = true
             Counted[inst] = true
             State.parts = State.parts + 1
-            LowGfx.plasticize(inst, Enum.Material.SmoothPlastic)
-            if not cmSkill and inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            LowGfx.forceProp = true
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.CanCollide and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+                if inst.TextureID ~= "" then
+                    local _, _, vv = inst.Color:ToHSV()
+                    if vv > 0.03 then setProp(inst, "TextureID", "") end
+                end
                 if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
             end
+            LowGfx.lockPlastic(inst, true)
             if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
-        elseif (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 12000 then
+            LowGfx.forceProp = prevForce
+            return
+        end
+        if onlyPlastic then
+            if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 2500 then
+                LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+                LowGfx.fastQueue[LowGfx.fastTail] = inst
+            end
+            LowGfx.forceProp = prevForce
+            return
+        end
+        if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 2500 then
             LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
             LowGfx.fastQueue[LowGfx.fastTail] = inst
         end
@@ -1990,6 +2209,7 @@ local function onAdded(inst)
     LowGfx.forceProp = prevForce
 end
 
+local DeepScan
 local function startClean(ram)
     local key = State.level
     Clean.active = true
@@ -2022,6 +2242,16 @@ end
 
 local function startLow()
     if LowGfx.active then return end
+    LowGfx.restoring = false
+    LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail = {}, 1, 0
+    LowGfx.Restoring = setmetatable({}, { __mode = "k" })
+    DetachedMods = {}
+    LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
+    Done = setmetatable({}, { __mode = "k" })
+    Counted = setmetatable({}, { __mode = "k" })
+    Missing = setmetatable({}, { __mode = "k" })
+    LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
+    State.stripped, State.faint, State.parts = 0, 0, 0
     LowGfx.retreat = nil
     LowGfx.active = true
     LowGfx.settleUntil = 0
@@ -2046,6 +2276,9 @@ local function startLow()
             if LocalPlayer.Character then push(LocalPlayer.Character); pushScan(LocalPlayer.Character) end
         else
             sweep()
+            if DeepScan and not DeepScan.scanning and LowGfx.startDeepScan then
+                pcall(LowGfx.startDeepScan)
+            end
         end
 end
 
@@ -2061,6 +2294,10 @@ local function stopLow(immediate)
     Done = setmetatable({}, { __mode = "k" })
     Counted = setmetatable({}, { __mode = "k" })
     LowGfx.deepApplyToken = (LowGfx.deepApplyToken or 0) + 1
+    if DeepScan then
+        DeepScan.scanning = false
+        DeepScan.token = (DeepScan.token or 0) + 1
+    end
     LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
     pcall(LowGfx.restoreEnvModsNow)
@@ -2068,8 +2305,10 @@ local function stopLow(immediate)
     restoreAllMods(immediate)
     pcall(restoreRobloxGfxLevel)
     if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
-    State.gfxLevel = "AUTO"
     State.stripped, State.faint, State.parts = 0, 0, 0
+    if not immediate and alive and State.enabled and State.plasticSkills then
+        sweep()
+    end
 end
 
 local function setLowGfx(on)
@@ -2126,11 +2365,11 @@ end
 ENV.BF_Monitor = { Destroy = destroy, State = State }
 
 track(workspace.DescendantAdded:Connect(function(inst)
-    if LowGfx.active then onAdded(inst) end
+    if (LowGfx.active or (State.enabled and State.plasticSkills)) and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then onAdded(inst) end
 end))
 
 local function sweepCharPlastic(ch)
-    if not alive or not LowGfx.active or not ch or not ch.Parent then return end
+    if not alive or not (LowGfx.active or (State.enabled and State.plasticSkills)) or not ch or not ch.Parent then return end
     cachedChar = ch
     for _, d in ipairs(ch:GetDescendants()) do
         if not CONFIG.SAFE_SKIP_CLASSES[d.ClassName] and not isSelfBodyPart(d) and not d:FindFirstAncestorOfClass("Accessory") then
@@ -2146,7 +2385,7 @@ end
 
 track(LocalPlayer.CharacterAdded:Connect(function(newChar)
     cachedChar = newChar
-    if LowGfx.active then
+    if LowGfx.active or (State.enabled and State.plasticSkills) then
         sweepCharPlastic(newChar)
         task.delay(0.5, function() sweepCharPlastic(newChar) end)
         task.delay(1.5, function() sweepCharPlastic(newChar) end)
@@ -2189,15 +2428,17 @@ track(Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
 end))
 
 do
-    local frames, last = 0, tick()
+    local frames, last, lastWatch = 0, os.clock(), 0
     track(RunService.Heartbeat:Connect(function(dt)
+        if not alive then return end
         frames = frames + 1
         local nowClk = os.clock()
         if dt and dt > 0 then
             local ema = LowGfx.dtEma
             LowGfx.dtEma = ema and (ema * 0.92 + dt * 0.08) or dt
         end
-        if LowGfx.active then
+        local hasWork = (LowGfx.active or (State.enabled and State.plasticSkills)) and (LowGfx.sweeping or LowGfx.head <= LowGfx.tail or (LowGfx.fastHead or 1) <= (LowGfx.fastTail or 0) or LowGfx.retreat)
+        if hasWork and frames % 3 == 0 then
             local cam = workspace.CurrentCamera
             if cam then
                 local lv = cam.CFrame.LookVector
@@ -2208,11 +2449,10 @@ do
                 LowGfx.lastCamLook = lv
             end
         end
-        local now = tick()
-        if now - last >= CONFIG.FPS_SAMPLE then
-            local rawFps = frames / (now - last)
+        if nowClk - last >= CONFIG.FPS_SAMPLE then
+            local rawFps = frames / (nowClk - last)
             State.fps = (State.fps <= 0) and rawFps or (State.fps * 0.7 + rawFps * 0.3)
-            frames, last = 0, now
+            frames, last = 0, nowClk
             if LowGfx.fpsHud and State.uiHidden then
                 local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
                 local curR = LowGfx.lastRam or 0
@@ -2227,8 +2467,18 @@ do
                     LowGfx.fpsHud.Text = hudTxt
                 end
             end
+            if nowClk - lastWatch >= 3 then
+                lastWatch = nowClk
+                if gui and not gui.Parent then pcall(mountGui) end
+                if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
+                if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
+                if LowGfx.lastLoopBeat and nowClk - LowGfx.lastLoopBeat > 6 then
+                    pcall(LowGfx.startMainLoop)
+                end
+            end
         end
-        if LowGfx.active then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
+        if LowGfx.restoring then processRestoreQueue() end
+        if hasWork then processQueue() end
     end))
 end
 
@@ -2240,33 +2490,40 @@ local function getQueueOnTeleport()
     if type(queueonteleport) == "function" then return queueonteleport end
     if syn and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
     if fluxus and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    if krnl and type(krnl.queue_on_teleport) == "function" then return krnl.queue_on_teleport end
     return nil
 end
 
-local function queueAutoLoad()
-    if not State.autoLoad or LowGfx.teleportQueued then return end
+local function queueAutoLoad(force)
+    if not State.autoLoad then return end
+    local nowQ = os.clock()
+    if not force and LowGfx.teleportQueued then return end
+    if force and LowGfx.teleportQueued and (nowQ - (LowGfx.lastQueueClock or 0)) < 3 then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
     local baseCode = nil
     if type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
         baseCode = ENV.BF_Monitor_AutoLoadCode
     elseif type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE }) do
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                baseCode = ('loadstring(readfile(%q))()'):format(path)
+                baseCode = ('local c=readfile(%q);if type(c)=="string" and #c>0 then local f=loadstring(c);if f then f() end end'):format(path)
                 break
             end
         end
     end
     if not baseCode and type(CONFIG.RAW_URL) == "string" and #CONFIG.RAW_URL > 0 then
-        baseCode = ('loadstring(game:HttpGet(%q.."?v="..os.time()))()'):format(CONFIG.RAW_URL)
+        baseCode = ('local okH,src=pcall(game.HttpGet,game,%q.."?v="..os.time());if not okH or type(src)~="string" or #src<100 then okH,src=pcall(game.HttpGet,game,%q) end;if okH and type(src)=="string" and #src>=100 then local f=loadstring(src);if f then f() else error("loadstring failed") end else error("HttpGet failed") end'):format(CONFIG.RAW_URL, CONFIG.RAW_URL)
     end
     if baseCode then
         ENV.BF_Monitor_AutoLoadCode = baseCode
-        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(1.5);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;for i=1,3 do local f=loadstring(E.BF_Monitor_AutoLoadCode);if f and pcall(f) then return end;task.wait(1.2) end end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
-        LowGfx.teleportQueued = true
-        pcall(qot, payload)
+        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(1.5);if E.BF_Monitor_LastJob==game.JobId and E.BF_Monitor then return end;if E.BF_Monitor_Loading and (os.clock()-E.BF_Monitor_Loading)<12 then return end;E.BF_Monitor_Loading=os.clock();if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then E.BF_Monitor_Loading=nil;return end end end;for i=1,8 do local f=loadstring(E.BF_Monitor_AutoLoadCode);if f and pcall(f) then E.BF_Monitor_LastJob=game.JobId;E.BF_Monitor_Loading=nil;return end;task.wait(2) end;E.BF_Monitor_Loading=nil end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
+        local okQ = pcall(qot, payload)
+        if okQ then
+            LowGfx.teleportQueued = true
+            LowGfx.lastQueueClock = nowQ
+        end
     end
 end
 
@@ -2275,12 +2532,22 @@ pcall(function()
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad then
                 if saveSettings then pcall(saveSettings) end
-                queueAutoLoad()
+                queueAutoLoad(true)
             end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
+            if State.autoLoad then task.delay(0.5, function() if alive and State.autoLoad then pcall(queueAutoLoad, true) end end) end
         end
     end))
+end)
+pcall(function()
+    local ts = game:GetService("TeleportService")
+    if ts and ts.TeleportInitFailed then
+        track(ts.TeleportInitFailed:Connect(function()
+            LowGfx.teleportQueued = false
+            if alive and State.autoLoad then task.delay(0.5, function() if alive and State.autoLoad then pcall(queueAutoLoad, true) end end) end
+        end))
+    end
 end)
 
 pcall(function()
@@ -2542,7 +2809,7 @@ end
 
 LowGfx.DEEP_SPEED = 4.0
 
-local DeepScan = {
+DeepScan = {
     scanning = false,
     done = false,
     elapsed = 0,
@@ -2622,8 +2889,11 @@ function LowGfx.applyDeepScanResults()
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
             local elapsed = os.clock() - tStart
             local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0015 or 0.0038)
-            while i <= targetIdx and os.clock() < deadline do
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0010 or 0.0018)
+            local stepN = 0
+            while i <= targetIdx do
+                if stepN % 8 == 0 and os.clock() >= deadline then break end
+                stepN = stepN + 1
                 local inst = targets[i]
                 i = i + 1
                 if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] and not isShaderObject(inst) then
@@ -2681,10 +2951,10 @@ function LowGfx.startDeepScan()
             local dt = tick() - startT
             DeepScan.elapsed = math.min(DeepScan.duration, dt)
             local dsScale = LowGfx.scale()
-            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.0003 or 0.00065)
+            local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.0002 or 0.0004)
             local processed = 0
-            local maxBatch = math.max(8, math.floor(55 * dsScale))
-            if os.clock() < (LowGfx.pauseUntil or 0) or (State.pending or 0) > 20 then maxBatch = 0 end
+            local maxBatch = math.max(6, math.floor(25 * dsScale))
+            if os.clock() < (LowGfx.pauseUntil or 0) or LowGfx.sweeping or (State.pending or 0) > 0 then maxBatch = 0 end
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
                 local inst = bfs[head]
@@ -2722,9 +2992,7 @@ function LowGfx.startDeepScan()
                 DeepScan.scanning = false
                 DeepScan.done = true
                 LowGfx.saveDeepScanCache()
-                if State.enabled and not State.lowGfx and setLowGfx then
-                    pcall(setLowGfx, true)
-                elseif State.enabled and LowGfx.active then
+                if State.enabled and LowGfx.active then
                     pcall(applyLowEnv)
                 end
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
@@ -2735,7 +3003,7 @@ function LowGfx.startDeepScan()
                 lastUiT = dt
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            RunService.Heartbeat:Wait()
+            task.wait(0.05)
         end
     end)
 end
@@ -2906,12 +3174,20 @@ end
 
 saveSettings = function()
     local payload = {
+        enabled = State.enabled,
+        render3d = State.render3d,
+        lowGfx = State.lowGfx,
+        graySky = State.graySky,
+        plasticSkills = State.plasticSkills,
+        gfxLevel = State.gfxLevel,
+        autoLoad = State.autoLoad,
         level = State.level,
         fpsMode = State.fpsMode,
         customFps = State.customFps,
         levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
         uiScaleMain = State.uiScaleMain,
         mode = State.mode,
+        modeSettings = State.modeSettings,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -2925,7 +3201,6 @@ saveSettings = function()
 end
 
 function LowGfx.loadSavedSettings()
-pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -2939,11 +3214,34 @@ pcall(fit)
     if not raw and type(ENV.BF_Monitor_SavedConfig) == "string" then
         raw = ENV.BF_Monitor_SavedConfig
     end
-    if not raw then return end
+    if not raw then pcall(fit); return end
 
     local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not okDec or type(data) ~= "table" then return end
+    if not okDec or type(data) ~= "table" then pcall(fit); return end
 
+    if type(data.enabled) == "boolean" then State.enabled = data.enabled end
+    if type(data.render3d) == "boolean" then State.render3d = data.render3d end
+    if type(data.lowGfx) == "boolean" then State.lowGfx = data.lowGfx end
+    if type(data.graySky) == "boolean" then State.graySky = data.graySky end
+    if type(data.plasticSkills) == "boolean" then State.plasticSkills = data.plasticSkills end
+    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if data.gfxLevel == "AUTO" then
+        State.gfxLevel = "AUTO"
+    elseif tonumber(data.gfxLevel) then
+        State.gfxLevel = math.clamp(math.floor(tonumber(data.gfxLevel)), 1, 10)
+    end
+    if type(data.modeSettings) == "table" then
+        for _, m in ipairs({ "Combat", "Scenery" }) do
+            if type(data.modeSettings[m]) == "table" then
+                if type(data.modeSettings[m].lowGfx) == "boolean" then
+                    State.modeSettings[m].lowGfx = data.modeSettings[m].lowGfx
+                end
+                if type(data.modeSettings[m].graySky) == "boolean" then
+                    State.modeSettings[m].graySky = data.modeSettings[m].graySky
+                end
+            end
+        end
+    end
     if type(data.levels) == "table" then
         for _, k in ipairs({ "L1", "L2", "L3" }) do
             local v = tonumber(data.levels[k])
@@ -2967,6 +3265,7 @@ pcall(fit)
     if tonumber(data.uiScaleMain) then
         State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
     end
+    pcall(fit)
 end
 
 LowGfx.levelBoxes = {}
@@ -3015,12 +3314,15 @@ LowGfx.btnSave.BackgroundColor3 = C.save
 LowGfx.btnAutoLoad = makeButton("", 0, 126, 288, 38, LowGfx.actAutoLoad)
 LowGfx.btnMode = makeButton("", 0, 168, 142, 38, LowGfx.actMode)
 LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, LowGfx.startModeScan)
-LowGfx.btnDeepScan = makeButton("Quét toàn game", 0, 210, 142, 38, LowGfx.startDeepScan)
-LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 146, 210, 142, 38, function()
+LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function()
     State.plasticSkills = not State.plasticSkills
-    if LowGfx.active and State.enabled then
+    if State.enabled then
         if State.plasticSkills then
+            Done = setmetatable({}, { __mode = "k" })
+            Counted = setmetatable({}, { __mode = "k" })
             sweep()
+        elseif LowGfx.clearPlasticLocks then
+            pcall(LowGfx.clearPlasticLocks)
         end
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
@@ -3418,71 +3720,94 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         scanLine = "Khuyến khích: " .. col(LowGfx.GRAY, "Chưa quét")
     end
 
-    local deepLine
-    if DeepScan.scanning then
-        deepLine = "Quét toàn game: " .. col(LowGfx.YELLOW, ("Đang quét (%.0fs)..."):format(DeepScan.elapsed))
-    elseif DeepScan.done then
-        deepLine = "Quét toàn game: " .. col(LowGfx.GREEN, ("Xong (%d mục: %d Model/Part, %d FX, %d Tex)"):format(DeepScan.total, DeepScan.models, DeepScan.fx, DeepScan.tex))
-    else
-        deepLine = "Quét toàn game: " .. col(LowGfx.GRAY, "Chờ quét")
+
+
+    if not LowGfx.guideLbl and info and info.Parent then
+        if not info.Parent:FindFirstChildOfClass("UIListLayout") then
+            local lay = Instance.new("UIListLayout")
+            lay.SortOrder = Enum.SortOrder.LayoutOrder
+            lay.Padding = UDim.new(0, 6)
+            lay.Parent = info.Parent
+            info.LayoutOrder = 1
+        end
+        local gl = Instance.new("TextLabel")
+        gl.Name = "GuideNotes"
+        gl.BackgroundTransparency = 1
+        gl.Size = UDim2.new(1, -8, 0, 0)
+        gl.AutomaticSize = Enum.AutomaticSize.Y
+        gl.Font = info.Font
+        gl.TextSize = info.TextSize
+        gl.TextColor3 = info.TextColor3
+        gl.TextXAlignment = Enum.TextXAlignment.Left
+        gl.TextYAlignment = Enum.TextYAlignment.Top
+        gl.TextWrapped = true
+        gl.RichText = true
+        gl.LayoutOrder = 2
+        gl.Text = table.concat({
+            col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
+            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ (reload Skybox + xóa BFM_GraySky); sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
+            col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
+            col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
+            col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
+        }, "\n")
+        gl.Parent = info.Parent
+        LowGfx.guideLbl = gl
     end
 
-    LowGfx.cachedGuideNotes = LowGfx.cachedGuideNotes or table.concat({
-        "",
-        col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-        col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ (reload Skybox + xóa BFM_GraySky); sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
-        col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
-        col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
-        col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
-    }, "\n")
-    local guideNotes = LowGfx.cachedGuideNotes
-
-    local nextInfoTxt = statsText .. "\n" .. scanLine .. "\n" .. deepLine .. "\n" .. guideNotes
+    local nextInfoTxt = statsText .. "\n" .. scanLine
     if nextInfoTxt ~= LowGfx.lastInfoRendered then
         LowGfx.lastInfoRendered = nextInfoTxt
         info.Text = nextInfoTxt
     end
 
-    LowGfx.btnToggle.Text = "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT")
-    LowGfx.btnToggle.BackgroundColor3 = State.enabled and C.on or C.off
-    LowGfx.btnHide.Text = State.uiHidden and "Hiện UI" or "Ẩn UI"
-    LowGfx.btnRender.Text = "Render 3D: " .. (State.render3d and "ON" or "OFF")
-    LowGfx.btnRender.BackgroundColor3 = State.render3d and C.on or C.off
-    LowGfx.btnLow.Text = "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF")
-    LowGfx.btnLow.BackgroundColor3 = State.lowGfx and C.on or C.off
-    LowGfx.btnGraySky.Text = "Xám bầu trời: " .. (State.graySky and "ON" or "OFF")
-    LowGfx.btnGraySky.BackgroundColor3 = State.graySky and C.on or C.btn
-    LowGfx.btnAutoLoad.Text = "Auto Load: " .. (State.autoLoad and "ON" or "OFF")
-    LowGfx.btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
-    LowGfx.btnSave.Text = savedFlash and "Đã lưu ✓" or "Lưu cài đặt"
-    LowGfx.btnSave.BackgroundColor3 = savedFlash and C.on or C.save
-    local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
-    LowGfx.btnGfxLevel.Text = "Mức ĐH: " .. gfxStr .. (LowGfx.gfxDropdown and LowGfx.gfxDropdown.Visible and " ▲" or " ▼")
-    LowGfx.btnGfxLevel.BackgroundColor3 = (State.gfxLevel == "AUTO") and C.btn or C.sel
-    for val, ob in pairs(LowGfx.gfxOptionBtns) do
-        ob.BackgroundColor3 = (State.gfxLevel == val) and C.sel or C.btn
+    local uc = LowGfx._uiCache
+    if not uc then uc = {}; LowGfx._uiCache = uc end
+    local function setTxt(obj, txt)
+        if obj and uc[obj] ~= txt then uc[obj] = txt; obj.Text = txt end
     end
-    LowGfx.btnMode.Text = "Chế độ: " .. State.mode
-    LowGfx.btnMode.BackgroundColor3 = C.sel
-    LowGfx.btnScanMode.Text = ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)"
-    LowGfx.btnScanMode.BackgroundColor3 = ModeScan.scanning and C.reset or C.btn
-    LowGfx.btnDeepScan.Text = DeepScan.scanning and ("Đang quét (%.0fs)"):format(DeepScan.elapsed) or "Quét toàn game"
-    LowGfx.btnDeepScan.BackgroundColor3 = DeepScan.scanning and C.reset or C.btn
+    local ubg = LowGfx._uiBgCache
+    if not ubg then ubg = {}; LowGfx._uiBgCache = ubg end
+    local function setBg(obj, bg)
+        if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
+    end
+    setTxt(LowGfx.btnToggle, "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT"))
+    setBg(LowGfx.btnToggle, State.enabled and C.on or C.off)
+    setTxt(LowGfx.btnHide, State.uiHidden and "Hiện UI" or "Ẩn UI")
+    setTxt(LowGfx.btnRender, "Render 3D: " .. (State.render3d and "ON" or "OFF"))
+    setBg(LowGfx.btnRender, State.render3d and C.on or C.off)
+    setTxt(LowGfx.btnLow, "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF"))
+    setBg(LowGfx.btnLow, State.lowGfx and C.on or C.off)
+    setTxt(LowGfx.btnGraySky, "Xám bầu trời: " .. (State.graySky and "ON" or "OFF"))
+    setBg(LowGfx.btnGraySky, State.graySky and C.on or C.btn)
+    setTxt(LowGfx.btnAutoLoad, "Auto Load: " .. (State.autoLoad and "ON" or "OFF"))
+    setBg(LowGfx.btnAutoLoad, State.autoLoad and C.on or C.btn)
+    setTxt(LowGfx.btnSave, savedFlash and "Đã lưu ✓" or "Lưu cài đặt")
+    setBg(LowGfx.btnSave, savedFlash and C.on or C.save)
+    local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
+    setTxt(LowGfx.btnGfxLevel, "Mức ĐH: " .. gfxStr .. (LowGfx.gfxDropdown and LowGfx.gfxDropdown.Visible and " ▲" or " ▼"))
+    setBg(LowGfx.btnGfxLevel, (State.gfxLevel == "AUTO") and C.btn or C.sel)
+    for val, ob in pairs(LowGfx.gfxOptionBtns) do
+        setBg(ob, (State.gfxLevel == val) and C.sel or C.btn)
+    end
+    setTxt(LowGfx.btnMode, "Chế độ: " .. State.mode)
+    setBg(LowGfx.btnMode, C.sel)
+    setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
+    setBg(LowGfx.btnScanMode, ModeScan.scanning and C.reset or C.btn)
     if LowGfx.btnPlasticize then
-        LowGfx.btnPlasticize.Text = "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF")
-        LowGfx.btnPlasticize.BackgroundColor3 = State.plasticSkills and C.on or C.btn
+        setTxt(LowGfx.btnPlasticize, "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF"))
+        setBg(LowGfx.btnPlasticize, State.plasticSkills and C.on or C.btn)
     end
     for mode, b in pairs(LowGfx.fpsButtons) do
-        b.BackgroundColor3 = (State.fpsMode == mode) and C.sel or C.btn
+        setBg(b, (State.fpsMode == mode) and C.sel or C.btn)
     end
     for k, b in pairs(LowGfx.levelButtons) do
-        b.BackgroundColor3 = (State.level == k) and C.sel or C.btn
+        setBg(b, (State.level == k) and C.sel or C.btn)
     end
-    if not LowGfx.fpsBox:IsFocused() then LowGfx.fpsBox.Text = tostring(State.customFps) end
+    if not LowGfx.fpsBox:IsFocused() then setTxt(LowGfx.fpsBox, tostring(State.customFps)) end
     for k, b in pairs(LowGfx.levelBoxes) do
-        if not b:IsFocused() then b.Text = tostring(State.levels[k]) end
+        if not b:IsFocused() then setTxt(b, tostring(State.levels[k])) end
     end
-    if LowGfx.mainSizeLbl then LowGfx.mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if LowGfx.mainSizeLbl then setTxt(LowGfx.mainSizeLbl, ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5))) end
 end
 
 LowGfx.loadSavedSettings()
@@ -3493,6 +3818,9 @@ LowGfx.loadDeepScanCache()
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
+if State.enabled and State.plasticSkills and not LowGfx.active then
+    sweep()
+end
 LowGfx.settleUntil = os.clock() + 6
 pcall(LowGfx.refreshUI)
 
@@ -3502,84 +3830,78 @@ function LowGfx.startMainLoop()
     LowGfx.loopToken = LowGfx.loopToken + 1
     local myToken = LowGfx.loopToken
     task.spawn(function()
-        local lastCap, lastEnforce, lastPrune = 0, tick(), tick()
-        while alive and myToken == LowGfx.loopToken do
-            LowGfx.lastLoopBeat = os.clock()
-        pcall(function()
-        local threshold = State.levels[State.level]
-        local ram, extRam = currentRam()
-        LowGfx.lastRam = ram
+        local lastCap, lastEnforce, lastPrune, lastRamT = 0, tick(), tick(), 0
+        local function loopStep()
+            local nowT = tick()
+            local threshold = State.levels[State.level]
+            local ramInt = Clean.active and 2.0 or 4.0
+            local ram, extRam = LowGfx.lastRam or 0, LowGfx.lastExtRam
+            if lastRamT == 0 or (nowT - lastRamT) >= ramInt then
+                lastRamT = nowT
+                ram, extRam = currentRam()
+                LowGfx.lastRam = ram
+                LowGfx.lastExtRam = extRam
+            end
 
-        if State.enabled and State.fpsMode ~= "DEFAULT" and tick() - lastCap >= 10 then
-            if type(getfpscap) == "function" then
-                local tgt = targetFps()
-                local okC, curC = pcall(getfpscap)
-                local numC = tonumber(curC)
-                if okC and numC and numC > 0 and tgt and math.abs(numC - tgt) >= 1 then
-                    applyFps()
+            if State.enabled and State.fpsMode ~= "DEFAULT" and nowT - lastCap >= 10 then
+                if type(getfpscap) == "function" then
+                    local tgt = targetFps()
+                    local okC, curC = pcall(getfpscap)
+                    local numC = tonumber(curC)
+                    if okC and numC and numC > 0 and tgt and math.abs(numC - tgt) >= 1 then
+                        applyFps()
+                    end
+                end
+                lastCap = nowT
+            end
+
+            if State.enabled and State.lowGfx and LowGfx.active and nowT - lastEnforce >= CONFIG.LOW.ENFORCE_SECONDS then
+                lastEnforce = nowT
+                pcall(applyLowEnv)
+            end
+
+            if nowT - lastPrune >= 20 then
+                lastPrune = nowT
+                pcall(pruneMods)
+            end
+
+            updateClean(ram)
+
+            if State.enabled and ram >= threshold then
+                State.overSince = State.overSince or nowT
+                if not Clean.autoHudBase then
+                    Clean.autoHudBase = ram
+                    Clean.autoHudFreed = 0
+                else
+                    Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
+                end
+                if LowGfx.active and not Clean.active and (State.uiHidden or nowT >= Clean.nextAllowed) then
+                    pcall(startClean, ram)
+                end
+            else
+                State.overSince = nil
+                Clean.autoHudBase = nil
+                Clean.autoHudFreed = 0
+                if State.uiHidden and Clean.active then
+                    Clean.active = false
                 end
             end
-            lastCap = tick()
-        end
 
-        if State.enabled and State.lowGfx and LowGfx.active and tick() - lastEnforce >= CONFIG.LOW.ENFORCE_SECONDS then
-            lastEnforce = tick()
-            pcall(applyLowEnv)
-        end
-
-        if tick() - lastPrune >= 20 then
-            lastPrune = tick()
-            pcall(pruneMods)
-        end
-
-        updateClean(ram)
-
-        if State.enabled and ram >= threshold then
-            State.overSince = State.overSince or tick()
-            if not Clean.autoHudBase then
-                Clean.autoHudBase = ram
-                Clean.autoHudFreed = 0
-            else
-                Clean.autoHudFreed = math.max(Clean.autoHudFreed, Clean.autoHudBase - ram)
+            if State.graySky and nowT - (LowGfx.lastGrayEnforce or 0) >= 5 then
+                LowGfx.lastGrayEnforce = nowT
+                pcall(enforceGraySkyObjects)
             end
-            if LowGfx.active and not Clean.active and (State.uiHidden or tick() >= Clean.nextAllowed) then
-                pcall(startClean, ram)
-            end
-        else
-            State.overSince = nil
-            Clean.autoHudBase = nil
-            Clean.autoHudFreed = 0
-            if State.uiHidden and Clean.active then
-                Clean.active = false
+
+            if not State.uiHidden then
+                pcall(LowGfx.refreshUI, ram, threshold, extRam)
             end
         end
-
-        if State.graySky and tick() - (LowGfx.lastGrayEnforce or 0) >= 5 then
-            LowGfx.lastGrayEnforce = tick()
-            pcall(enforceGraySkyObjects)
+        while alive and myToken == LowGfx.loopToken do
+            LowGfx.lastLoopBeat = os.clock()
+            pcall(loopStep)
+            LowGfx.lastLoopBeat = os.clock()
+            task.wait((Clean.active or ModeScan.scanning) and 1.0 or 1.5)
         end
-
-        pcall(LowGfx.refreshUI, ram, threshold, extRam)
-        end)
-        LowGfx.lastLoopBeat = os.clock()
-        task.wait(1.0)
-    end
-end)
+    end)
 end
 LowGfx.startMainLoop()
-
-do
-    local lastWatch = 0
-    track(RunService.Heartbeat:Connect(function()
-        if not alive then return end
-        local now = os.clock()
-        if now - lastWatch < 3 then return end
-        lastWatch = now
-        if gui and not gui.Parent then pcall(mountGui) end
-        if gui and not gui.Enabled then pcall(function() gui.Enabled = true end) end
-        if mini and not mini.Visible then pcall(function() mini.Visible = true end) end
-        if now - LowGfx.lastLoopBeat > 6 then
-            pcall(LowGfx.startMainLoop)
-        end
-    end))
-end
