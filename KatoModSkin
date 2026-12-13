@@ -20,7 +20,8 @@ local Config = {
     PerCategory = true,
     RecolorTools = true,
     RecolorVFX = true,
-    ToggleKey = Enum.KeyCode.RightShift,
+    ToggleKey = Enum.KeyCode.Insert,
+    EnabledKey = Enum.KeyCode.M,
     Profiles = {
         Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true },
         Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true },
@@ -225,7 +226,7 @@ local Title = Instance.new("TextLabel", TopBar)
 Title.Size = UDim2.new(1, -80, 1, 0)
 Title.Position = UDim2.new(0, 12, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "Skin & VFX Mod [RightShift]"
+Title.Text = "Skin & VFX Mod [Insert | M]"
 Title.TextColor3 = Color3.fromRGB(240, 242, 248)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 13
@@ -275,12 +276,6 @@ do
         end
     end)
 end
-
-table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if not gameProcessed and input.KeyCode == Config.ToggleKey then
-        Main.Visible = not Main.Visible
-    end
-end))
 
 local Body = Instance.new("ScrollingFrame", Main)
 Body.Size = UDim2.new(1, -16, 1, -48)
@@ -337,10 +332,21 @@ local function createToggle(text, defaultVal, callback)
     }
 end
 
-createToggle("Bật Mod Hiển Thị", Config.Enabled, function(v)
+local MainToggle = createToggle("Bật Mod Hiển Thị [M]", Config.Enabled, function(v)
     Config.Enabled = v
     if v then applyToExisting() else restoreAll() end
 end)
+
+table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Config.ToggleKey then
+        Main.Visible = not Main.Visible
+    elseif input.KeyCode == Config.EnabledKey then
+        Config.Enabled = not Config.Enabled
+        MainToggle.Set(Config.Enabled)
+        if Config.Enabled then applyToExisting() else restoreAll() end
+    end
+end))
 
 createToggle("Màu riêng theo loại (Sword/Gun/Melee/Fruit)", Config.PerCategory, function(v)
     Config.PerCategory = v
