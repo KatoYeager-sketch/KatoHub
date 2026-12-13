@@ -1,0 +1,581 @@
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+
+local GUI_NAME = "ClientSkinModGUI"
+pcall(function()
+    if CoreGui:FindFirstChild(GUI_NAME) then CoreGui[GUI_NAME]:Destroy() end
+end)
+if LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild(GUI_NAME) then
+    LocalPlayer.PlayerGui[GUI_NAME]:Destroy()
+end
+
+local Categories = { "Chung", "Sword", "Gun", "Melee", "Fruit" }
+
+local Config = {
+    Enabled = false,
+    PerCategory = true,
+    RecolorTools = true,
+    RecolorVFX = true,
+    ToggleKey = Enum.KeyCode.RightShift,
+    Profiles = {
+        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true },
+        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 220, 220), Gradient = true },
+        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true },
+        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true },
+        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true },
+    }
+}
+
+local Presets = {
+    { Name = "Kitsune Red", C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 235, 235) },
+    { Name = "Galaxy",      C1 = Color3.fromRGB(115, 40, 255), C2 = Color3.fromRGB(255, 85, 210) },
+    { Name = "Lôi Tím",     C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255) },
+    { Name = "Super Pain",  C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65) },
+    { Name = "Ngọc Bích",   C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35) },
+    { Name = "Trắng Đen",   C1 = Color3.fromRGB(255, 255, 255),C2 = Color3.fromRGB(25, 25, 25) },
+}
+
+local OriginalProps = setmetatable({}, { __mode = "k" })
+
+local function saveOriginal(inst, prop)
+    if not OriginalProps[inst] then OriginalProps[inst] = {} end
+    if OriginalProps[inst][prop] == nil then
+        OriginalProps[inst][prop] = inst[prop]
+    end
+end
+
+local function restoreAll()
+    for inst, props in pairs(OriginalProps) do
+        if inst and inst.Parent then
+            for prop, val in pairs(props) do
+                pcall(function() inst[prop] = val end)
+            end
+        end
+    end
+    table.clear(OriginalProps)
+end
+
+local function detectToolCategory(tool)
+    if not tool or not tool:IsA("Tool") then return "Chung" end
+    local tip = string.lower(tool.ToolTip or "")
+    local name = string.lower(tool.Name or "")
+    local combined = tip .. " " .. name
+
+    if string.find(combined, "sword") then return "Sword"
+    elseif string.find(combined, "gun") or string.find(combined, "rifle") or string.find(combined, "bow") then return "Gun"
+    elseif string.find(combined, "melee") or string.find(combined, "fighting") or string.find(combined, "karate") or string.find(combined, "step") or string.find(combined, "talon") or string.find(combined, "claw") or string.find(combined, "art") then return "Melee"
+    elseif string.find(combined, "fruit") then return "Fruit"
+    end
+    return "Chung"
+end
+
+local function getActiveProfile(toolOverride)
+    if not Config.PerCategory then
+        return Config.Profiles.Chung
+    end
+    local char = LocalPlayer.Character
+    local tool = toolOverride or (char and char:FindFirstChildOfClass("Tool"))
+    local cat = detectToolCategory(tool)
+    return Config.Profiles[cat] or Config.Profiles.Chung
+end
+
+local function makeColorSequence(profile)
+    if profile.Gradient then
+        return ColorSequence.new({
+            ColorSequenceKeypoint.new(0, profile.C1),
+            ColorSequenceKeypoint.new(1, profile.C2),
+        })
+    end
+    return ColorSequence.new(profile.C1)
+end
+
+local function applyToInstance(inst, isToolPart, toolRef)
+    if not Config.Enabled or not inst or not inst.Parent then return end
+    local profile = getActiveProfile(toolRef)
+
+    if Config.RecolorVFX then
+        if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
+            saveOriginal(inst, "Color")
+            inst.Color = makeColorSequence(profile)
+        elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+            saveOriginal(inst, "Color")
+            inst.Color = profile.C1
+        elseif inst:IsA("Fire") then
+            saveOriginal(inst, "Color")
+            saveOriginal(inst, "SecondaryColor")
+            inst.Color = profile.C1
+            inst.SecondaryColor = profile.C2
+        elseif inst:IsA("Sparkles") then
+            saveOriginal(inst, "SparkleColor")
+            inst.SparkleColor = profile.C1
+        end
+    end
+
+    if Config.RecolorTools and isToolPart then
+        if inst:IsA("BasePart") then
+            saveOriginal(inst, "Color")
+            inst.Color = profile.C1
+        elseif inst:IsA("SpecialMesh") then
+            saveOriginal(inst, "VertexColor")
+            inst.VertexColor = Vector3.new(profile.C1.R, profile.C1.G, profile.C1.B)
+        end
+    end
+end
+
+local function isInLocalCharacter(inst)
+    local char = LocalPlayer.Character
+    return char and inst:IsDescendantOf(char)
+end
+
+local function getLocalTool(inst)
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    local tool = inst:FindFirstAncestorOfClass("Tool")
+    if tool and tool:IsDescendantOf(char) then
+        return tool
+    end
+    return nil
+end
+
+local function applyToExisting()
+    if not Config.Enabled then return end
+    local char = LocalPlayer.Character
+    if char then
+        for _, desc in ipairs(char:GetDescendants()) do
+            local tool = getLocalTool(desc)
+            applyToInstance(desc, tool ~= nil, tool)
+        end
+    end
+    local vfxFolder = Workspace:FindFirstChild("Effects") or Workspace:FindFirstChild("_WorldOrigin")
+    if vfxFolder then
+        for _, desc in ipairs(vfxFolder:GetDescendants()) do
+            if desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or desc:IsA("Light") then
+                applyToInstance(desc, false, nil)
+            end
+        end
+    end
+end
+
+local Connections = {}
+
+local function hookCharacter(char)
+    if not char then return end
+    table.insert(Connections, char.DescendantAdded:Connect(function(desc)
+        if not Config.Enabled then return end
+        task.defer(function()
+            local tool = getLocalTool(desc)
+            applyToInstance(desc, tool ~= nil, tool)
+        end)
+    end))
+    table.insert(Connections, char.ChildAdded:Connect(function(child)
+        if Config.Enabled and child:IsA("Tool") then
+            task.defer(applyToExisting)
+        end
+    end))
+end
+
+if LocalPlayer.Character then hookCharacter(LocalPlayer.Character) end
+table.insert(Connections, LocalPlayer.CharacterAdded:Connect(hookCharacter))
+
+table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
+    if not Config.Enabled or not Config.RecolorVFX then return end
+    if desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or desc:IsA("Light") or desc:IsA("Fire") then
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if isInLocalCharacter(desc) then
+            task.defer(applyToInstance, desc, false, nil)
+        elseif root then
+            local parentPart = desc:FindFirstAncestorWhichIsA("BasePart")
+            if parentPart and (parentPart.Position - root.Position).Magnitude <= 120 then
+                task.defer(applyToInstance, desc, false, nil)
+            end
+        end
+    end
+end))
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = GUI_NAME
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local ok = pcall(function() ScreenGui.Parent = CoreGui end)
+if not ok then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+local Main = Instance.new("Frame", ScreenGui)
+Main.Size = UDim2.new(0, 360, 0, 490)
+Main.Position = UDim2.new(0.5, -180, 0.5, -245)
+Main.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+Main.BorderSizePixel = 0
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
+local stroke = Instance.new("UIStroke", Main)
+stroke.Color = Color3.fromRGB(55, 60, 75)
+stroke.Thickness = 1.2
+
+local TopBar = Instance.new("Frame", Main)
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+TopBar.BorderSizePixel = 0
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel", TopBar)
+Title.Size = UDim2.new(1, -80, 1, 0)
+Title.Position = UDim2.new(0, 12, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "Skin & VFX Mod [RightShift]"
+Title.TextColor3 = Color3.fromRGB(240, 242, 248)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 13
+Title.TextXAlignment = Enum.TextXAlignment.Left
+
+local MinBtn = Instance.new("TextButton", TopBar)
+MinBtn.Size = UDim2.new(0, 28, 0, 24)
+MinBtn.Position = UDim2.new(1, -64, 0.5, -12)
+MinBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 64)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.new(1, 1, 1)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 14
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local CloseBtn = Instance.new("TextButton", TopBar)
+CloseBtn.Size = UDim2.new(0, 28, 0, 24)
+CloseBtn.Position = UDim2.new(1, -32, 0.5, -12)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 65)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 12
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+do
+    local dragging, dragInput, dragStart, startPos
+    TopBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = Main.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    TopBar.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Config.ToggleKey then
+        Main.Visible = not Main.Visible
+    end
+end))
+
+local Body = Instance.new("ScrollingFrame", Main)
+Body.Size = UDim2.new(1, -16, 1, -48)
+Body.Position = UDim2.new(0, 8, 0, 44)
+Body.BackgroundTransparency = 1
+Body.BorderSizePixel = 0
+Body.ScrollBarThickness = 4
+Body.CanvasSize = UDim2.new(0, 0, 0, 0)
+Body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+local Layout = Instance.new("UIListLayout", Body)
+Layout.Padding = UDim.new(0, 8)
+Layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local function createToggle(text, defaultVal, callback)
+    local Row = Instance.new("Frame", Body)
+    Row.Size = UDim2.new(1, -6, 0, 32)
+    Row.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+    Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 8)
+
+    local Lbl = Instance.new("TextLabel", Row)
+    Lbl.Size = UDim2.new(1, -66, 1, 0)
+    Lbl.Position = UDim2.new(0, 10, 0, 0)
+    Lbl.BackgroundTransparency = 1
+    Lbl.Text = text
+    Lbl.TextColor3 = Color3.fromRGB(225, 230, 240)
+    Lbl.Font = Enum.Font.GothamMedium
+    Lbl.TextSize = 12
+    Lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local Btn = Instance.new("TextButton", Row)
+    Btn.Size = UDim2.new(0, 50, 0, 22)
+    Btn.Position = UDim2.new(1, -58, 0.5, -11)
+    Btn.Text = defaultVal and "ON" or "OFF"
+    Btn.BackgroundColor3 = defaultVal and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(70, 75, 90)
+    Btn.TextColor3 = Color3.new(1, 1, 1)
+    Btn.Font = Enum.Font.GothamBold
+    Btn.TextSize = 11
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+
+    local state = defaultVal
+    Btn.MouseButton1Click:Connect(function()
+        state = not state
+        Btn.Text = state and "ON" or "OFF"
+        Btn.BackgroundColor3 = state and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(70, 75, 90)
+        callback(state)
+    end)
+    return {
+        Set = function(v)
+            state = v
+            Btn.Text = v and "ON" or "OFF"
+            Btn.BackgroundColor3 = v and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(70, 75, 90)
+        end
+    }
+end
+
+createToggle("Bật Mod Hiển Thị", Config.Enabled, function(v)
+    Config.Enabled = v
+    if v then applyToExisting() else restoreAll() end
+end)
+
+createToggle("Màu riêng theo loại (Sword/Gun/Melee/Fruit)", Config.PerCategory, function(v)
+    Config.PerCategory = v
+    if Config.Enabled then applyToExisting() end
+end)
+
+createToggle("Đổi màu Vũ khí / Kiếm", Config.RecolorTools, function(v)
+    Config.RecolorTools = v
+    if Config.Enabled then applyToExisting() end
+end)
+
+createToggle("Đổi màu Hiệu ứng Chiêu (VFX)", Config.RecolorVFX, function(v)
+    Config.RecolorVFX = v
+    if Config.Enabled then applyToExisting() end
+end)
+
+local SelectedCategory = "Sword"
+local EditingTarget = "Primary"
+
+local TabRow = Instance.new("Frame", Body)
+TabRow.Size = UDim2.new(1, -6, 0, 30)
+TabRow.BackgroundTransparency = 1
+local TabLayout = Instance.new("UIListLayout", TabRow)
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.Padding = UDim.new(0, 4)
+
+local TabButtons = {}
+local GradToggle
+local Sliders = {}
+
+local TargetFrame = Instance.new("Frame", Body)
+TargetFrame.Size = UDim2.new(1, -6, 0, 32)
+TargetFrame.BackgroundTransparency = 1
+
+local function makeTargetBtn(text, posX)
+    local b = Instance.new("TextButton", TargetFrame)
+    b.Size = UDim2.new(0.48, 0, 1, 0)
+    b.Position = UDim2.new(posX, 0, 0, 0)
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.TextColor3 = Color3.new(1, 1, 1)
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    return b
+end
+
+local BtnPrimary = makeTargetBtn("Chỉnh Màu Chính", 0)
+local BtnSecondary = makeTargetBtn("Chỉnh Màu Phụ", 0.52)
+
+local PreviewBox = Instance.new("Frame", Body)
+PreviewBox.Size = UDim2.new(1, -6, 0, 24)
+PreviewBox.BackgroundColor3 = Color3.new(1, 1, 1)
+Instance.new("UICorner", PreviewBox).CornerRadius = UDim.new(0, 6)
+local PreviewGrad = Instance.new("UIGradient", PreviewBox)
+
+local function refreshUI()
+    local prof = Config.Profiles[SelectedCategory]
+    PreviewGrad.Color = makeColorSequence(prof)
+    local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
+    if Sliders.R then Sliders.R.Set(math.floor(c.R * 255 + 0.5)) end
+    if Sliders.G then Sliders.G.Set(math.floor(c.G * 255 + 0.5)) end
+    if Sliders.B then Sliders.B.Set(math.floor(c.B * 255 + 0.5)) end
+    if GradToggle then GradToggle.Set(prof.Gradient) end
+
+    for cat, btn in pairs(TabButtons) do
+        btn.BackgroundColor3 = (cat == SelectedCategory) and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
+    end
+    BtnPrimary.BackgroundColor3 = (EditingTarget == "Primary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
+    BtnSecondary.BackgroundColor3 = (EditingTarget == "Secondary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
+end
+
+for _, cat in ipairs(Categories) do
+    local tb = Instance.new("TextButton", TabRow)
+    tb.Size = UDim2.new(0.188, 0, 1, 0)
+    tb.Text = cat
+    tb.Font = Enum.Font.GothamBold
+    tb.TextSize = 11
+    tb.TextColor3 = Color3.new(1, 1, 1)
+    Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 6)
+    TabButtons[cat] = tb
+    tb.MouseButton1Click:Connect(function()
+        SelectedCategory = cat
+        refreshUI()
+    end)
+end
+
+BtnPrimary.MouseButton1Click:Connect(function()
+    EditingTarget = "Primary"
+    refreshUI()
+end)
+BtnSecondary.MouseButton1Click:Connect(function()
+    EditingTarget = "Secondary"
+    refreshUI()
+end)
+
+GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", true, function(v)
+    Config.Profiles[SelectedCategory].Gradient = v
+    refreshUI()
+    if Config.Enabled then applyToExisting() end
+end)
+
+local function createSlider(channelName, barColor, onChange)
+    local Wrap = Instance.new("Frame", Body)
+    Wrap.Size = UDim2.new(1, -6, 0, 34)
+    Wrap.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+    Instance.new("UICorner", Wrap).CornerRadius = UDim.new(0, 8)
+
+    local Label = Instance.new("TextLabel", Wrap)
+    Label.Size = UDim2.new(0, 50, 0, 16)
+    Label.Position = UDim2.new(0, 10, 0, 2)
+    Label.BackgroundTransparency = 1
+    Label.Text = channelName .. ": 255"
+    Label.TextColor3 = Color3.fromRGB(210, 215, 225)
+    Label.Font = Enum.Font.GothamMedium
+    Label.TextSize = 11
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+
+    local Track = Instance.new("Frame", Wrap)
+    Track.Size = UDim2.new(1, -20, 0, 8)
+    Track.Position = UDim2.new(0, 10, 0, 20)
+    Track.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
+    Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
+
+    local Fill = Instance.new("Frame", Track)
+    Fill.Size = UDim2.new(1, 0, 1, 0)
+    Fill.BackgroundColor3 = barColor
+    Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+
+    local dragging = false
+    local function updateFromX(x)
+        local rel = math.clamp((x - Track.AbsolutePosition.X) / math.max(1, Track.AbsoluteSize.X), 0, 1)
+        local val = math.floor(rel * 255 + 0.5)
+        Fill.Size = UDim2.new(rel, 0, 1, 0)
+        Label.Text = channelName .. ": " .. val
+        onChange(val)
+    end
+
+    Track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateFromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    return {
+        Set = function(val)
+            local rel = math.clamp(val / 255, 0, 1)
+            Fill.Size = UDim2.new(rel, 0, 1, 0)
+            Label.Text = channelName .. ": " .. val
+        end
+    }
+end
+
+local function updateRGB(r, g, b)
+    local prof = Config.Profiles[SelectedCategory]
+    local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
+    local newCol = Color3.fromRGB(
+        r or math.floor(c.R * 255 + 0.5),
+        g or math.floor(c.G * 255 + 0.5),
+        b or math.floor(c.B * 255 + 0.5)
+    )
+    if EditingTarget == "Primary" then prof.C1 = newCol else prof.C2 = newCol end
+    PreviewGrad.Color = makeColorSequence(prof)
+    if Config.Enabled then applyToExisting() end
+end
+
+Sliders.R = createSlider("R", Color3.fromRGB(235, 70, 70), function(v) updateRGB(v, nil, nil) end)
+Sliders.G = createSlider("G", Color3.fromRGB(70, 215, 110), function(v) updateRGB(nil, v, nil) end)
+Sliders.B = createSlider("B", Color3.fromRGB(75, 145, 245), function(v) updateRGB(nil, nil, v) end)
+
+local PresetLabel = Instance.new("TextLabel", Body)
+PresetLabel.Size = UDim2.new(1, -6, 0, 18)
+PresetLabel.BackgroundTransparency = 1
+PresetLabel.Text = "Preset Nhanh (áp cho tab đang chọn):"
+PresetLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
+PresetLabel.Font = Enum.Font.GothamBold
+PresetLabel.TextSize = 11
+PresetLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+local PresetGrid = Instance.new("Frame", Body)
+PresetGrid.Size = UDim2.new(1, -6, 0, 96)
+PresetGrid.BackgroundTransparency = 1
+local GridLayout = Instance.new("UIGridLayout", PresetGrid)
+GridLayout.CellSize = UDim2.new(0.48, 0, 0, 28)
+GridLayout.CellPadding = UDim2.new(0.04, 0, 0, 6)
+
+for _, p in ipairs(Presets) do
+    local pb = Instance.new("TextButton", PresetGrid)
+    pb.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
+    pb.Text = p.Name
+    pb.TextColor3 = Color3.new(1, 1, 1)
+    pb.Font = Enum.Font.GothamMedium
+    pb.TextSize = 11
+    Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 6)
+
+    local dot = Instance.new("Frame", pb)
+    dot.Size = UDim2.new(0, 12, 0, 12)
+    dot.Position = UDim2.new(0, 8, 0.5, -6)
+    dot.BackgroundColor3 = p.C1
+    Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+    pb.MouseButton1Click:Connect(function()
+        local prof = Config.Profiles[SelectedCategory]
+        prof.C1 = p.C1
+        prof.C2 = p.C2
+        refreshUI()
+        if Config.Enabled then applyToExisting() end
+    end)
+end
+
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    Body.Visible = not minimized
+    Main.Size = minimized and UDim2.new(0, 360, 0, 38) or UDim2.new(0, 360, 0, 490)
+    MinBtn.Text = minimized and "+" or "-"
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    Config.Enabled = false
+    restoreAll()
+    for _, conn in ipairs(Connections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    ScreenGui:Destroy()
+end)
+
+refreshUI()
