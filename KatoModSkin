@@ -7,6 +7,21 @@ local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 
+local function runPreviousCleanup()
+    if type(getgenv) == "function" then
+        local env = getgenv()
+        if type(env._ClientSkinMod_Cleanup) == "function" then
+            pcall(env._ClientSkinMod_Cleanup)
+            env._ClientSkinMod_Cleanup = nil
+        end
+    end
+    if type(_G) == "table" and type(_G._ClientSkinMod_Cleanup) == "function" then
+        pcall(_G._ClientSkinMod_Cleanup)
+        _G._ClientSkinMod_Cleanup = nil
+    end
+end
+runPreviousCleanup()
+
 local GUI_NAME = "ClientSkinModGUI"
 pcall(function()
     if CoreGui:FindFirstChild(GUI_NAME) then CoreGui[GUI_NAME]:Destroy() end
@@ -28,7 +43,7 @@ local Config = {
     RecolorVFX = true,
     AutoLoadOnHop = true,
     GitHubURL = (getgenv and getgenv().ClientSkinMod_URL) or "",
-    ToggleKey = Enum.KeyCode.Insert,
+    ToggleKey = Enum.KeyCode.N,
     EnabledKey = Enum.KeyCode.M,
     Profiles = {
         Chung = { C1 = Color3.fromRGB(255, 30, 30),  C2 = Color3.fromRGB(255, 30, 30),  Gradient = false, Rainbow = false, HasColor = true, SelectedPresets = { "Đỏ Thuần" } },
@@ -84,6 +99,28 @@ local Presets = {
 local PresetMap = {}
 for _, p in ipairs(Presets) do
     PresetMap[p.Name] = p
+end
+
+local function syncProfileFromSelectedPresets(prof)
+    local list = prof.SelectedPresets
+    if #list == 0 then
+        prof.HasColor = false
+        prof.Rainbow = false
+        return
+    end
+    prof.HasColor = true
+    local p1 = PresetMap[list[1]]
+    local pLast = PresetMap[list[#list]]
+    prof.C1 = p1.C1
+    prof.C2 = (#list == 1) and p1.C2 or pLast.C1
+    prof.Rainbow = false
+    for _, name in ipairs(list) do
+        local item = PresetMap[name]
+        if item and item.Rainbow then
+            prof.Rainbow = true
+            break
+        end
+    end
 end
 
 local function serializeColor(c)
@@ -157,6 +194,9 @@ local function loadConfigFromFile()
                             table.insert(target.SelectedPresets, name)
                         end
                     end
+                    if #target.SelectedPresets > 0 then
+                        syncProfileFromSelectedPresets(target)
+                    end
                 end
             end
         end
@@ -218,6 +258,7 @@ local BodyParts = {
 local OriginalProps = setmetatable({}, { __mode = "k" })
 local TrackedInstances = setmetatable({}, { __mode = "k" })
 local OwnedContainers = setmetatable({}, { __mode = "k" })
+local ActiveSkillAnchors = {}
 
 local function saveOriginal(inst, prop)
     if not OriginalProps[inst] then OriginalProps[inst] = {} end
@@ -228,7 +269,7 @@ end
 
 local function restoreInstance(inst)
     local props = OriginalProps[inst]
-    if props and inst and inst.Parent then
+    if props and inst then
         for prop, val in pairs(props) do
             pcall(function() inst[prop] = val end)
         end
@@ -239,7 +280,7 @@ end
 
 local function restoreAll()
     for inst, props in pairs(OriginalProps) do
-        if inst and inst.Parent then
+        if inst then
             for prop, val in pairs(props) do
                 pcall(function() inst[prop] = val end)
             end
@@ -277,34 +318,29 @@ local function getProfileByCategory(cat)
     return Config.Profiles[cat] or Config.Profiles.Chung
 end
 
-local function getProfileColors(profile)
-    if profile.Rainbow then
-        local h1 = (os.clock() * 0.35) % 1
-        local h2 = (h1 + 0.25) % 1
-        return Color3.fromHSV(h1, 0.9, 1), Color3.fromHSV(h2, 0.9, 1)
-    end
-    return profile.C1, profile.C2
-end
-
 local function getMultiColorList(profile)
     local colors = {}
-    if profile.Rainbow then
-        local base = (os.clock() * 0.35) % 1
-        for i = 0, 5 do
-            table.insert(colors, Color3.fromHSV((base + i / 6) % 1, 0.9, 1))
-        end
-        return colors
-    end
-
     if #profile.SelectedPresets > 0 then
         for _, name in ipairs(profile.SelectedPresets) do
             local p = PresetMap[name]
             if p then
-                table.insert(colors, p.C1)
-                if #profile.SelectedPresets == 1 and (profile.Gradient or p.C1 ~= p.C2) then
-                    table.insert(colors, p.C2)
+                if p.Rainbow then
+                    local base = (os.clock() * 0.35) % 1
+                    for i = 0, 5 do
+                        table.insert(colors, Color3.fromHSV((base + i / 6) % 1, 0.9, 1))
+                    end
+                else
+                    table.insert(colors, p.C1)
+                    if #profile.SelectedPresets == 1 and (profile.Gradient or p.C1 ~= p.C2) then
+                        table.insert(colors, p.C2)
+                    end
                 end
             end
+        end
+    elseif profile.Rainbow then
+        local base = (os.clock() * 0.35) % 1
+        for i = 0, 5 do
+            table.insert(colors, Color3.fromHSV((base + i / 6) % 1, 0.9, 1))
         end
     end
 
@@ -315,6 +351,32 @@ local function getMultiColorList(profile)
         end
     end
     return colors
+end
+
+local function getProfileColors(profile)
+    local colors = getMultiColorList(profile)
+    local n = #colors
+    if n == 1 then
+        return colors[1], colors[1]
+    end
+    if profile.Rainbow and #profile.SelectedPresets <= 1 then
+        return colors[1], colors[math.min(3, n)]
+    end
+    if Config.MultiColor and n >= 2 then
+        local phase = (os.clock() * 0.8) % n
+        local idx1 = math.floor(phase) + 1
+        local idx2 = (idx1 % n) + 1
+        local alpha = phase - math.floor(phase)
+        local cA = colors[idx1]
+        local cB = colors[idx2]
+        local blended = Color3.new(
+            cA.R + (cB.R - cA.R) * alpha,
+            cA.G + (cB.G - cA.G) * alpha,
+            cA.B + (cB.B - cA.B) * alpha
+        )
+        return blended, cB
+    end
+    return colors[1], colors[n]
 end
 
 local function makeColorSequence(profile)
@@ -364,17 +426,66 @@ local function getRootContainer(inst)
     local worldOrigin = Workspace:FindFirstChild("_WorldOrigin")
     local curr = inst
     while curr and curr.Parent do
-        if curr.Parent == Workspace or curr.Parent == effectsFolder or curr.Parent == worldOrigin then
+        local p = curr.Parent
+        if p == Workspace or p == effectsFolder or p == worldOrigin then
             if curr ~= effectsFolder and curr ~= worldOrigin then
-                return curr
+                local cname = string.lower(curr.Name or "")
+                if cname ~= "effects" and cname ~= "vfx" and cname ~= "_worldorigin" and cname ~= "locations" then
+                    return curr
+                end
             end
         end
-        curr = curr.Parent
+        curr = p
     end
     return nil
 end
 
+local function recordSkillAnchor(pos)
+    local now = os.clock()
+    table.insert(ActiveSkillAnchors, { pos = pos, t = now })
+    if #ActiveSkillAnchors > 24 then
+        table.remove(ActiveSkillAnchors, 1)
+    end
+end
+
+local function getInstancePosition(inst)
+    if inst:IsA("BasePart") then
+        return inst.Position
+    end
+    local parentPart = inst:FindFirstAncestorWhichIsA("BasePart")
+    if parentPart then
+        return parentPart.Position
+    end
+    local attach = inst:FindFirstAncestorWhichIsA("Attachment")
+    if attach then
+        return attach.WorldPosition
+    end
+    if inst:IsA("Model") then
+        local pp = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")
+        if pp then return pp.Position end
+    end
+    return nil
+end
+
+local function isNearActiveAnchor(pos)
+    local now = os.clock()
+    for i = #ActiveSkillAnchors, 1, -1 do
+        local entry = ActiveSkillAnchors[i]
+        if (now - entry.t) > 3.5 then
+            table.remove(ActiveSkillAnchors, i)
+        elseif (pos - entry.pos).Magnitude <= 45 then
+            return true
+        end
+    end
+    return false
+end
+
 local function isOwnedByLocalPlayer(inst)
+    local cam = Workspace.CurrentCamera
+    if cam and inst:IsDescendantOf(cam) then
+        return true
+    end
+
     local char = LocalPlayer.Character
     if not char then return false end
     if inst:IsDescendantOf(char) then return true end
@@ -408,32 +519,26 @@ local function isOwnedByLocalPlayer(inst)
     local root = char:FindFirstChild("HumanoidRootPart")
     if not root then return false end
 
-    local pos = nil
-    if inst:IsA("BasePart") then
-        pos = inst.Position
-    else
-        local parentPart = inst:FindFirstAncestorWhichIsA("BasePart")
-        if parentPart then
-            pos = parentPart.Position
-        else
-            local attach = inst:FindFirstAncestorWhichIsA("Attachment")
-            if attach then pos = attach.WorldPosition end
-        end
-    end
+    local pos = getInstancePosition(inst)
     if not pos then return false end
 
     local myDist = (pos - root.Position).Magnitude
-    if myDist > 30 then return false end
+    local nearPlayer = (myDist <= 50)
+    local nearAnchor = (not nearPlayer) and isNearActiveAnchor(pos)
+    if not nearPlayer and not nearAnchor then
+        return false
+    end
 
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
             local oRoot = plr.Character:FindFirstChild("HumanoidRootPart")
-            if oRoot and (pos - oRoot.Position).Magnitude < myDist then
+            if oRoot and (pos - oRoot.Position).Magnitude < myDist and (pos - oRoot.Position).Magnitude <= 35 then
                 return false
             end
         end
     end
 
+    recordSkillAnchor(pos)
     if container then
         OwnedContainers[container] = true
     end
@@ -486,11 +591,15 @@ local function applyToInstance(inst, isToolPart, lockedCat)
             inst.FillColor = c1
             inst.OutlineColor = c2
             changed = true
-        elseif inst:IsA("SelectionBox") then
+        elseif inst:IsA("SelectionBox") or inst:IsA("SelectionSphere") then
             saveOriginal(inst, "Color3")
             saveOriginal(inst, "SurfaceColor3")
             inst.Color3 = c1
             inst.SurfaceColor3 = c2
+            changed = true
+        elseif inst:IsA("BoxHandleAdornment") or inst:IsA("SphereHandleAdornment") or inst:IsA("CylinderHandleAdornment") or inst:IsA("ConeHandleAdornment") or inst:IsA("LineHandleAdornment") then
+            saveOriginal(inst, "Color3")
+            inst.Color3 = c1
             changed = true
         elseif inst:IsA("Decal") or inst:IsA("Texture") then
             if not isCharacterPartToSkip(inst) then
@@ -526,12 +635,10 @@ local function applyToInstance(inst, isToolPart, lockedCat)
             inst.TextureId = ""
             inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
             changed = true
-        elseif inst:IsA("SurfaceAppearance") and not isCharacterPartToSkip(inst) then
-            pcall(function()
-                saveOriginal(inst, "Color")
-                inst.Color = c1
-                changed = true
-            end)
+        elseif inst:IsA("SurfaceAppearance") and not isToolPart and not isCharacterPartToSkip(inst) then
+            saveOriginal(inst, "Parent")
+            pcall(function() inst.Parent = nil end)
+            changed = true
         end
     end
 
@@ -572,6 +679,13 @@ local function getLocalTool(inst)
     return nil
 end
 
+local function applyToContainerDescendants(container, cat)
+    if not Config.Enabled or not container or not container.Parent then return end
+    for _, d in ipairs(container:GetDescendants()) do
+        applyToInstance(d, false, cat)
+    end
+end
+
 local function applyToExisting()
     if not Config.Enabled then return end
     local char = LocalPlayer.Character
@@ -588,9 +702,7 @@ local function applyToExisting()
         if container and container.Parent then
             local equippedTool = char and char:FindFirstChildOfClass("Tool")
             local cat = getCategoryForTool(equippedTool)
-            for _, desc in ipairs(container:GetDescendants()) do
-                applyToInstance(desc, false, cat)
-            end
+            applyToContainerDescendants(container, cat)
         end
     end
     for inst, info in pairs(TrackedInstances) do
@@ -627,17 +739,28 @@ end
 if LocalPlayer.Character then hookCharacter(LocalPlayer.Character) end
 table.insert(Connections, LocalPlayer.CharacterAdded:Connect(hookCharacter))
 
-table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
+local function handleWorkspaceAdded(desc)
     if not Config.Enabled then return end
     task.defer(function()
-        if desc and desc.Parent and isOwnedByLocalPlayer(desc) then
+        if not Config.Enabled or not desc or not desc.Parent then return end
+        local container = getRootContainer(desc)
+        local wasOwned = container and OwnedContainers[container]
+        if isOwnedByLocalPlayer(desc) then
             local tool = getLocalTool(desc)
             local char = LocalPlayer.Character
             local cat = getCategoryForTool(tool or (char and char:FindFirstChildOfClass("Tool")))
             applyToInstance(desc, tool ~= nil, cat)
+            if container and not wasOwned and OwnedContainers[container] then
+                applyToContainerDescendants(container, cat)
+            end
         end
     end)
-end))
+end
+
+table.insert(Connections, Workspace.DescendantAdded:Connect(handleWorkspaceAdded))
+if Workspace.CurrentCamera then
+    table.insert(Connections, Workspace.CurrentCamera.DescendantAdded:Connect(handleWorkspaceAdded))
+end
 
 table.insert(Connections, LocalPlayer.OnTeleport:Connect(function()
     queueAutoLoad()
@@ -721,7 +844,7 @@ local Title = Instance.new("TextLabel", TopBar)
 Title.Size = UDim2.new(1, -80, 1, 0)
 Title.Position = UDim2.new(0, 12, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "Skin & VFX Mod [Insert | M]"
+Title.Text = "Skin & VFX Mod [N | M]"
 Title.TextColor3 = Color3.fromRGB(240, 242, 248)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 13
@@ -858,6 +981,7 @@ end)
 createToggle("Chọn nhiều màu (Kết hợp không giới hạn)", Config.MultiColor, function(v)
     Config.MultiColor = v
     saveConfigToFile()
+    if Config.Enabled then applyToExisting() end
 end)
 
 createToggle("Đổi màu Vũ khí / Kiếm", Config.RecolorTools, function(v)
@@ -939,28 +1063,6 @@ PreviewBox.Size = UDim2.new(1, -6, 0, 24)
 PreviewBox.BackgroundColor3 = Color3.new(1, 1, 1)
 Instance.new("UICorner", PreviewBox).CornerRadius = UDim.new(0, 6)
 local PreviewGrad = Instance.new("UIGradient", PreviewBox)
-
-local function syncProfileFromSelectedPresets(prof)
-    local list = prof.SelectedPresets
-    if #list == 0 then
-        prof.HasColor = false
-        prof.Rainbow = false
-        return
-    end
-    prof.HasColor = true
-    local p1 = PresetMap[list[1]]
-    local pLast = PresetMap[list[#list]]
-    prof.C1 = p1.C1
-    prof.C2 = (#list == 1) and p1.C2 or pLast.C1
-    prof.Rainbow = false
-    for _, name in ipairs(list) do
-        local item = PresetMap[name]
-        if item and item.Rainbow then
-            prof.Rainbow = true
-            break
-        end
-    end
-end
 
 local function isPresetSelected(prof, name)
     for _, n in ipairs(prof.SelectedPresets) do
@@ -1221,7 +1323,16 @@ for _, p in ipairs(Presets) do
         else
             if Config.MultiColor then
                 table.insert(list, p.Name)
+            elseif p.Rainbow then
+                table.clear(list)
+                table.insert(list, p.Name)
             elseif prof.Gradient then
+                for i = #list, 1, -1 do
+                    local item = PresetMap[list[i]]
+                    if item and item.Rainbow then
+                        table.remove(list, i)
+                    end
+                end
                 if #list >= 2 then
                     table.remove(list, 1)
                 end
@@ -1239,7 +1350,6 @@ for _, p in ipairs(Presets) do
     end)
 end
 
-local lastSyncTick = 0
 table.insert(Connections, RunService.Heartbeat:Connect(function()
     local now = os.clock()
     local rot = (now * 220) % 360
@@ -1252,18 +1362,16 @@ table.insert(Connections, RunService.Heartbeat:Connect(function()
     end
 
     if not Config.Enabled then return end
-    if (now - lastSyncTick) >= 0.05 then
-        lastSyncTick = now
-        if Config.Profiles[SelectedCategory].Rainbow then
-            PreviewGrad.Color = makeColorSequence(Config.Profiles[SelectedCategory])
-        end
-        for inst, info in pairs(TrackedInstances) do
-            if inst and inst.Parent then
-                local cat = Config.PerCategory and info.cat or "Chung"
-                applyToInstance(inst, info.isTool, cat)
-            else
-                TrackedInstances[inst] = nil
-            end
+    local activeProf = Config.Profiles[SelectedCategory]
+    if activeProf.Rainbow or (Config.MultiColor and #activeProf.SelectedPresets >= 2) then
+        PreviewGrad.Color = makeColorSequence(activeProf)
+    end
+    for inst, info in pairs(TrackedInstances) do
+        if inst and inst.Parent then
+            local cat = Config.PerCategory and info.cat or "Chung"
+            applyToInstance(inst, info.isTool, cat)
+        elseif not (inst and inst:IsA("SurfaceAppearance") and OriginalProps[inst]) then
+            TrackedInstances[inst] = nil
         end
     end
 end))
@@ -1276,14 +1384,24 @@ MinBtn.MouseButton1Click:Connect(function()
     MinBtn.Text = minimized and "+" or "-"
 end)
 
-CloseBtn.MouseButton1Click:Connect(function()
+local function cleanupAll()
     Config.Enabled = false
     restoreAll()
     for _, conn in ipairs(Connections) do
         pcall(function() conn:Disconnect() end)
     end
-    ScreenGui:Destroy()
-end)
+    table.clear(Connections)
+    pcall(function() ScreenGui:Destroy() end)
+end
+
+if type(getgenv) == "function" then
+    getgenv()._ClientSkinMod_Cleanup = cleanupAll
+end
+if type(_G) == "table" then
+    _G._ClientSkinMod_Cleanup = cleanupAll
+end
+
+CloseBtn.MouseButton1Click:Connect(cleanupAll)
 
 refreshUI()
 if Config.Enabled then
