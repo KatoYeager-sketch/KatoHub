@@ -3,6 +3,7 @@ local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -14,46 +15,194 @@ if LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstCh
     LocalPlayer.PlayerGui[GUI_NAME]:Destroy()
 end
 
+local CONFIG_FILE = "ClientSkinMod_Config.json"
+local SCRIPT_FILE = "ClientSkinMod_Script.lua"
+
 local Categories = { "Chung", "Sword", "Gun", "Melee", "Fruit" }
 
 local Config = {
     Enabled = false,
-    PerCategory = true,
+    PerCategory = false,
+    MultiColor = false,
     RecolorTools = true,
     RecolorVFX = true,
+    AutoLoadOnHop = true,
+    GitHubURL = (getgenv and getgenv().ClientSkinMod_URL) or "",
     ToggleKey = Enum.KeyCode.Insert,
     EnabledKey = Enum.KeyCode.M,
     Profiles = {
-        Chung = { C1 = Color3.fromRGB(255, 45, 85),  C2 = Color3.fromRGB(255, 255, 255), Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = {} },
-        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 235, 235), Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Kitsune Red" } },
-        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Super Pain" } },
-        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Lôi Tím" } },
-        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true, Rainbow = false, HasColor = true, SelectedPresets = { "Ngọc Bích" } },
+        Chung = { C1 = Color3.fromRGB(255, 30, 30),  C2 = Color3.fromRGB(255, 30, 30),  Gradient = false, Rainbow = false, HasColor = true, SelectedPresets = { "Đỏ Thuần" } },
+        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 235, 235), Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Crimson Kitsune" } },
+        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Super Pain" } },
+        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Purple Lôi" } },
+        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Ngọc Bích" } },
     }
 }
 
 local Presets = {
-    { Name = "Kitsune Red",   C1 = Color3.fromRGB(255, 35, 65),   C2 = Color3.fromRGB(255, 235, 235), Rainbow = false },
-    { Name = "Kitsune Xanh",  C1 = Color3.fromRGB(55, 165, 255),  C2 = Color3.fromRGB(225, 245, 255), Rainbow = false },
-    { Name = "Galaxy",        C1 = Color3.fromRGB(115, 40, 255),  C2 = Color3.fromRGB(255, 85, 210),  Rainbow = false },
-    { Name = "Lôi Tím",       C1 = Color3.fromRGB(165, 55, 255),  C2 = Color3.fromRGB(245, 160, 255), Rainbow = false },
-    { Name = "Super Pain",    C1 = Color3.fromRGB(70, 210, 255),  C2 = Color3.fromRGB(255, 215, 65),  Rainbow = false },
-    { Name = "Divine Portal", C1 = Color3.fromRGB(255, 205, 45),  C2 = Color3.fromRGB(255, 250, 210), Rainbow = false },
-    { Name = "Ngọc Bích",     C1 = Color3.fromRGB(20, 235, 175),  C2 = Color3.fromRGB(15, 25, 35),    Rainbow = false },
-    { Name = "Đỏ Xanh",       C1 = Color3.fromRGB(235, 45, 70),   C2 = Color3.fromRGB(45, 130, 255),  Rainbow = false },
-    { Name = "Xanh Vàng",     C1 = Color3.fromRGB(40, 120, 255),  C2 = Color3.fromRGB(255, 230, 75),  Rainbow = false },
-    { Name = "Đỏ Đen",        C1 = Color3.fromRGB(200, 15, 35),   C2 = Color3.fromRGB(20, 10, 15),    Rainbow = false },
-    { Name = "Trắng Đen",     C1 = Color3.fromRGB(255, 255, 255), C2 = Color3.fromRGB(25, 25, 25),    Rainbow = false },
-    { Name = "Đỏ Thuần",      C1 = Color3.fromRGB(255, 30, 30),   C2 = Color3.fromRGB(255, 30, 30),   Rainbow = false },
-    { Name = "Xanh Lá",       C1 = Color3.fromRGB(45, 235, 95),   C2 = Color3.fromRGB(160, 255, 185), Rainbow = false },
-    { Name = "Cam Cháy",      C1 = Color3.fromRGB(255, 115, 20),  C2 = Color3.fromRGB(255, 210, 60),  Rainbow = false },
-    { Name = "Hồng Neon",     C1 = Color3.fromRGB(255, 60, 180),  C2 = Color3.fromRGB(255, 185, 235), Rainbow = false },
-    { Name = "Rainbow 7 Màu", C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(0, 170, 255),   Rainbow = true  },
+    { Name = "Crimson Kitsune", C1 = Color3.fromRGB(255, 35, 65),   C2 = Color3.fromRGB(255, 235, 235), Rainbow = false },
+    { Name = "Galaxy Empyrean", C1 = Color3.fromRGB(115, 40, 255),  C2 = Color3.fromRGB(255, 85, 210),  Rainbow = false },
+    { Name = "Ember Dragon",    C1 = Color3.fromRGB(255, 70, 20),   C2 = Color3.fromRGB(255, 195, 50),  Rainbow = false },
+    { Name = "Eclipse Dragon",  C1 = Color3.fromRGB(25, 14, 45),   C2 = Color3.fromRGB(255, 145, 25),  Rainbow = false },
+    { Name = "Blood Moon",      C1 = Color3.fromRGB(195, 15, 35),   C2 = Color3.fromRGB(45, 5, 12),     Rainbow = false },
+    { Name = "Phoenix Sky",     C1 = Color3.fromRGB(65, 205, 255),  C2 = Color3.fromRGB(255, 220, 95),  Rainbow = false },
+    { Name = "Violet Night",    C1 = Color3.fromRGB(135, 45, 255),  C2 = Color3.fromRGB(25, 15, 55),    Rainbow = false },
+    { Name = "Divine Portal",   C1 = Color3.fromRGB(255, 205, 45),  C2 = Color3.fromRGB(255, 250, 210), Rainbow = false },
+    { Name = "Super Pain",      C1 = Color3.fromRGB(70, 210, 255),  C2 = Color3.fromRGB(255, 215, 65),  Rainbow = false },
+    { Name = "Torment Pain",    C1 = Color3.fromRGB(215, 25, 50),   C2 = Color3.fromRGB(25, 10, 20),    Rainbow = false },
+    { Name = "Purple Lôi",      C1 = Color3.fromRGB(165, 55, 255),  C2 = Color3.fromRGB(245, 160, 255), Rainbow = false },
+    { Name = "Yellow Lôi",      C1 = Color3.fromRGB(255, 220, 35),  C2 = Color3.fromRGB(255, 250, 180), Rainbow = false },
+    { Name = "Green Lôi",       C1 = Color3.fromRGB(35, 245, 115),  C2 = Color3.fromRGB(185, 255, 145), Rainbow = false },
+    { Name = "Red Lôi",         C1 = Color3.fromRGB(255, 40, 45),   C2 = Color3.fromRGB(255, 165, 155), Rainbow = false },
+    { Name = "Arcsteel",        C1 = Color3.fromRGB(145, 195, 230), C2 = Color3.fromRGB(55, 125, 255),  Rainbow = false },
+    { Name = "Runic Fiend",     C1 = Color3.fromRGB(55, 235, 255),  C2 = Color3.fromRGB(35, 45, 85),    Rainbow = false },
+    { Name = "Starlight",       C1 = Color3.fromRGB(255, 230, 130), C2 = Color3.fromRGB(110, 65, 225),  Rainbow = false },
+    { Name = "Scarlet Ghost",   C1 = Color3.fromRGB(230, 45, 75),   C2 = Color3.fromRGB(245, 195, 205), Rainbow = false },
+    { Name = "Rose Quartz",     C1 = Color3.fromRGB(255, 130, 195), C2 = Color3.fromRGB(255, 235, 245), Rainbow = false },
+    { Name = "Topaz Diamond",   C1 = Color3.fromRGB(255, 165, 35),  C2 = Color3.fromRGB(255, 235, 140), Rainbow = false },
+    { Name = "Hellfire Gas",    C1 = Color3.fromRGB(255, 75, 20),   C2 = Color3.fromRGB(35, 15, 20),    Rainbow = false },
+    { Name = "Rabid Blade",     C1 = Color3.fromRGB(225, 20, 45),   C2 = Color3.fromRGB(30, 25, 35),    Rainbow = false },
+    { Name = "Winter Sky",      C1 = Color3.fromRGB(255, 175, 225), C2 = Color3.fromRGB(255, 225, 245), Rainbow = false },
+    { Name = "Pure Red",        C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(255, 0, 0),     Rainbow = false },
+    { Name = "Snow White",      C1 = Color3.fromRGB(255, 255, 255), C2 = Color3.fromRGB(255, 255, 255), Rainbow = false },
+    { Name = "Aquamarine",      C1 = Color3.fromRGB(100, 255, 225), C2 = Color3.fromRGB(210, 255, 248), Rainbow = false },
+    { Name = "Ngọc Bích",       C1 = Color3.fromRGB(20, 235, 175),  C2 = Color3.fromRGB(15, 25, 35),    Rainbow = false },
+    { Name = "Venom Độc",       C1 = Color3.fromRGB(145, 25, 255),  C2 = Color3.fromRGB(65, 255, 115),  Rainbow = false },
+    { Name = "Đỏ Xanh",         C1 = Color3.fromRGB(235, 45, 70),   C2 = Color3.fromRGB(45, 130, 255),  Rainbow = false },
+    { Name = "Tím Cyan",        C1 = Color3.fromRGB(170, 50, 255),  C2 = Color3.fromRGB(30, 245, 255),  Rainbow = false },
+    { Name = "Trắng Đen",       C1 = Color3.fromRGB(255, 255, 255), C2 = Color3.fromRGB(25, 25, 25),    Rainbow = false },
+    { Name = "Đỏ Thuần",        C1 = Color3.fromRGB(255, 30, 30),   C2 = Color3.fromRGB(255, 30, 30),   Rainbow = false },
+    { Name = "Xanh Dương",      C1 = Color3.fromRGB(35, 125, 255),  C2 = Color3.fromRGB(35, 125, 255),  Rainbow = false },
+    { Name = "Xanh Lá",         C1 = Color3.fromRGB(45, 235, 95),   C2 = Color3.fromRGB(45, 235, 95),   Rainbow = false },
+    { Name = "Vàng Chanh",      C1 = Color3.fromRGB(255, 230, 35),  C2 = Color3.fromRGB(255, 230, 35),  Rainbow = false },
+    { Name = "Cam Cháy",        C1 = Color3.fromRGB(255, 115, 20),  C2 = Color3.fromRGB(255, 115, 20),  Rainbow = false },
+    { Name = "Hồng Neon",       C1 = Color3.fromRGB(255, 60, 180),  C2 = Color3.fromRGB(255, 60, 180),  Rainbow = false },
+    { Name = "Tím Neon",        C1 = Color3.fromRGB(180, 45, 255),  C2 = Color3.fromRGB(180, 45, 255),  Rainbow = false },
+    { Name = "Rainbow Saviour", C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(0, 170, 255),   Rainbow = true  },
 }
 
 local PresetMap = {}
 for _, p in ipairs(Presets) do
     PresetMap[p.Name] = p
+end
+
+local function serializeColor(c)
+    return { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) }
+end
+
+local function deserializeColor(t, fallback)
+    if type(t) == "table" and type(t[1]) == "number" and type(t[2]) == "number" and type(t[3]) == "number" then
+        return Color3.fromRGB(math.clamp(t[1], 0, 255), math.clamp(t[2], 0, 255), math.clamp(t[3], 0, 255))
+    end
+    return fallback
+end
+
+local function saveConfigToFile()
+    if type(writefile) ~= "function" then return end
+    local data = {
+        Enabled = Config.Enabled,
+        PerCategory = Config.PerCategory,
+        MultiColor = Config.MultiColor,
+        RecolorTools = Config.RecolorTools,
+        RecolorVFX = Config.RecolorVFX,
+        AutoLoadOnHop = Config.AutoLoadOnHop,
+        GitHubURL = Config.GitHubURL,
+        Profiles = {},
+    }
+    for cat, prof in pairs(Config.Profiles) do
+        data.Profiles[cat] = {
+            C1 = serializeColor(prof.C1),
+            C2 = serializeColor(prof.C2),
+            Gradient = prof.Gradient,
+            Rainbow = prof.Rainbow,
+            HasColor = prof.HasColor,
+            SelectedPresets = prof.SelectedPresets,
+        }
+    end
+    pcall(function()
+        writefile(CONFIG_FILE, HttpService:JSONEncode(data))
+    end)
+end
+
+local function loadConfigFromFile()
+    if type(isfile) ~= "function" or type(readfile) ~= "function" then return end
+    local okFile, exists = pcall(isfile, CONFIG_FILE)
+    if not okFile or not exists then return end
+    local okRead, raw = pcall(readfile, CONFIG_FILE)
+    if not okRead or type(raw) ~= "string" or raw == "" then return end
+    local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not okDec or type(data) ~= "table" then return end
+
+    if type(data.Enabled) == "boolean" then Config.Enabled = data.Enabled end
+    if type(data.PerCategory) == "boolean" then Config.PerCategory = data.PerCategory end
+    if type(data.MultiColor) == "boolean" then Config.MultiColor = data.MultiColor end
+    if type(data.RecolorTools) == "boolean" then Config.RecolorTools = data.RecolorTools end
+    if type(data.RecolorVFX) == "boolean" then Config.RecolorVFX = data.RecolorVFX end
+    if type(data.AutoLoadOnHop) == "boolean" then Config.AutoLoadOnHop = data.AutoLoadOnHop end
+    if type(data.GitHubURL) == "string" and data.GitHubURL ~= "" then Config.GitHubURL = data.GitHubURL end
+
+    if type(data.Profiles) == "table" then
+        for cat, savedProf in pairs(data.Profiles) do
+            local target = Config.Profiles[cat]
+            if target and type(savedProf) == "table" then
+                target.C1 = deserializeColor(savedProf.C1, target.C1)
+                target.C2 = deserializeColor(savedProf.C2, target.C2)
+                if type(savedProf.Gradient) == "boolean" then target.Gradient = savedProf.Gradient end
+                if type(savedProf.Rainbow) == "boolean" then target.Rainbow = savedProf.Rainbow end
+                if type(savedProf.HasColor) == "boolean" then target.HasColor = savedProf.HasColor end
+                if type(savedProf.SelectedPresets) == "table" then
+                    target.SelectedPresets = {}
+                    for _, name in ipairs(savedProf.SelectedPresets) do
+                        if PresetMap[name] then
+                            table.insert(target.SelectedPresets, name)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+loadConfigFromFile()
+
+local function getQueueOnTeleport()
+    if type(queue_on_teleport) == "function" then return queue_on_teleport end
+    if type(queueonteleport) == "function" then return queueonteleport end
+    if type(syn) == "table" and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
+    if type(fluxus) == "table" and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
+    return nil
+end
+
+local teleportQueued = false
+local function queueAutoLoad()
+    if not Config.AutoLoadOnHop or teleportQueued then return end
+    local qot = getQueueOnTeleport()
+    if not qot then return end
+    saveConfigToFile()
+
+    local url = Config.GitHubURL
+    if (not url or url == "") and type(getgenv) == "function" then
+        url = getgenv().ClientSkinMod_URL or ""
+    end
+
+    local loaderCode
+    if type(url) == "string" and url ~= "" then
+        local sep = string.find(url, "?") and "&t=" or "?t="
+        loaderCode = string.format(
+            'task.wait(2); pcall(function() loadstring(game:HttpGet(%q .. %q .. tostring(os.time())))() end)',
+            url, sep
+        )
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        loaderCode = string.format(
+            'task.wait(2); pcall(function() if isfile(%q) then loadstring(readfile(%q))() end end)',
+            SCRIPT_FILE, SCRIPT_FILE
+        )
+    end
+
+    if loaderCode then
+        teleportQueued = true
+        pcall(qot, loaderCode)
+    end
 end
 
 local BodyParts = {
@@ -85,6 +234,7 @@ local function restoreInstance(inst)
         end
     end
     OriginalProps[inst] = nil
+    TrackedInstances[inst] = nil
 end
 
 local function restoreAll()
@@ -113,13 +263,17 @@ local function detectToolCategory(tool)
     return "Chung"
 end
 
-local function getActiveProfile(toolOverride)
+local function getCategoryForTool(tool)
+    if not Config.PerCategory then
+        return "Chung"
+    end
+    return detectToolCategory(tool)
+end
+
+local function getProfileByCategory(cat)
     if not Config.PerCategory then
         return Config.Profiles.Chung
     end
-    local char = LocalPlayer.Character
-    local tool = toolOverride or (char and char:FindFirstChildOfClass("Tool"))
-    local cat = detectToolCategory(tool)
     return Config.Profiles[cat] or Config.Profiles.Chung
 end
 
@@ -132,15 +286,61 @@ local function getProfileColors(profile)
     return profile.C1, profile.C2
 end
 
-local function makeColorSequence(profile)
-    local c1, c2 = getProfileColors(profile)
-    if profile.Gradient or profile.Rainbow then
-        return ColorSequence.new({
-            ColorSequenceKeypoint.new(0, c1),
-            ColorSequenceKeypoint.new(1, c2),
-        })
+local function getMultiColorList(profile)
+    local colors = {}
+    if profile.Rainbow then
+        local base = (os.clock() * 0.35) % 1
+        for i = 0, 5 do
+            table.insert(colors, Color3.fromHSV((base + i / 6) % 1, 0.9, 1))
+        end
+        return colors
     end
-    return ColorSequence.new(c1)
+
+    if #profile.SelectedPresets > 0 then
+        for _, name in ipairs(profile.SelectedPresets) do
+            local p = PresetMap[name]
+            if p then
+                table.insert(colors, p.C1)
+                if #profile.SelectedPresets == 1 and (profile.Gradient or p.C1 ~= p.C2) then
+                    table.insert(colors, p.C2)
+                end
+            end
+        end
+    end
+
+    if #colors == 0 then
+        table.insert(colors, profile.C1)
+        if profile.Gradient then
+            table.insert(colors, profile.C2)
+        end
+    end
+    return colors
+end
+
+local function makeColorSequence(profile)
+    local colors = getMultiColorList(profile)
+    if #colors <= 1 then
+        return ColorSequence.new(colors[1] or profile.C1)
+    end
+
+    local maxStops = 20
+    local sampled = {}
+    if #colors <= maxStops then
+        sampled = colors
+    else
+        for i = 1, maxStops do
+            local idx = math.floor(((i - 1) / (maxStops - 1)) * (#colors - 1) + 0.5) + 1
+            table.insert(sampled, colors[math.clamp(idx, 1, #colors)])
+        end
+    end
+
+    local keypoints = {}
+    local count = #sampled
+    for i, col in ipairs(sampled) do
+        local t = (i - 1) / (count - 1)
+        table.insert(keypoints, ColorSequenceKeypoint.new(t, col))
+    end
+    return ColorSequence.new(keypoints)
 end
 
 local function isOtherPlayerOrMap(inst)
@@ -249,9 +449,10 @@ local function isCharacterPartToSkip(inst)
     return false
 end
 
-local function applyToInstance(inst, isToolPart, toolRef)
+local function applyToInstance(inst, isToolPart, lockedCat)
     if not Config.Enabled or not inst or not inst.Parent then return end
-    local profile = getActiveProfile(toolRef)
+    local cat = lockedCat or "Chung"
+    local profile = getProfileByCategory(cat)
     if not profile.HasColor then
         restoreInstance(inst)
         return
@@ -285,6 +486,12 @@ local function applyToInstance(inst, isToolPart, toolRef)
             inst.FillColor = c1
             inst.OutlineColor = c2
             changed = true
+        elseif inst:IsA("SelectionBox") then
+            saveOriginal(inst, "Color3")
+            saveOriginal(inst, "SurfaceColor3")
+            inst.Color3 = c1
+            inst.SurfaceColor3 = c2
+            changed = true
         elseif inst:IsA("Decal") or inst:IsA("Texture") then
             if not isCharacterPartToSkip(inst) then
                 saveOriginal(inst, "Color3")
@@ -297,14 +504,34 @@ local function applyToInstance(inst, isToolPart, toolRef)
                 inst.ImageColor3 = c1
                 changed = true
             end
+        elseif inst:IsA("Frame") then
+            if inst:FindFirstAncestorOfClass("BillboardGui") or inst:FindFirstAncestorOfClass("SurfaceGui") then
+                saveOriginal(inst, "BackgroundColor3")
+                inst.BackgroundColor3 = c1
+                changed = true
+            end
+        elseif inst:IsA("MeshPart") and not isToolPart and not isCharacterPartToSkip(inst) then
+            saveOriginal(inst, "Color")
+            saveOriginal(inst, "TextureID")
+            inst.TextureID = ""
+            inst.Color = c1
+            changed = true
         elseif inst:IsA("BasePart") and not isToolPart and not isCharacterPartToSkip(inst) then
             saveOriginal(inst, "Color")
             inst.Color = c1
             changed = true
         elseif inst:IsA("SpecialMesh") and not isToolPart and not isCharacterPartToSkip(inst) then
             saveOriginal(inst, "VertexColor")
+            saveOriginal(inst, "TextureId")
+            inst.TextureId = ""
             inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
             changed = true
+        elseif inst:IsA("SurfaceAppearance") and not isCharacterPartToSkip(inst) then
+            pcall(function()
+                saveOriginal(inst, "Color")
+                inst.Color = c1
+                changed = true
+            end)
         end
     end
 
@@ -321,11 +548,17 @@ local function applyToInstance(inst, isToolPart, toolRef)
             saveOriginal(inst, "Color3")
             inst.Color3 = c1
             changed = true
+        elseif inst:IsA("SurfaceAppearance") then
+            pcall(function()
+                saveOriginal(inst, "Color")
+                inst.Color = c1
+                changed = true
+            end)
         end
     end
 
     if changed then
-        TrackedInstances[inst] = { isTool = isToolPart, tool = toolRef }
+        TrackedInstances[inst] = { isTool = isToolPart, cat = cat }
     end
 end
 
@@ -343,14 +576,28 @@ local function applyToExisting()
     if not Config.Enabled then return end
     local char = LocalPlayer.Character
     if char then
+        local equippedTool = char:FindFirstChildOfClass("Tool")
+        local charCat = getCategoryForTool(equippedTool)
         for _, desc in ipairs(char:GetDescendants()) do
             local tool = getLocalTool(desc)
-            applyToInstance(desc, tool ~= nil, tool)
+            local cat = tool and getCategoryForTool(tool) or charCat
+            applyToInstance(desc, tool ~= nil, cat)
+        end
+    end
+    for container, _ in pairs(OwnedContainers) do
+        if container and container.Parent then
+            local equippedTool = char and char:FindFirstChildOfClass("Tool")
+            local cat = getCategoryForTool(equippedTool)
+            for _, desc in ipairs(container:GetDescendants()) do
+                applyToInstance(desc, false, cat)
+            end
         end
     end
     for inst, info in pairs(TrackedInstances) do
         if inst and inst.Parent then
-            applyToInstance(inst, info.isTool, info.tool)
+            local cat = Config.PerCategory and info.cat or "Chung"
+            info.cat = cat
+            applyToInstance(inst, info.isTool, cat)
         else
             TrackedInstances[inst] = nil
         end
@@ -364,8 +611,10 @@ local function hookCharacter(char)
     table.insert(Connections, char.DescendantAdded:Connect(function(desc)
         if not Config.Enabled then return end
         task.defer(function()
+            if not desc or not desc.Parent then return end
             local tool = getLocalTool(desc)
-            applyToInstance(desc, tool ~= nil, tool)
+            local cat = getCategoryForTool(tool or char:FindFirstChildOfClass("Tool"))
+            applyToInstance(desc, tool ~= nil, cat)
         end)
     end))
     table.insert(Connections, char.ChildAdded:Connect(function(child)
@@ -383,9 +632,15 @@ table.insert(Connections, Workspace.DescendantAdded:Connect(function(desc)
     task.defer(function()
         if desc and desc.Parent and isOwnedByLocalPlayer(desc) then
             local tool = getLocalTool(desc)
-            applyToInstance(desc, tool ~= nil, tool)
+            local char = LocalPlayer.Character
+            local cat = getCategoryForTool(tool or (char and char:FindFirstChildOfClass("Tool")))
+            applyToInstance(desc, tool ~= nil, cat)
         end
     end)
+end))
+
+table.insert(Connections, LocalPlayer.OnTeleport:Connect(function()
+    queueAutoLoad()
 end))
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -397,8 +652,8 @@ local ok = pcall(function() ScreenGui.Parent = CoreGui end)
 if not ok then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
 local Main = Instance.new("Frame", ScreenGui)
-Main.Size = UDim2.new(0, 360, 0, 510)
-Main.Position = UDim2.new(0.5, -180, 0.5, -255)
+Main.Size = UDim2.new(0, 360, 0, 520)
+Main.Position = UDim2.new(0.5, -180, 0.5, -260)
 Main.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 Main.BorderSizePixel = 0
 Main.Active = true
@@ -419,7 +674,7 @@ ToggleBubble.AutoButtonColor = false
 ToggleBubble.Active = true
 Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
 local bubbleStroke = Instance.new("UIStroke", ToggleBubble)
-bubbleStroke.Color = Color3.fromRGB(65, 115, 225)
+bubbleStroke.Color = Config.Enabled and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
 bubbleStroke.Thickness = 2
 
 do
@@ -577,6 +832,7 @@ end
 local MainToggle = createToggle("Bật Mod Hiển Thị [M]", Config.Enabled, function(v)
     Config.Enabled = v
     bubbleStroke.Color = v and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
+    saveConfigToFile()
     if v then applyToExisting() else restoreAll() end
 end)
 
@@ -588,26 +844,63 @@ table.insert(Connections, UserInputService.InputBegan:Connect(function(input)
         Config.Enabled = not Config.Enabled
         MainToggle.Set(Config.Enabled)
         bubbleStroke.Color = Config.Enabled and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
+        saveConfigToFile()
         if Config.Enabled then applyToExisting() else restoreAll() end
     end
 end))
 
 createToggle("Màu riêng theo loại (Sword/Gun/Melee/Fruit)", Config.PerCategory, function(v)
     Config.PerCategory = v
+    saveConfigToFile()
     if Config.Enabled then applyToExisting() end
+end)
+
+createToggle("Chọn nhiều màu (Kết hợp không giới hạn)", Config.MultiColor, function(v)
+    Config.MultiColor = v
+    saveConfigToFile()
 end)
 
 createToggle("Đổi màu Vũ khí / Kiếm", Config.RecolorTools, function(v)
     Config.RecolorTools = v
+    saveConfigToFile()
     if Config.Enabled then applyToExisting() end
 end)
 
 createToggle("Đổi màu Hiệu ứng Chiêu (VFX)", Config.RecolorVFX, function(v)
     Config.RecolorVFX = v
+    saveConfigToFile()
     if Config.Enabled then applyToExisting() end
 end)
 
-local SelectedCategory = "Sword"
+createToggle("Auto Load khi Hop / Đổi Server", Config.AutoLoadOnHop, function(v)
+    Config.AutoLoadOnHop = v
+    saveConfigToFile()
+end)
+
+local UrlWrap = Instance.new("Frame", Body)
+UrlWrap.Size = UDim2.new(1, -6, 0, 32)
+UrlWrap.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+Instance.new("UICorner", UrlWrap).CornerRadius = UDim.new(0, 8)
+
+local UrlBox = Instance.new("TextBox", UrlWrap)
+UrlBox.Size = UDim2.new(1, -16, 1, -6)
+UrlBox.Position = UDim2.new(0, 8, 0, 3)
+UrlBox.BackgroundTransparency = 1
+UrlBox.PlaceholderText = "Dán link GitHub Raw để Auto Load khi Hop..."
+UrlBox.PlaceholderColor3 = Color3.fromRGB(130, 138, 155)
+UrlBox.Text = Config.GitHubURL or ""
+UrlBox.TextColor3 = Color3.fromRGB(225, 230, 240)
+UrlBox.Font = Enum.Font.Gotham
+UrlBox.TextSize = 11
+UrlBox.ClearTextOnFocus = false
+UrlBox.TextXAlignment = Enum.TextXAlignment.Left
+
+UrlBox.FocusLost:Connect(function()
+    Config.GitHubURL = UrlBox.Text
+    saveConfigToFile()
+end)
+
+local SelectedCategory = "Chung"
 local EditingTarget = "Primary"
 
 local TabRow = Instance.new("Frame", Body)
@@ -656,15 +949,16 @@ local function syncProfileFromSelectedPresets(prof)
     end
     prof.HasColor = true
     local p1 = PresetMap[list[1]]
-    if #list == 1 then
-        prof.C1 = p1.C1
-        prof.C2 = p1.C2
-        prof.Rainbow = p1.Rainbow
-    else
-        local p2 = PresetMap[list[2]]
-        prof.C1 = p1.C1
-        prof.C2 = p2.C1
-        prof.Rainbow = p1.Rainbow or p2.Rainbow
+    local pLast = PresetMap[list[#list]]
+    prof.C1 = p1.C1
+    prof.C2 = (#list == 1) and p1.C2 or pLast.C1
+    prof.Rainbow = false
+    for _, name in ipairs(list) do
+        local item = PresetMap[name]
+        if item and item.Rainbow then
+            prof.Rainbow = true
+            break
+        end
     end
 end
 
@@ -722,13 +1016,14 @@ BtnSecondary.MouseButton1Click:Connect(function()
     refreshUI()
 end)
 
-GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", true, function(v)
+GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", Config.Profiles[SelectedCategory].Gradient, function(v)
     local prof = Config.Profiles[SelectedCategory]
     prof.Gradient = v
-    if not v and #prof.SelectedPresets > 1 then
+    if not v and not Config.MultiColor and #prof.SelectedPresets > 1 then
         prof.SelectedPresets = { prof.SelectedPresets[1] }
         syncProfileFromSelectedPresets(prof)
     end
+    saveConfigToFile()
     refreshUI()
     if Config.Enabled then applyToExisting() end
 end)
@@ -785,6 +1080,7 @@ local function createSlider(channelName, barColor, onChange)
     table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
             dragging = false
+            saveConfigToFile()
         end
     end))
 
@@ -923,7 +1219,9 @@ for _, p in ipairs(Presets) do
         if foundIdx then
             table.remove(list, foundIdx)
         else
-            if prof.Gradient then
+            if Config.MultiColor then
+                table.insert(list, p.Name)
+            elseif prof.Gradient then
                 if #list >= 2 then
                     table.remove(list, 1)
                 end
@@ -935,6 +1233,7 @@ for _, p in ipairs(Presets) do
         end
 
         syncProfileFromSelectedPresets(prof)
+        saveConfigToFile()
         refreshUI()
         if Config.Enabled then applyToExisting() end
     end)
@@ -955,12 +1254,13 @@ table.insert(Connections, RunService.Heartbeat:Connect(function()
     if not Config.Enabled then return end
     if (now - lastSyncTick) >= 0.05 then
         lastSyncTick = now
-        if getActiveProfile(nil).Rainbow then
+        if Config.Profiles[SelectedCategory].Rainbow then
             PreviewGrad.Color = makeColorSequence(Config.Profiles[SelectedCategory])
         end
         for inst, info in pairs(TrackedInstances) do
             if inst and inst.Parent then
-                applyToInstance(inst, info.isTool, info.tool)
+                local cat = Config.PerCategory and info.cat or "Chung"
+                applyToInstance(inst, info.isTool, cat)
             else
                 TrackedInstances[inst] = nil
             end
@@ -972,7 +1272,7 @@ local minimized = false
 MinBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
     Body.Visible = not minimized
-    Main.Size = minimized and UDim2.new(0, 360, 0, 38) or UDim2.new(0, 360, 0, 510)
+    Main.Size = minimized and UDim2.new(0, 360, 0, 38) or UDim2.new(0, 360, 0, 520)
     MinBtn.Text = minimized and "+" or "-"
 end)
 
@@ -986,3 +1286,6 @@ CloseBtn.MouseButton1Click:Connect(function()
 end)
 
 refreshUI()
+if Config.Enabled then
+    applyToExisting()
+end
