@@ -783,35 +783,35 @@ local function applyAll()
         aiSubmerged = Fx.aiSubmerged or 0
         aiMapType = Fx.aiMapType or "Balanced"
         if dlss5Mode == "Natural" then
-            b = math.min(b, 1.82) + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.16)
-            e = e + dlss5Boost * (d5Indoor * 0.12 + nightFactor * 0.14 - 0.02) - sunDot * 0.06 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * 0.08
-            satVal = satVal + dlss5Boost * 0.05
+            b = math.max(b, 1.95 * dayFactor) + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.18)
+            e = e + dlss5Boost * (d5Indoor * 0.14 + nightFactor * 0.20 - 0.12 * dayFactor) - sunDot * 0.06 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * 0.10
+            satVal = satVal + dlss5Boost * 0.04
             bloomInt = math.clamp(bloomInt + dlss5Boost * 0.04, 0.10, 0.22)
             bloomThrVal = math.max(1.48, bloomThrVal - dlss5Boost * 0.04)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.25)) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.38 + d5Indoor * 0.14), 0, 0.88)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.35), 0, 0.68)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.30)) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.42 + d5Indoor * 0.14), 0, 0.90)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.25), 0, 0.72)
         elseif dlss5Mode == "Cinematic" then
-            b = math.min(b, 1.76) + dlss5Boost * (d5Indoor * 0.24 + nightFactor * 0.20)
-            e = e + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.16 - 0.06) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.14 or 0.18)
-            satVal = satVal + dlss5Boost * 0.08
-            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.10 + sunDot * 0.04 * (1 - d5Indoor)), 0.14, combat and 0.26 or 0.32)
-            bloomThrVal = math.max(1.40, bloomThrVal - dlss5Boost * 0.08)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.55) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.56 + d5Indoor * 0.14), 0, 0.92)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.45), 0, 0.64)
-        else
-            b = math.min(b, 1.80) + dlss5Boost * (d5Indoor * 0.20 + nightFactor * 0.18)
-            e = e + dlss5Boost * (d5Indoor * 0.15 + nightFactor * 0.15 - 0.04) - sunDot * 0.07 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.12 or 0.15)
+            b = math.max(b, 2.35 * dayFactor) + dlss5Boost * (d5Indoor * 0.22 + nightFactor * 0.22)
+            e = e + dlss5Boost * (d5Indoor * 0.20 + nightFactor * 0.24 - 0.26 * dayFactor) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.16 or 0.20)
             satVal = satVal + dlss5Boost * 0.06
+            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.10 + sunDot * 0.04 * (1 - d5Indoor)), 0.14, combat and 0.26 or 0.32)
+            bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.08)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.60) + sunDot * 0.07 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.60 + d5Indoor * 0.14), 0, 0.94)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.30), 0, 0.70)
+        else
+            b = math.max(b, 2.15 * dayFactor) + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.20)
+            e = e + dlss5Boost * (d5Indoor * 0.17 + nightFactor * 0.22 - 0.20 * dayFactor) - sunDot * 0.07 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.14 or 0.17)
+            satVal = satVal + dlss5Boost * 0.05
             bloomInt = math.clamp(bloomInt + dlss5Boost * (0.08 + sunDot * 0.03 * (1 - d5Indoor)), 0.12, combat and 0.24 or 0.28)
-            bloomThrVal = math.max(1.44, bloomThrVal - dlss5Boost * 0.06)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.40) + sunDot * 0.05 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.48 + d5Indoor * 0.14), 0, 0.90)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.40), 0, 0.66)
+            bloomThrVal = math.max(1.45, bloomThrVal - dlss5Boost * 0.06)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.45) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.52 + d5Indoor * 0.14), 0, 0.92)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.28), 0, 0.72)
         end
     end
 
@@ -935,7 +935,8 @@ local function applyAll()
             local shiftMix = sunsetFactor > 0.03 and math.max(warmMixVal, combat and (sunsetFactor * (warmSunFixed and 0.78 or 0.58)) or (sunsetFactor * 0.78)) or warmMixVal
             local topCol = sunsetFactor > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.92)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal)
             if dlss5Boost > 0 and sunsetFactor <= 0.03 then
-                topCol = topCol:Lerp(o.ColorShift_Top, 0.35 * dlss5Boost)
+                local keyCol = (nightFactor > 0.35) and Color3.fromRGB(142, 178, 245) or Color3.fromRGB(255, 244, 222)
+                topCol = topCol:Lerp(keyCol, 0.42 * dlss5Boost)
             end
             put(Lighting, "ColorShift_Top", topCol)
         end
@@ -946,6 +947,9 @@ local function applyAll()
                 or Color3.fromRGB(118, 138, 174):Lerp(Color3.fromRGB(142, 168, 208), fpFactor * 0.25):Lerp(botSunset, math.clamp(sunsetFactor * 0.48 * sceneSunsetMult, 0, 0.72))
             local botMix = combat and (0.18 + sunsetFactor * 0.20) or (0.24 + 0.12 * fpFactor + sunsetFactor * 0.30 * sceneSunsetMult)
             local botCol = o.ColorShift_Bottom:Lerp(botTarget, math.clamp(botMix, 0, 0.62))
+            if dlss5Boost > 0 and nightFactor <= 0.45 then
+                botCol = botCol:Lerp(Color3.fromRGB(148, 180, 226), 0.32 * dlss5Boost)
+            end
             if rtBounce then
                 botCol = botCol:Lerp(rtBounce, 0.36 * dlss5Boost)
             end
@@ -1086,21 +1090,21 @@ local function applyAll()
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = 0.015 * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.10 * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.03 * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.012 * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.14 * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.02 * dlss5Boost
                     Fx.dlss5CC.TintColor = Color3.fromRGB(254, 254, 255)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = 0.01 * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.08 * dlss5Boost
-                    local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 236, 212) or Color3.fromRGB(244, 248, 255)
-                else
-                    Fx.dlss5CC.Brightness = 0.012 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.008 * dlss5Boost
                     Fx.dlss5CC.Saturation = 0.05 * dlss5Boost
-                    Fx.dlss5CC.TintColor = Color3.fromRGB(248, 251, 255)
+                    local isWarmSun = sunsetFactor > 0.1
+                    Fx.dlss5CC.Contrast = (0.28 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 236, 212) or Color3.fromRGB(246, 250, 255)
+                else
+                    Fx.dlss5CC.Brightness = 0.01 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.03 * dlss5Boost
+                    Fx.dlss5CC.TintColor = Color3.fromRGB(250, 252, 255)
                 end
                 if aiSubmerged > 0.5 then
                     Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45)
@@ -2283,6 +2287,7 @@ local main = new("Frame", {
     Size = UDim2.fromOffset(MAIN_W, MAIN_H),
     Position = UDim2.fromOffset(24, 42),
     BackgroundColor3 = C.bg,
+    BackgroundTransparency = 0.04,
     BorderSizePixel = 0,
     Active = true,
 }, gui)
@@ -2335,14 +2340,25 @@ new("TextLabel", {
     Text = "Kéo để dời",
 }, titleBar)
 
+local tabBar = new("Frame", {
+    Name = "TabBar",
+    Position = UDim2.fromOffset(10, 52),
+    Size = UDim2.fromOffset(408, 34),
+    BackgroundColor3 = Color3.fromRGB(14, 18, 28),
+    BackgroundTransparency = 0.15,
+    BorderSizePixel = 0,
+}, main)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, tabBar)
+new("UIStroke", { Color = Color3.fromRGB(58, 72, 104), Thickness = 1, Transparency = 0.35 }, tabBar)
+
 local scroll = new("ScrollingFrame", {
     Name = "ContentScroll",
-    Position = UDim2.fromOffset(10, 52),
-    Size = UDim2.fromOffset(414, 590),
+    Position = UDim2.fromOffset(10, 94),
+    Size = UDim2.fromOffset(414, 548),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
-    ScrollBarThickness = 6,
-    ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Color3.fromRGB(52, 211, 153),
     CanvasSize = UDim2.fromOffset(0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -2364,8 +2380,8 @@ local rightPanel = new("ScrollingFrame", {
     Size = UDim2.fromOffset(262, 590),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
-    ScrollBarThickness = 6,
-    ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Color3.fromRGB(52, 211, 153),
     CanvasSize = UDim2.fromOffset(0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -2387,9 +2403,11 @@ local function makeCard(parent, order, height)
         LayoutOrder = order,
         Size = UDim2.new(1, 0, 0, height),
         BackgroundColor3 = C.card,
+        BackgroundTransparency = 0.12,
         BorderSizePixel = 0,
     }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 10) }, f)
+    new("UICorner", { CornerRadius = UDim.new(0, 12) }, f)
+    new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(215, 224, 245)), Rotation = 90 }, f)
     new("UIStroke", { Color = Color3.fromRGB(54, 68, 98), Thickness = 1, Transparency = 0.35 }, f)
     return f
 end
@@ -2964,6 +2982,7 @@ local sceneryStepDefs = {
 
 do
     local cardDlss5 = makeCard(scroll, 3, 286)
+    Fx.cardDlss5Ref = cardDlss5
     new("TextLabel", {
         Position = UDim2.fromOffset(12, 8),
         Size = UDim2.fromOffset(380, 22),
@@ -3071,6 +3090,38 @@ for idx, def in ipairs(sceneryStepDefs) do
 end
 
 local cardFx = makeCard(scroll, 5, 266)
+
+do
+    local activeTab = "All"
+    local tabDefs = {
+        { id = "All", label = "Tất cả", x = 4, w = 86 },
+        { id = "Ctrl", label = "Điều khiển", x = 94, w = 102 },
+        { id = "DLSS5", label = "DLSS 5 AI", x = 200, w = 102 },
+        { id = "Adjust", label = "Tinh chỉnh", x = 306, w = 98 },
+    }
+    local tabBtns = {}
+    local function applyTab(tabId)
+        activeTab = tabId
+        cardInfo.Visible = (tabId == "All" or tabId == "Ctrl")
+        cardCtrl.Visible = (tabId == "All" or tabId == "Ctrl")
+        if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "All" or tabId == "DLSS5") end
+        cardAdjust.Visible = (tabId == "All" or tabId == "Adjust")
+        cardFx.Visible = (tabId == "All" or tabId == "Adjust")
+        scroll.CanvasPosition = Vector2.new(0, 0)
+        for id, b in pairs(tabBtns) do
+            local on = (id == activeTab)
+            b.BackgroundColor3 = on and C.sel or Color3.fromRGB(22, 27, 40)
+            b.TextColor3 = on and Color3.fromRGB(255, 255, 255) or C.sub
+        end
+    end
+    for _, td in ipairs(tabDefs) do
+        local b = makeActionButton(tabBar, td.label, td.x, 4, td.w, 26, Color3.fromRGB(22, 27, 40), function()
+            applyTab(td.id)
+        end, 12)
+        tabBtns[td.id] = b
+    end
+    applyTab("All")
+end
 new("TextLabel", {
     Position = UDim2.fromOffset(12, 8),
     Size = UDim2.fromOffset(380, 22),
