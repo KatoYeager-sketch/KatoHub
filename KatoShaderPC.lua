@@ -686,8 +686,8 @@ local function applyAll(fromUserAction)
         ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.26 or 0.06) + sunsetFactor * 0.10, 0, 0.62)
         warmMixVal = math.clamp(warmMixVal + sunsetFactor * 0.28, 0, 0.68)
     else
-        b = b + nightFactor * (f.nightVision and 0.05 or -0.10) - duskFactor * 0.04 + sunsetFactor * 0.08 * sceneSunsetMult
-        e = e + nightClear * 0.10 - (f.nightVision and 0 or nightFactor * 0.04) - duskFactor * 0.02 + sunsetFactor * 0.02 * sceneSunsetMult
+        b = b + nightFactor * (f.nightVision and 0.05 or -0.06) + duskFactor * 0.18 + sunsetFactor * 0.08 * sceneSunsetMult
+        e = e + nightClear * 0.10 - (f.nightVision and 0 or nightFactor * 0.02) + duskFactor * 0.14 + sunsetFactor * 0.02 * sceneSunsetMult
         contrastVal = contrastVal + nightFactor * 0.04 + duskFactor * 0.02 + sunsetFactor * 0.03 * sceneSunsetMult + fpFactor * 0.05
         satVal = satVal + duskFactor * 0.04 + nightFactor * 0.04 + sunsetFactor * 0.11 * sceneSunsetMult + fpFactor * 0.07
         bloomInt = math.clamp(bloomInt + nightFactor * 0.03 + sunsetFactor * 0.05 * sceneSunsetMult + fpFactor * 0.02, 0.08, 0.34)
@@ -802,7 +802,7 @@ local function applyAll(fromUserAction)
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
-    local minBrightFloor = f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.96 or (0.94 + d5Indoor * 0.18))
+    local minBrightFloor = (f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.96 or (0.94 + d5Indoor * 0.18))) + duskFactor * 0.18
     local targetB = math.max(b, minBrightFloor)
     local clampedB = math.clamp(targetB, 0.25, 5.0)
     Fx.lastAppliedBright = clampedB
@@ -865,12 +865,17 @@ local function applyAll(fromUserAction)
                 ambFloor = ambFloor:Lerp(Color3.fromRGB(124, 130, 146), math.clamp(d5Indoor * 0.58 * dlss5Boost, 0, 0.68))
             end
         end
-        local transAmbFloor = Color3.fromRGB(104, 112, 128):Lerp(Color3.fromRGB(76, 72, 98), duskFactor):Lerp(Color3.fromRGB(44, 58, 96), nightFactor)
-        local transOutFloor = Color3.fromRGB(126, 136, 152):Lerp(Color3.fromRGB(92, 86, 116), duskFactor):Lerp(Color3.fromRGB(54, 72, 118), nightFactor)
+        if duskFactor > 0.05 then
+            ambFloor = ambFloor:Lerp(Color3.fromRGB(108, 102, 124), math.clamp(duskFactor * 0.75, 0, 0.85))
+        end
+        local transAmbFloor = Color3.fromRGB(104, 112, 128):Lerp(Color3.fromRGB(116, 108, 128), duskFactor):Lerp(Color3.fromRGB(54, 70, 112), nightFactor)
+        local transOutFloor = Color3.fromRGB(126, 136, 152):Lerp(Color3.fromRGB(138, 130, 152), duskFactor):Lerp(Color3.fromRGB(64, 82, 128), nightFactor)
         if o.Ambient then
             local baseAmb = floorColor(o.Ambient, transAmbFloor)
             local effAmbMix = (d5Indoor > 0 and dlss5Boost > 0) and math.max(ambMixVal, math.clamp(d5Indoor * 0.65 * dlss5Boost, 0, 0.78)) or ambMixVal
-            put(Lighting, "Ambient", floorColor(baseAmb:Lerp(targetAmb, effAmbMix), ambFloor))
+            local finalAmb = floorColor(baseAmb:Lerp(targetAmb, effAmbMix), ambFloor)
+            Fx.lastAppliedAmb = finalAmb
+            put(Lighting, "Ambient", finalAmb)
         end
         if o.OutdoorAmbient then
             local baseOut = floorColor(o.OutdoorAmbient, transOutFloor)
@@ -3858,7 +3863,10 @@ startMainLoop = function()
             if State.enabled and not (State.mode == "Combat" and State.Combat.lock) then
                 local curB = tonumber(Lighting.Brightness)
                 local curC = Lighting.ClockTime
+                local curA = Lighting.Ambient
+                local ambDrift = Fx.lastAppliedAmb and curA and (math.abs(curA.R - Fx.lastAppliedAmb.R) + math.abs(curA.G - Fx.lastAppliedAmb.G) + math.abs(curA.B - Fx.lastAppliedAmb.B)) > 0.16
                 if (Fx.lastAppliedBright and curB and math.abs(curB - Fx.lastAppliedBright) > 0.35)
+                    or ambDrift
                     or (Fx.lastAppliedClock and math.abs(curC - Fx.lastAppliedClock) >= 0.25) then
                     pcall(applyAll, false)
                 end
