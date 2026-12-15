@@ -762,7 +762,7 @@ local function applyAll(fromUserAction)
             or (dlss5Mode == "Cinematic" and {1.35,1.76,0.22,0.20, 0.18,0.22,0.18, combat and 0.16 or 0.20,0.06, 0.80,0.04,0.08,combat and 0.18 or 0.22, 1.72,0.12, 0.25, 0.60,0.94, 0.30,0.70})
             or {1.30,1.66,0.18,0.18, 0.16,0.20,0.14, combat and 0.14 or 0.17,0.05, 0.75,0.03,0.07,combat and 0.16 or 0.19, 1.76,0.15, 0.18, 0.52,0.92, 0.28,0.72}
         b = math.clamp(b, dp[1], dp[2]) + dlss5Boost * (d5Indoor * dp[3] + nightFactor * dp[4])
-        e = e + dlss5Boost * (d5Indoor * dp[5] + nightFactor * dp[6] - dp[7] * dayFactor)
+        e = e + dlss5Boost * (d5Indoor * (dp[5] + 0.16) + nightFactor * dp[6] - dp[7] * dayFactor * (1 - d5Indoor * 0.65))
         contrastVal = contrastVal + dlss5Boost * dp[8]
         satVal = satVal - dlss5Boost * dp[9]
         bloomInt = math.clamp(bloomInt * dp[10] + dlss5Boost * dp[11], dp[12], dp[13])
@@ -792,7 +792,7 @@ local function applyAll(fromUserAction)
         end
         bloomThrVal = math.max(bloomThrVal, 2.55 + aiBright * 0.35 * dlss5Boost + aiFlash * 0.35)
         if aiFlash > 0 then bloomInt = bloomInt * (1 - aiFlash * 0.24) end
-        contrastVal = contrastVal + aiBright * 0.08 * dlss5Boost + aiFoliage * 0.04 * dlss5Boost + aiWater * 0.03 * dlss5Boost - closeZoom * 0.06 * dlss5Boost
+        contrastVal = contrastVal + aiBright * 0.08 * dlss5Boost + aiFoliage * 0.04 * dlss5Boost + aiWater * 0.03 * dlss5Boost - closeZoom * 0.06 * dlss5Boost - d5Indoor * 0.10 * dlss5Boost
         if rtBlocked > 0.5 then raysInt = raysInt * 0.30 end
     end
     if combat and cfg.lock then
@@ -832,26 +832,31 @@ local function applyAll(fromUserAction)
                 or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(88, 102, 134), nightFactor))
             or (combat
                 and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(104, 120, 158), nightFactor)
-                or Color3.fromRGB(58, 66, 86):Lerp(Color3.fromRGB(64, 76, 104), nightFactor))
+                or Color3.fromRGB(72, 80, 100):Lerp(Color3.fromRGB(74, 86, 112), nightFactor))
         local targetOutAmb = targetAmb
         if dlss5Boost > 0 then
             local nightAmbLift = Color3.fromRGB(84, 100, 138)
             local nightOutLift = Color3.fromRGB(144, 164, 206)
             if dlss5Mode == "Cinematic" then
-                local cAmb = Color3.fromRGB(42, 52, 74):Lerp(nightAmbLift, nightFactor * 0.55)
-                local cOut = Color3.fromRGB(140, 150, 168):Lerp(nightOutLift, nightFactor * 0.50)
-                targetAmb = targetAmb:Lerp(cAmb, 0.42 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(cOut, 0.28 * dlss5Boost)
+                local cAmb = Color3.fromRGB(58, 68, 90):Lerp(nightAmbLift, nightFactor * 0.55)
+                local cOut = Color3.fromRGB(146, 156, 174):Lerp(nightOutLift, nightFactor * 0.50)
+                targetAmb = targetAmb:Lerp(cAmb, 0.38 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(cOut, 0.26 * dlss5Boost)
             elseif dlss5Mode == "Natural" then
-                local nAmb = Color3.fromRGB(64, 74, 96):Lerp(nightAmbLift, nightFactor * 0.48)
-                local nOut = Color3.fromRGB(152, 160, 174):Lerp(nightOutLift, nightFactor * 0.38)
-                targetAmb = targetAmb:Lerp(nAmb, 0.26 * dlss5Boost)
+                local nAmb = Color3.fromRGB(72, 82, 104):Lerp(nightAmbLift, nightFactor * 0.48)
+                local nOut = Color3.fromRGB(156, 164, 178):Lerp(nightOutLift, nightFactor * 0.38)
+                targetAmb = targetAmb:Lerp(nAmb, 0.24 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(nOut, 0.18 * dlss5Boost)
             else
-                local dAmb = Color3.fromRGB(52, 62, 86):Lerp(nightAmbLift, nightFactor * 0.52)
-                local dOut = Color3.fromRGB(146, 156, 174):Lerp(nightOutLift, nightFactor * 0.44)
-                targetAmb = targetAmb:Lerp(dAmb, 0.34 * dlss5Boost)
+                local dAmb = Color3.fromRGB(66, 76, 98):Lerp(nightAmbLift, nightFactor * 0.52)
+                local dOut = Color3.fromRGB(150, 160, 178):Lerp(nightOutLift, nightFactor * 0.44)
+                targetAmb = targetAmb:Lerp(dAmb, 0.32 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(dOut, 0.22 * dlss5Boost)
+            end
+            if d5Indoor > 0 then
+                local inLift = Color3.fromRGB(122, 128, 144)
+                targetAmb = targetAmb:Lerp(inLift, math.clamp(d5Indoor * 0.45 * dlss5Boost, 0, 0.55))
+                ambFloor = ambFloor:Lerp(Color3.fromRGB(108, 114, 130), math.clamp(d5Indoor * 0.42 * dlss5Boost, 0, 0.5))
             end
         end
         if o.Ambient then put(Lighting, "Ambient", floorColor(o.Ambient:Lerp(targetAmb, ambMixVal), ambFloor)) end
@@ -973,9 +978,9 @@ local function applyAll(fromUserAction)
     end
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.16) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.16 or 0.13) or 0.28)
-        Fx.bloom.Size = dlss5Boost > 0 and 12 or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.95 or 3.10) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.16) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.21 or 0.17) or 0.28)
+        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 16 or 14) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
+        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.25 or 2.42) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
@@ -1015,20 +1020,20 @@ local function applyAll(fromUserAction)
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = 0.005 * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.14 * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.03 * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.008 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.03) * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.08 + aiFoliage * 0.03) * dlss5Boost
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(244, 249, 255) or Color3.fromRGB(255, 254, 250)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = 0.003 * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.05 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.006 * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.13 + aiFoliage * 0.04 + aiWater * 0.03) * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.26 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 238, 216) or ((nightFactor > 0.4) and Color3.fromRGB(238, 246, 255) or Color3.fromRGB(255, 252, 246))
+                    Fx.dlss5CC.Contrast = (0.28 + aiFoliage * 0.03) * dlss5Boost
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 236, 212) or ((nightFactor > 0.4) and Color3.fromRGB(236, 246, 255) or Color3.fromRGB(255, 252, 244))
                 else
-                    Fx.dlss5CC.Brightness = 0.004 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.20 + aiFoliage * 0.03) * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.06 + aiFoliage * 0.03) * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.007 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.03) * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.11 + aiFoliage * 0.04 + aiWater * 0.03) * dlss5Boost
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(240, 247, 255) or Color3.fromRGB(255, 253, 248)
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
@@ -1036,13 +1041,17 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.010
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - closeZoom * 0.12)
                 end
+                if d5Indoor > 0 then
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + d5Indoor * 0.015 * dlss5Boost
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - d5Indoor * 0.28)
+                end
             else
                 Fx.dlss5CC.Enabled = false
             end
         end
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.035 or 0.025) or (combat and 0.14 or 0.26))
-        Fx.rays.Spread = dlss5Boost > 0 and 0.28 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.085 or 0.065) or (combat and 0.14 or 0.26))
+        Fx.rays.Spread = dlss5Boost > 0 and 0.42 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
@@ -1171,20 +1180,22 @@ local function applyAll(fromUserAction)
                 and Color3.fromRGB(184, 208, 248)
                 or (aiFoliage > 0.5 and Color3.fromRGB(228, 246, 218) or Color3.fromRGB(255, 234, 206))
             if rtBounce then giCol = giCol:Lerp(rtBounce, 0.62) end
-            local giBright = (d5Indoor >= 0.45 and (0.18 + d5Indoor * 0.28) or (0.12 + rtBlocked * 0.08)) * dlss5Boost
+            local giBright = (d5Indoor >= 0.45 and (0.34 + d5Indoor * 0.42) or (0.14 + rtBlocked * 0.08)) * dlss5Boost
+            local giRange = (d5Indoor >= 0.45) and 42 or 24
             if not Fx.dlss5BounceLight or not Fx.dlss5BounceLight.Parent then
                 if Fx.dlss5BounceLight then pcall(function() Fx.dlss5BounceLight:Destroy() end) end
                 local pl = Instance.new("PointLight")
                 pl.Name = "Kato_DLSS5_GI"
                 pl.Color = giCol
                 pl.Brightness = giBright
-                pl.Range = 24
+                pl.Range = giRange
                 pl.Shadows = false
                 pl.Parent = hrp
                 Fx.dlss5BounceLight = pl
             else
                 Fx.dlss5BounceLight.Color = giCol
                 Fx.dlss5BounceLight.Brightness = giBright
+                Fx.dlss5BounceLight.Range = giRange
                 if Fx.dlss5BounceLight.Parent ~= hrp then Fx.dlss5BounceLight.Parent = hrp end
             end
         end
@@ -1470,17 +1481,19 @@ function Fx.dlss5Probe(fpsMin)
             if nm:find("leaf") or nm:find("leaves") or nm:find("foliage") or nm:find("tree") or nm:find("bush") or nm:find("branch") or nm:find("grass") then return false end
             return true
         end
-        local okU, hitU = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 42, 0), Fx.dlss5RayParams) end)
+        local okU, hitU = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 90, 0), Fx.dlss5RayParams) end)
         if okU and hitU and isArchPart(hitU.Instance) then
             local walls = 0
-            for _, wDir in ipairs({ Vector3.new(26, 4, 0), Vector3.new(-26, 4, 0), Vector3.new(0, 4, 26), Vector3.new(0, 4, -26) }) do
+            for _, wDir in ipairs({ Vector3.new(65, 4, 0), Vector3.new(-65, 4, 0), Vector3.new(0, 4, 65), Vector3.new(0, 4, -65) }) do
                 local okW, hitW = pcall(function() return workspace:Raycast(camPos, wDir, Fx.dlss5RayParams) end)
                 if okW and hitW and isArchPart(hitW.Instance) then walls = walls + 1 end
             end
             if walls >= 2 then
-                indoor = math.clamp(0.52 + walls * 0.12, 0.68, 1.0)
+                indoor = math.clamp(0.58 + walls * 0.10, 0.72, 1.0)
             elseif walls == 1 then
-                indoor = 0.25
+                indoor = 0.42
+            else
+                indoor = 0.28
             end
         end
         local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
@@ -1572,8 +1585,9 @@ function Fx.dlss5Probe(fpsMin)
             scale = math.min(1, scale + 0.12)
         end
     end
-    local alpha = Fx.dlss5ProbedOnce and 0.22 or 1.0
-    local sIndoor = (Fx.dlss5Indoor or 0) + (indoor - (Fx.dlss5Indoor or 0)) * alpha
+    local alpha = Fx.dlss5ProbedOnce and 0.48 or 1.0
+    local alphaIn = Fx.dlss5ProbedOnce and 0.65 or 1.0
+    local sIndoor = (Fx.dlss5Indoor or 0) + (indoor - (Fx.dlss5Indoor or 0)) * alphaIn
     local sWater = (Fx.aiWater or 0) + (aiWater - (Fx.aiWater or 0)) * alpha
     local sBright = (Fx.aiBrightSurface or 0) + (aiBright - (Fx.aiBrightSurface or 0)) * alpha
     local sFoliage = (Fx.aiFoliage or 0) + (aiFoliage - (Fx.aiFoliage or 0)) * alpha
@@ -1581,20 +1595,20 @@ function Fx.dlss5Probe(fpsMin)
     local sAlt = (Fx.aiAltFactor or 0) + (altFactor - (Fx.aiAltFactor or 0)) * alpha
     local prev = Fx.dlss5Applied or {}
     local nowClock = os.clock()
-    local coolOk = (nowClock - (Fx.lastAiApplyAt or 0)) >= 1.5
+    local coolOk = (nowClock - (Fx.lastAiApplyAt or 0)) >= 0.6
     local changed = (not Fx.dlss5ProbedOnce)
         or (skillFlash ~= (prev.skillFlash or 0))
         or (submerged ~= (prev.submerged or 0))
         or (Fx.aiMapType ~= prev.mapType)
         or (coolOk and (
-            (math.abs(sIndoor - (prev.indoor or 0)) >= 0.14)
+            (math.abs(sIndoor - (prev.indoor or 0)) >= 0.10)
             or (math.abs(scale - (prev.scale or 1)) >= 0.12)
-            or (math.abs(sWater - (prev.water or 0)) >= 0.18)
-            or (math.abs(sBright - (prev.bright or 0)) >= 0.18)
-            or (math.abs(sFoliage - (prev.foliage or 0)) >= 0.18)
-            or (math.abs(sRtBlocked - (prev.rtBlocked or 0)) >= 0.22)
-            or (math.abs(closeZoomVal - (prev.zoom or 0)) >= 0.24)
-            or (math.abs(sAlt - (prev.alt or 0)) >= 0.22)
+            or (math.abs(sWater - (prev.water or 0)) >= 0.14)
+            or (math.abs(sBright - (prev.bright or 0)) >= 0.14)
+            or (math.abs(sFoliage - (prev.foliage or 0)) >= 0.14)
+            or (math.abs(sRtBlocked - (prev.rtBlocked or 0)) >= 0.18)
+            or (math.abs(closeZoomVal - (prev.zoom or 0)) >= 0.20)
+            or (math.abs(sAlt - (prev.alt or 0)) >= 0.18)
         ))
     Fx.dlss5ProbedOnce = true
     if changed then
@@ -1750,21 +1764,42 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
                 local maxC, minC = math.max(r, g, b), math.min(r, g, b)
                 local sat = maxC - minC
                 local targetMat = Enum.Material.Concrete
-                if g > r * 1.12 and g > b * 1.12 and sz.Y <= math.max(sz.X, sz.Z) * 0.65 then
+                local pbrRef = 0.03
+                if nm:find("metal") or nm:find("iron") or nm:find("steel") or nm:find("gold") or nm:find("rail") or nm:find("pipe") or nm:find("gate") then
+                    targetMat = Enum.Material.Metal
+                    pbrRef = 0.22 * mScale
+                elseif nm:find("wood") or nm:find("plank") or nm:find("log") or nm:find("dock") or nm:find("ship") or nm:find("table") or nm:find("chair") or nm:find("beam") then
+                    targetMat = (math.max(sz.X, sz.Z) >= sz.Y * 2.2) and Enum.Material.WoodPlanks or Enum.Material.Wood
+                    pbrRef = 0.02
+                elseif nm:find("brick") then
+                    targetMat = Enum.Material.Brick
+                    pbrRef = 0.03
+                elseif nm:find("floor") or nm:find("tile") or nm:find("marble") or nm:find("hall") then
+                    targetMat = Enum.Material.Marble
+                    pbrRef = 0.08 * mScale
+                elseif nm:find("roof") or nm:find("rock") or nm:find("cliff") or nm:find("stone") then
+                    targetMat = Enum.Material.Slate
+                    pbrRef = 0.04
+                elseif g > r * 1.10 and g > b * 1.10 and sz.Y <= math.max(sz.X, sz.Z) * 0.70 then
                     targetMat = Enum.Material.Grass
-                elseif r > g * 1.14 and r > b * 1.18 then
+                    pbrRef = 0
+                elseif r > g * 1.10 and r > b * 1.14 then
                     if maxC > 0.72 and sat < 0.35 then
                         targetMat = Enum.Material.Sand
+                        pbrRef = 0
                     else
-                        targetMat = (math.max(sz.X, sz.Z) >= sz.Y * 2.4) and Enum.Material.WoodPlanks or Enum.Material.Wood
+                        targetMat = (math.max(sz.X, sz.Z) >= sz.Y * 2.2) and Enum.Material.WoodPlanks or Enum.Material.Wood
+                        pbrRef = 0.02
                     end
-                elseif sat < 0.16 and maxC < 0.42 then
+                elseif sat < 0.18 and maxC < 0.45 then
                     targetMat = Enum.Material.Slate
-                elseif maxC > 0.82 and sat < 0.14 and sz.X >= 8 and sz.Z >= 8 and sz.Y <= 3 then
+                    pbrRef = 0.05
+                elseif maxC > 0.78 and sat < 0.16 and sz.X >= 6 and sz.Z >= 6 and sz.Y <= 4 then
                     targetMat = Enum.Material.Marble
+                    pbrRef = 0.08 * mScale
                 end
                 pcall(rawSet, inst, "Material", targetMat)
-                targetRef = (targetMat == Enum.Material.Marble and fullRef) and 0.03 or 0
+                targetRef = fullRef and math.max(pbrRef, (0.10 + 0.10 * strength) * mScale) or math.max(baseRef, pbrRef)
             else
                 targetRef = baseRef
             end
@@ -1772,8 +1807,9 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
             pcall(rawSet, inst, "Material", mat)
             targetRef = fullRef and math.max(baseRef, (0.12 + 0.14 * strength) * mScale) or 0
         end
-    elseif mat == Enum.Material.Slate or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Cobblestone or mat == Enum.Material.Pavement or mat == Enum.Material.Concrete or mat == Enum.Material.Rock then
-        targetRef = fullRef and math.max(baseRef, (0.11 + 0.13 * strength) * mScale) or math.max(baseRef, (0.05 + 0.07 * strength) * mScale)
+    elseif mat == Enum.Material.Slate or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Cobblestone or mat == Enum.Material.Pavement or mat == Enum.Material.Concrete or mat == Enum.Material.Rock or mat == Enum.Material.Brick then
+        local pbrBoost = State.dlss5PbrReal and 0.04 or 0
+        targetRef = fullRef and math.max(baseRef, (0.12 + 0.14 * strength) * mScale) or math.max(baseRef, (0.06 + 0.07 * strength + pbrBoost) * mScale)
     elseif fullRef then
         targetRef = math.max(baseRef, (0.09 + 0.12 * strength) * mScale)
     else
