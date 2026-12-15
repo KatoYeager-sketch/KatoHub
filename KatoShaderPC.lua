@@ -733,35 +733,35 @@ local function applyAll()
         local sunDot = Fx.dlss5SunDot or 0
         d5FpsScale = Fx.dlss5FpsScale or 1
         if dlss5Mode == "Natural" then
-            b = math.min(b, 2.02) * (1 - dlss5Boost * 0.03) + dlss5Boost * (d5Indoor * 0.10)
-            e = e - dlss5Boost * (0.03 - d5Indoor * 0.08) - sunDot * 0.07 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * 0.12
-            satVal = satVal - dlss5Boost * 0.02
-            bloomInt = math.clamp(bloomInt + dlss5Boost * 0.04, 0.10, 0.24)
-            bloomThrVal = math.max(1.36, bloomThrVal - dlss5Boost * 0.08)
+            b = math.min(b, 1.92) * (1 - dlss5Boost * 0.05) + dlss5Boost * (d5Indoor * 0.12)
+            e = e - dlss5Boost * (0.06 - d5Indoor * 0.10) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * 0.14
+            satVal = satVal * (1 - dlss5Boost * 0.28)
+            bloomInt = math.clamp(bloomInt + dlss5Boost * 0.02, 0.08, 0.20)
+            bloomThrVal = math.max(1.48, bloomThrVal)
             raysInt = (raysInt * (1 + dlss5Boost * 0.25)) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.24 + d5Indoor * 0.16), 0, 0.88)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.30), 0, 0.75)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.28 + d5Indoor * 0.16), 0, 0.90)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.35), 0, 0.72)
         elseif dlss5Mode == "Cinematic" then
-            b = math.min(b, 1.94) * (1 - dlss5Boost * 0.09) + dlss5Boost * (d5Indoor * 0.16)
-            e = e - dlss5Boost * (0.14 - d5Indoor * 0.14) - sunDot * 0.12 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.26 or 0.30)
-            satVal = satVal - dlss5Boost * 0.04
-            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.14 + sunDot * 0.04 * (1 - d5Indoor)), 0.14, combat and 0.30 or 0.34)
-            bloomThrVal = math.max(1.18, bloomThrVal - dlss5Boost * 0.28)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.80) + sunDot * 0.08 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.48 + d5Indoor * 0.16), 0, 0.96)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.40), 0, 0.72)
+            b = math.min(b, 1.82) * (1 - dlss5Boost * 0.11) + dlss5Boost * (d5Indoor * 0.18)
+            e = e - dlss5Boost * (0.18 - d5Indoor * 0.16) - sunDot * 0.12 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.24 or 0.28)
+            satVal = satVal * (1 - dlss5Boost * 0.35) - dlss5Boost * 0.02
+            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.08 + sunDot * 0.04 * (1 - d5Indoor)), 0.12, combat and 0.24 or 0.28)
+            bloomThrVal = math.max(1.38, bloomThrVal - dlss5Boost * 0.12)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.85) + sunDot * 0.08 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.50 + d5Indoor * 0.16), 0, 0.96)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.45), 0, 0.68)
         else
-            b = math.min(b, 1.96) * (1 - dlss5Boost * 0.08) + dlss5Boost * (d5Indoor * 0.14)
-            e = e - dlss5Boost * (0.10 - d5Indoor * 0.12) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.21 or 0.24)
-            satVal = satVal - dlss5Boost * 0.06
-            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.10 + sunDot * 0.03 * (1 - d5Indoor)), 0.12, combat and 0.26 or 0.30)
-            bloomThrVal = math.max(1.24, bloomThrVal - dlss5Boost * 0.22)
+            b = math.min(b, 1.86) * (1 - dlss5Boost * 0.10) + dlss5Boost * (d5Indoor * 0.16)
+            e = e - dlss5Boost * (0.14 - d5Indoor * 0.14) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.19 or 0.22)
+            satVal = satVal * (1 - dlss5Boost * 0.45) - dlss5Boost * 0.04
+            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.06 + sunDot * 0.03 * (1 - d5Indoor)), 0.10, combat and 0.22 or 0.25)
+            bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.08)
             raysInt = (raysInt * (1 + dlss5Boost * 0.55) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.40 + d5Indoor * 0.16), 0, 0.95)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.45), 0, 0.70)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.42 + d5Indoor * 0.16), 0, 0.95)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.50), 0, 0.65)
         end
     end
 
@@ -1011,7 +1011,7 @@ local function applyAll()
                     if oa and oa.Decay then decayCol = decayCol:Lerp(oa.Decay, 0.50 * dlss5Boost) end
                 end
                 put(Fx.atm, "Density", dens)
-                put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
+                put(Fx.atm, "Offset", dlss5Boost > 0 and 0.22 or math.min(p.atmOffset, 0.06))
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
@@ -1021,7 +1021,7 @@ local function applyAll()
                 local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity + sunsetFactor * 0.02, 0, 1)
                 local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.35 + cfg.atmDensity * 2.2) + sunsetFactor * 0.20, 0, 4.5)
                 put(Fx.atm, "Density", cDens)
-                put(Fx.atm, "Offset", math.min(p.atmOffset, 0.06))
+                put(Fx.atm, "Offset", dlss5Boost > 0 and 0.22 or math.min(p.atmOffset, 0.06))
                 put(Fx.atm, "Haze", cHaze)
                 do
                     local oa = Orig[Fx.atm]
@@ -1176,26 +1176,21 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
     local isCombat = (State.mode == "Combat")
     local mScale = isCombat and 0.65 or 1.08
     if mat == Enum.Material.Metal or mat == Enum.Material.DiamondPlate or mat == Enum.Material.CorrodedMetal then
-        targetRef = math.max(baseRef, (0.16 + 0.18 * strength) * mScale)
+        targetRef = math.max(baseRef, (0.14 + 0.16 * strength) * mScale)
     elseif mat == Enum.Material.Glass or mat == Enum.Material.Ice then
-        targetRef = math.max(baseRef, (0.24 + 0.24 * strength) * mScale)
-    elseif mat == Enum.Material.Marble or mat == Enum.Material.Granite or mat == Enum.Material.SmoothPlastic then
-        targetRef = math.max(baseRef, (0.15 + 0.18 * strength) * mScale)
-    elseif mat == Enum.Material.Slate or mat == Enum.Material.Cobblestone or mat == Enum.Material.Brick or mat == Enum.Material.Concrete or mat == Enum.Material.Pavement or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Rock then
+        targetRef = math.max(baseRef, (0.20 + 0.20 * strength) * mScale)
+    elseif mat == Enum.Material.Marble or mat == Enum.Material.Granite then
         targetRef = math.max(baseRef, (0.10 + 0.14 * strength) * mScale)
-    elseif mat == Enum.Material.Ground or mat == Enum.Material.Mud or mat == Enum.Material.Sand or mat == Enum.Material.Snow or mat == Enum.Material.Wood or mat == Enum.Material.WoodPlanks then
-        targetRef = math.max(baseRef, (0.07 + 0.10 * strength) * mScale)
-    elseif mat == Enum.Material.Plastic then
-        pcall(rawSet, inst, "Material", Enum.Material.SmoothPlastic)
-        targetRef = math.max(baseRef, (0.12 + 0.15 * strength) * mScale)
+    elseif mat == Enum.Material.SmoothPlastic then
+        targetRef = math.max(baseRef, (0.05 + 0.08 * strength) * mScale)
     else
-        targetRef = math.max(baseRef, (0.05 + 0.07 * strength) * mScale)
+        targetRef = baseRef
     end
     local col = inst.Color
     if col and (col.R > 0.78 and col.G > 0.78 and col.B > 0.78) then
-        targetRef = math.min(targetRef, 0.24)
+        targetRef = math.min(targetRef, 0.14)
     end
-    pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, isCombat and 0.30 or 0.48))
+    pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, isCombat and 0.24 or 0.36))
 end
 
 function Fx.applyDlss5Materials(delaySec)
