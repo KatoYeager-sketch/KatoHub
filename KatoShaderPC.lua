@@ -2485,7 +2485,7 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
     local b = new("TextButton", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = bgCol or C.btn, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = textSize or 16, TextScaled = false, TextWrapped = true, TextColor3 = C.text, Text = text, Active = true, AutoButtonColor = true, }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
     new("UIStroke", { Color = Color3.fromRGB(88, 104, 140), Thickness = 1, Transparency = 0.35 }, b)
-    track(b.Activated:Connect(function() pcall(onClick) end))
+    track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b
 end
 
@@ -2732,8 +2732,12 @@ end
 local function actFuture()
     State.future = not State.future
     applyTech()
-    if State.enabled then applyAll() end
-    refreshUI()
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+    end
 end
 
 function Fx.actDlss5()
@@ -2887,23 +2891,35 @@ end
 local function actSceneryCycle()
     if State.mode ~= "Scenery" then return end
     State.Scenery.scenery = (State.Scenery.scenery % 3) + 1
-    applyAll()
-    refreshUI()
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+    end
 end
 
 local function actScenery(i)
     if State.mode ~= "Scenery" then return end
     State.Scenery.scenery = i
-    applyAll()
-    refreshUI()
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+    end
 end
 
 local function actLock()
     if State.mode ~= "Combat" then return end
     State.Combat.lock = not State.Combat.lock
     State.lockVals = nil
-    applyAll()
-    refreshUI()
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+    end
 end
 
 local function actFeature(modeName, key)
@@ -2926,8 +2942,12 @@ local function actFeature(modeName, key)
     elseif key == "blueMoonFixed" and cfg.features.blueMoonFixed then
         cfg.features.warmSunFixed = false
     end
-    applyAll()
-    refreshUI()
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+    end
 end
 
 local function setFieldValue(modeName, field, rawVal, lo, hi, decimals)
@@ -3643,7 +3663,7 @@ refreshStats = function()
 end
 refreshUI = function()
     if not alive then return end
-    refreshStats()
+    pcall(refreshStats)
     if State.hidden then return end
     local combat = State.mode == "Combat"
     local savedFlash = tick() < State.saveStatusUntil
