@@ -379,8 +379,8 @@ local function ensureAtmosphere()
     else
         local a = Instance.new("Atmosphere")
         a.Name = "KATO_Atmosphere"
-        a.Color = Color3.fromRGB(204, 218, 238)
-        a.Decay = Color3.fromRGB(112, 118, 134)
+        a.Color = Color3.fromRGB(238, 240, 244)
+        a.Decay = Color3.fromRGB(218, 222, 228)
         a.Parent = Lighting
         Fx.atm = a
         Fx.atmOwn = true
@@ -636,20 +636,19 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     local cam = workspace.CurrentCamera
     local camY = (cam and cam.CFrame) and cam.CFrame.Position.Y or 25
     local altFactor = 1 - math.clamp((camY - 15) / 220, 0, 0.28)
-    local fogColor = Color3.fromRGB(48, 72, 122)
-        :Lerp(Color3.fromRGB(196, 224, 255), dayFactor)
-        :Lerp(p.sunGold or Color3.fromRGB(255, 214, 130), dayFactor * (p.sunMix or 0.20) * 0.65)
-        :Lerp(Color3.fromRGB(255, 186, 92), math.clamp(sunsetFactor * 0.76 * levelWeight, 0, 0.88))
-        :Lerp(Color3.fromRGB(46, 68, 114), nightFactor * 0.55)
-    fogColor = floorColor(fogColor, Color3.fromRGB(76, 94, 132))
-    local decayColor = Color3.fromRGB(38, 56, 98)
-        :Lerp(Color3.fromRGB(142, 174, 216), dayFactor)
-        :Lerp(Color3.fromRGB(242, 134, 68), math.clamp(sunsetFactor * 0.72 * levelWeight, 0, 0.86))
-        :Lerp(Color3.fromRGB(24, 38, 72), nightFactor * 0.65)
-    decayColor = floorColor(decayColor, Color3.fromRGB(66, 82, 118))
+    local fogColor = Color3.fromRGB(224, 228, 234)
+        :Lerp(Color3.fromRGB(242, 244, 247), dayFactor)
+        :Lerp(Color3.fromRGB(248, 236, 224), math.clamp(sunsetFactor * 0.25 * levelWeight, 0, 0.30))
+        :Lerp(Color3.fromRGB(208, 214, 224), nightFactor * 0.45)
+    fogColor = floorColor(fogColor, Color3.fromRGB(208, 214, 222))
+    local decayColor = Color3.fromRGB(204, 210, 218)
+        :Lerp(Color3.fromRGB(224, 228, 234), dayFactor)
+        :Lerp(Color3.fromRGB(236, 220, 208), math.clamp(sunsetFactor * 0.22 * levelWeight, 0, 0.28))
+        :Lerp(Color3.fromRGB(186, 194, 206), nightFactor * 0.45)
+    decayColor = floorColor(decayColor, Color3.fromRGB(188, 194, 204))
     if fpFactor and fpFactor > 0 then
-        fogColor = fogColor:Lerp(Color3.fromRGB(214, 232, 252), 0.10 * fpFactor)
-        decayColor = decayColor:Lerp(Color3.fromRGB(128, 144, 168), 0.12 * fpFactor)
+        fogColor = fogColor:Lerp(Color3.fromRGB(244, 246, 248), 0.10 * fpFactor)
+        decayColor = decayColor:Lerp(Color3.fromRGB(226, 230, 236), 0.10 * fpFactor)
     end
     if baseDensity <= 0.005 then
         return 0, 0, fogColor, decayColor
@@ -1090,14 +1089,9 @@ local function applyAll()
             if p.autoFog then
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 if dlss5Boost > 0 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
-                    local oa = Orig[Fx.atm]
-                    local skyHarm = (nightFactor > 0.4) and Color3.fromRGB(84, 108, 158) or Color3.fromRGB(204, 224, 248)
-                    if oa and oa.Color then
-                        fogCol = fogCol:Lerp(oa.Color, 0.40 * dlss5Boost):Lerp(skyHarm, 0.28 * dlss5Boost)
-                    else
-                        fogCol = fogCol:Lerp(skyHarm, 0.35 * dlss5Boost)
-                    end
-                    if oa and oa.Decay then decayCol = decayCol:Lerp(oa.Decay, 0.45 * dlss5Boost) end
+                    local skyHarm = (nightFactor > 0.4) and Color3.fromRGB(212, 218, 226) or Color3.fromRGB(242, 244, 247)
+                    fogCol = fogCol:Lerp(skyHarm, 0.25 * dlss5Boost)
+                    decayCol = decayCol:Lerp(Color3.fromRGB(214, 218, 225), 0.20 * dlss5Boost)
                 end
                 local altDensMult = (dlss5Boost > 0) and (1 - aiAlt * 0.22) or 1
                 local altHazeMult = (dlss5Boost > 0) and (1 - aiAlt * 0.26) or 1
@@ -1115,17 +1109,14 @@ local function applyAll()
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Haze", cHaze)
                 do
-                    local oa = Orig[Fx.atm]
-                    local baseColor = (oa and oa.Color) or Color3.fromRGB(204, 218, 238)
-                    local baseDecay = (oa and oa.Decay) or Fx.atm.Decay
-                    local colVal = baseColor
-                    local decCol = floorColor(baseDecay, Color3.fromRGB(150, 158, 176))
+                    local colVal = (nightFactor > 0.4) and Color3.fromRGB(208, 214, 224) or Color3.fromRGB(240, 242, 245)
+                    local decCol = (nightFactor > 0.4) and Color3.fromRGB(188, 196, 208) or Color3.fromRGB(220, 224, 230)
                     if sunsetFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(248, 162, 118), sunsetFactor * (combat and 0.48 or 0.72))
-                        decCol = decCol:Lerp(Color3.fromRGB(162, 92, 108), sunsetFactor * (combat and 0.44 or 0.68))
+                        colVal = colVal:Lerp(Color3.fromRGB(248, 232, 218), sunsetFactor * 0.25)
+                        decCol = decCol:Lerp(Color3.fromRGB(234, 216, 204), sunsetFactor * 0.25)
                     elseif blueMoonFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(122, 176, 252), blueMoonFactor * (combat and 0.52 or 0.74))
-                        decCol = decCol:Lerp(Color3.fromRGB(78, 124, 210), blueMoonFactor * (combat and 0.48 or 0.70))
+                        colVal = colVal:Lerp(Color3.fromRGB(216, 228, 244), blueMoonFactor * 0.30)
+                        decCol = decCol:Lerp(Color3.fromRGB(196, 210, 230), blueMoonFactor * 0.30)
                     end
                     put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
@@ -1133,6 +1124,8 @@ local function applyAll()
                 put(Fx.atm, "Glare", f.rays and ((p.glare or 0.02) + sunsetFactor * 0.08) or 0)
             end
             if o then
+                local softWhiteFog = (nightFactor > 0.4) and Color3.fromRGB(208, 214, 224) or Color3.fromRGB(240, 242, 245)
+                put(Lighting, "FogColor", softWhiteFog)
                 if cfg.atmDensity <= 0.005 then
                     put(Lighting, "FogEnd", math.max(tonumber(o.FogEnd) or 10000, 10000))
                     put(Lighting, "FogStart", math.max(tonumber(o.FogStart) or 500, 1200))
