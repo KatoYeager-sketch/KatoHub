@@ -414,7 +414,7 @@ end
 
 local function muteBlur()
     for _, e in ipairs(Lighting:GetChildren()) do
-        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays") or (e:IsA("ColorCorrectionEffect") and e.Name ~= "KATO_CC" and e.Name ~= "KATO_DLSS5_CC") then
+        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays") or (e:IsA("ColorCorrectionEffect") and e.Name ~= "KATO_Color" and e.Name ~= "KATO_CC" and e.Name ~= "KATO_DLSS5_CC") then
             if not Orig[e] then backup(e, { "Enabled" }) end
             local trackedMute = false
             for _, m in ipairs(Fx.muted) do
@@ -2167,7 +2167,7 @@ local function place(target, x, y)
     target.Position = UDim2.fromOffset(x, y)
 end
 
-local main = new("Frame", { Name = "Main", Size = UDim2.fromOffset(MAIN_W, MAIN_H), Position = UDim2.fromOffset(24, 42), BackgroundColor3 = C.bg, BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, }, gui)
+local main = new("Frame", { Name = "Main", Size = UDim2.fromOffset(MAIN_W, MAIN_H), Position = UDim2.fromOffset(74, 42), BackgroundColor3 = C.bg, BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true, }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
 new("UIStroke", { Color = C.stroke, Thickness = 1.5, Transparency = 0.2 }, main)
 new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(16, 20, 31), Color3.fromRGB(9, 12, 18)), Rotation = 90 }, main)
@@ -2341,7 +2341,6 @@ saveGraphicsSettings = function()
 end
 
 local function loadGraphicsSettings()
-pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -2373,6 +2372,7 @@ pcall(fit)
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then applyCustomFps(tonumber(data.customFps), data.fpsCustomActive) end
     applyLoadedMode(State.Combat, data.Combat)
     applyLoadedMode(State.Scenery, data.Scenery)
+    if fit then pcall(fit) end
 end
 
 local function restoreForModeSwitch()
@@ -2769,7 +2769,7 @@ do
     Fx.btnAiParticles = makeActionButton(cardDlss5, "", 10, 220, 189, 32, C.btn, Fx.actAiParticles, 12)
     Fx.btnAiRim = makeActionButton(cardDlss5, "", 205, 220, 189, 32, C.btn, Fx.actAiRimLight, 12)
     Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 256, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
-    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 294), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT_MAIN, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
+    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 294), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
 end
 
 local cardAdjust = makeCard(scroll, 4, 402)
@@ -3066,7 +3066,7 @@ local function loadKatoAvatarAsset()
     return ""
 end
 
-local mini = new("TextButton", { Name = "Mini", Position = UDim2.fromOffset(8, 130), Size = UDim2.fromOffset(58, 58), BackgroundColor3 = Color3.fromRGB(16, 18, 28), BorderSizePixel = 0, Text = "", AutoButtonColor = true, Active = true, ZIndex = 30, }, gui)
+local mini = new("TextButton", { Name = "Mini", Position = UDim2.fromOffset(8, 46), Size = UDim2.fromOffset(58, 58), BackgroundColor3 = Color3.fromRGB(16, 18, 28), BorderSizePixel = 0, Text = "", AutoButtonColor = true, Active = true, ZIndex = 30, }, gui)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, mini)
 new("UIStroke", { Color = Color3.fromRGB(218, 178, 92), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mini)
 
