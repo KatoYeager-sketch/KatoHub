@@ -28,7 +28,7 @@ local CONFIG = {
 
 local PRESETS = {
     Combat = {
-        bright = 1.98, exposure = -0.02, sat = 0.30, contrast = 0.18,
+        bright = 1.86, exposure = -0.04, sat = 0.30, contrast = 0.18,
         bloom = 0.14, bloomSize = 14, bloomThr = 1.62, rays = 0.09, raysSpread = 0.76,
         tint = Color3.fromRGB(255, 252, 246), warm = Color3.fromRGB(255, 228, 192), warmMix = 0.24,
         sunGold = Color3.fromRGB(255, 206, 122), sunMix = 0.24, glare = 0.07,
@@ -37,7 +37,7 @@ local PRESETS = {
         envDiff = 0.44, envSpec = 0.32, dof = false, autoFog = false,
     },
     [1] = {
-        bright = 1.90, exposure = -0.04, sat = 0.22, contrast = 0.22,
+        bright = 1.78, exposure = -0.06, sat = 0.22, contrast = 0.22,
         bloom = 0.13, bloomSize = 15, bloomThr = 1.72, rays = 0.11, raysSpread = 0.75,
         tint = Color3.fromRGB(253, 253, 255), warm = Color3.fromRGB(255, 234, 204), warmMix = 0.18,
         sunGold = Color3.fromRGB(255, 216, 142), sunMix = 0.20, glare = 0.12,
@@ -46,7 +46,7 @@ local PRESETS = {
         envDiff = 0.62, envSpec = 0.42, dof = false, autoFog = true,
     },
     [2] = {
-        bright = 2.00, exposure = -0.03, sat = 0.28, contrast = 0.26,
+        bright = 1.88, exposure = -0.05, sat = 0.28, contrast = 0.26,
         bloom = 0.16, bloomSize = 18, bloomThr = 1.60, rays = 0.16, raysSpread = 0.80,
         tint = Color3.fromRGB(254, 252, 248), warm = Color3.fromRGB(255, 226, 184), warmMix = 0.24,
         sunGold = Color3.fromRGB(255, 208, 126), sunMix = 0.26, glare = 0.20,
@@ -55,7 +55,7 @@ local PRESETS = {
         envDiff = 0.76, envSpec = 0.52, dof = true, autoFog = true,
     },
     [3] = {
-        bright = 2.08, exposure = -0.02, sat = 0.34, contrast = 0.30,
+        bright = 1.94, exposure = -0.04, sat = 0.34, contrast = 0.30,
         bloom = 0.20, bloomSize = 20, bloomThr = 1.50, rays = 0.21, raysSpread = 0.85,
         tint = Color3.fromRGB(255, 250, 244), warm = Color3.fromRGB(255, 220, 170), warmMix = 0.28,
         sunGold = Color3.fromRGB(255, 198, 108), sunMix = 0.30, glare = 0.28,
@@ -761,8 +761,8 @@ local function applyAll(fromUserAction)
         local dp = (dlss5Mode == "Natural" and {1.25,1.58,0.16,0.16, 0.14,0.18,0.08, 0.10,0.04, 0.70,0,0.06,0.15, 1.82,0.18, 0.10, 0.42,0.90, 0.25,0.72})
             or (dlss5Mode == "Cinematic" and {1.35,1.76,0.22,0.20, 0.18,0.22,0.18, combat and 0.16 or 0.20,0.06, 0.80,0.04,0.08,combat and 0.18 or 0.22, 1.72,0.12, 0.25, 0.60,0.94, 0.30,0.70})
             or {1.30,1.66,0.18,0.18, 0.16,0.20,0.14, combat and 0.14 or 0.17,0.05, 0.75,0.03,0.07,combat and 0.16 or 0.19, 1.76,0.15, 0.18, 0.52,0.92, 0.28,0.72}
-        local nBDelta = combat and (nightFactor * 0.04) or (-nightFactor * 0.22 * (1 - d5Indoor * 0.85))
-        local nEDelta = combat and (-nightFactor * 0.04) or (-nightFactor * 0.08 * (1 - d5Indoor * 0.90))
+        local nBDelta = (combat or f.nightVision) and (nightFactor * 0.04) or (-nightFactor * 0.22 * (1 - d5Indoor * 0.85))
+        local nEDelta = (combat or f.nightVision) and (-nightFactor * 0.02) or (-nightFactor * 0.08 * (1 - d5Indoor * 0.90))
         b = math.clamp(b, dp[1], dp[2]) + dlss5Boost * (d5Indoor * dp[3] + nBDelta)
         e = e + dlss5Boost * (d5Indoor * (dp[5] + 0.14) + nEDelta - dp[7] * dayFactor * (1 - d5Indoor * 0.80))
         contrastVal = contrastVal + dlss5Boost * dp[8]
@@ -802,13 +802,13 @@ local function applyAll(fromUserAction)
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
-    local minBrightFloor = combat and (f.nightVision and 1.32 or 0.92) or (f.nightVision and (1.12 + d5Indoor * 0.22) or (0.68 + d5Indoor * 0.22))
+    local minBrightFloor = f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.86 or (0.64 + d5Indoor * 0.22))
     local targetB = math.max(b, minBrightFloor)
     local clampedB = math.clamp(targetB, 0.25, 5.0)
     Fx.lastAppliedBright = clampedB
     Fx.lastAppliedClock = Lighting.ClockTime
     put(Lighting, "Brightness", clampedB)
-    local nightFloorE = f.nightVision and (combat and -0.02 or (-0.10 + d5Indoor * 0.20)) or (-0.45 + d5Indoor * 0.25)
+    local nightFloorE = f.nightVision and (-0.08 + d5Indoor * 0.14) or (combat and -0.38 or (-0.48 + d5Indoor * 0.25))
     local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5)
     Fx.aiTargetExposure = targetExp
     if not (State.dlss5 and State.dlss5Lighting and not (combat and cfg.lock)) then
@@ -820,7 +820,7 @@ local function applyAll(fromUserAction)
     local o = Orig[Lighting]
     if o then
         local nightAmb = f.nightVision
-            and (combat and Color3.fromRGB(88, 112, 166) or Color3.fromRGB(48, 66, 114))
+            and Color3.fromRGB(88, 112, 166)
             or (combat and Color3.fromRGB(52, 68, 108) or Color3.fromRGB(28, 42, 80))
         local sunsetAmb = isSunrise and Color3.fromRGB(178, 142, 138) or Color3.fromRGB(122, 104, 134)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
@@ -834,7 +834,7 @@ local function applyAll(fromUserAction)
         local ambFloor = f.nightVision
             and (combat
                 and Color3.fromRGB(114, 122, 140):Lerp(Color3.fromRGB(78, 92, 126), nightFactor)
-                or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(50, 60, 88), nightFactor))
+                or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(78, 92, 126), nightFactor))
             or (combat
                 and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(52, 62, 90), nightFactor)
                 or Color3.fromRGB(72, 80, 100):Lerp(Color3.fromRGB(36, 44, 68), nightFactor))
@@ -991,9 +991,9 @@ local function applyAll(fromUserAction)
     end
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.16) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.21 or 0.17) or 0.28)
-        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 16 or 14) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.25 or 2.42) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.14) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.15 or 0.13) or 0.20)
+        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 13 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 16) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 20)
+        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.65 or 2.80) or (combat and 1.78 or 1.72), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.75) or bloomThrVal)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
@@ -1063,7 +1063,7 @@ local function applyAll(fromUserAction)
             end
         end
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.085 or 0.065) or (combat and 0.14 or 0.26))
+        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.060 or 0.045) or (combat and 0.10 or 0.18))
         Fx.rays.Spread = dlss5Boost > 0 and 0.42 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
@@ -1094,7 +1094,7 @@ local function applyAll(fromUserAction)
             put(sky, "StarCount", math.clamp(countVal, 0, 5000))
             put(sky, "CelestialBodiesShown", true)
             put(sky, "SunAngularSize", combat and 13 or (sunsetFactor > 0.15 and 18 or 15))
-            put(sky, "MoonAngularSize", (blueMoonFactor > 0.03 or nightFactor > 0.2) and 14 or 11)
+            put(sky, "MoonAngularSize", (blueMoonFactor > 0.03) and 12 or 10)
         elseif so then
             pcall(function()
                 if so.StarCount ~= nil then sky.StarCount = so.StarCount end
