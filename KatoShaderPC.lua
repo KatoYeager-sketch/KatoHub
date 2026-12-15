@@ -640,6 +640,7 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     return density, haze, fogColor, decayColor
 end
 
+local calibrateAiMapBaseline
 local function applyAll(fromUserAction)
     if not State.enabled or not alive then return end
     if fromUserAction ~= false then Fx.dlss5SnapExposure = true end
@@ -1300,7 +1301,7 @@ Fx.aiMapType = "Balanced"
 Fx.aiSpeedFactor = 0
 Fx.dlss5LightOrig = setmetatable({}, { __mode = "k" })
 
-local function calibrateAiMapBaseline()
+calibrateAiMapBaseline = function()
     local o = Orig[Lighting]
     if not o then return "Balanced" end
     local _, _, nightF = computeTimeProfile()
@@ -2818,23 +2819,27 @@ end
 function Fx.actDlss5AiAuto()
     State.dlss5AiAuto = not State.dlss5AiAuto
     Fx.dlss5SnapExposure = true
-    if not State.dlss5AiAuto then
-        Fx.dlss5ProbedOnce = false
-        Fx.dlss5Applied = nil
-        Fx.rtBounceColor = nil
-        Fx.dlss5Indoor = 0
-        Fx.aiWater = 0
-        Fx.aiBrightSurface = 0
-        Fx.aiFoliage = 0
-        Fx.rtSunBlocked = 0
-        Fx.aiSubmerged = 0
-        pcall(Fx.restoreLocalLightShadows)
-    else
-        Fx.dlss5ProbedOnce = false
-        pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
-    end
-    refreshUI()
-    if State.enabled and State.dlss5 then pcall(applyAll) end
+    if refreshUI then pcall(refreshUI) end
+    task.defer(function()
+        if not alive then return end
+        if not State.dlss5AiAuto then
+            Fx.dlss5ProbedOnce = false
+            Fx.dlss5Applied = nil
+            Fx.rtBounceColor = nil
+            Fx.dlss5Indoor = 0
+            Fx.aiWater = 0
+            Fx.aiBrightSurface = 0
+            Fx.aiFoliage = 0
+            Fx.rtSunBlocked = 0
+            Fx.aiSubmerged = 0
+            pcall(Fx.restoreLocalLightShadows)
+        else
+            Fx.dlss5ProbedOnce = false
+            pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
+        end
+        if refreshUI then pcall(refreshUI) end
+        if State.enabled and State.dlss5 then pcall(applyAll) end
+    end)
 end
 
 function Fx.actAiParticles()
