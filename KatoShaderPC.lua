@@ -745,10 +745,6 @@ local function applyAll()
     if dlss5Boost > 0 then
         if State.dlss5AiAuto then
             if not Fx.dlss5ProbedOnce then Fx.dlss5Probe(combat and 42 or 38) end
-        else
-            Fx.aiMapType = calibrateAiMapBaseline()
-            local okS, sd = pcall(getSunDir)
-            if okS and typeof(sd) == "Vector3" then Fx.aiSunElev = math.clamp(sd.Y, 0, 1) end
             d5Indoor = Fx.dlss5Indoor or 0
             aiWater = Fx.aiWater or 0
             aiBright = Fx.aiBrightSurface or 0
@@ -758,6 +754,12 @@ local function applyAll()
             aiSunElev = Fx.aiSunElev or 0.5
             aiFlash = Fx.aiSkillFlash or 0
             aiSubmerged = Fx.aiSubmerged or 0
+            aiMapType = Fx.aiMapType or "Balanced"
+        else
+            Fx.aiMapType = calibrateAiMapBaseline()
+            local okS, sd = pcall(getSunDir)
+            if okS and typeof(sd) == "Vector3" then Fx.aiSunElev = math.clamp(sd.Y, 0, 1) end
+            aiSunElev = Fx.aiSunElev or 0.5
             aiMapType = Fx.aiMapType or "Balanced"
         end
         local sunDot = 0
@@ -1318,11 +1320,6 @@ Fx.dlss5LightsScanned = false
 local function ensureLightCache()
     if Fx.dlss5LightsScanned then return end
     Fx.dlss5LightsScanned = true
-    for _, inst in ipairs(workspace:GetDescendants()) do
-        if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
-            Fx.dlss5CachedLights[inst] = true
-        end
-    end
     if not Fx.dlss5LightAddedConn then
         Fx.dlss5LightAddedConn = track(workspace.DescendantAdded:Connect(function(inst)
             if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
@@ -1330,6 +1327,23 @@ local function ensureLightCache()
             end
         end))
     end
+    task.spawn(function()
+        local n = 0
+        for _, child in ipairs(workspace:GetChildren()) do
+            if not alive then break end
+            if child:IsA("PointLight") or child:IsA("SpotLight") then
+                if child.Name ~= "Kato_DLSS5_GI" then Fx.dlss5CachedLights[child] = true end
+            else
+                for _, inst in ipairs(child:GetDescendants()) do
+                    if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
+                        Fx.dlss5CachedLights[inst] = true
+                    end
+                    n = n + 1
+                    if n >= 600 then n = 0; task.wait() end
+                end
+            end
+        end
+    end)
 end
 
 function Fx.restoreLocalLightShadows()
@@ -1611,8 +1625,9 @@ function Fx.dlss5Probe(fpsMin)
     return changed
 end
 
-function Fx.restoreDlss5Materials()
+function Fx.restoreDlss5Materials(sync)
     Fx.dlss5Token = Fx.dlss5Token + 1
+    local myTok = Fx.dlss5Token
     if Fx.origUse2022 ~= nil then
         pcall(rawSet, MaterialService, "Use2022Materials", Fx.origUse2022)
         Fx.origUse2022 = nil
@@ -1621,14 +1636,28 @@ function Fx.restoreDlss5Materials()
         pcall(function() Fx.dlss5DescConn:Disconnect() end)
         Fx.dlss5DescConn = nil
     end
-    for inst, props in pairs(Fx.dlss5Mods) do
-        if inst and inst.Parent then
-            for n, v in pairs(props) do
-                pcall(rawSet, inst, n, v)
+    local oldMods = Fx.dlss5Mods
+    Fx.dlss5Mods = {}
+    if not next(oldMods) then return end
+    if sync then
+        for inst, props in pairs(oldMods) do
+            if inst and inst.Parent then
+                for n, v in pairs(props) do pcall(rawSet, inst, n, v) end
             end
         end
-        Fx.dlss5Mods[inst] = nil
+        return
     end
+    task.spawn(function()
+        local n = 0
+        for inst, props in pairs(oldMods) do
+            if myTok ~= Fx.dlss5Token then break end
+            if inst and inst.Parent then
+                for k, v in pairs(props) do pcall(rawSet, inst, k, v) end
+            end
+            n = n + 1
+            if n >= 250 then n = 0; task.wait() end
+        end
+    end)
 end
 
 function Fx.isDlss5Candidate(inst, skipModels)
@@ -1741,35 +1770,47 @@ function Fx.applyDlss5Materials(delaySec)
     local strength = math.clamp((State.dlss5Strength or 0.75) * presetMult, 0.1, 1.15)
     if not Fx.dlss5DescConn then
         Fx.dlss5DescConn = track(workspace.DescendantAdded:Connect(function(inst)
-            if alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and inst:IsA("BasePart") then
-                task.defer(function()
-                    if alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and inst.Parent then
-                        local pm = (State.dlss5Preset == "Cinematic" and 1.25) or (State.dlss5Preset == "Natural" and 0.55) or 1.0
-                        local st = math.clamp((State.dlss5Strength or 0.75) * pm, 0.1, 1.15)
-                        Fx.enhanceDlss5Part(inst, st)
-                    end
-                end)
+            if alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and inst:IsA("BasePart") and inst.Transparency < 0.65 then
+                local sz = inst.Size
+                if sz.X >= 1.2 or sz.Y >= 1.2 or sz.Z >= 1.2 then
+                    task.defer(function()
+                        if alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and inst.Parent then
+                            local pm = (State.dlss5Preset == "Cinematic" and 1.25) or (State.dlss5Preset == "Natural" and 0.55) or 1.0
+                            local st = math.clamp((State.dlss5Strength or 0.75) * pm, 0.1, 1.15)
+                            Fx.enhanceDlss5Part(inst, st)
+                        end
+                    end)
+                end
             end
         end))
     end
-    local batchLimit = 120
+    local batchLimit = 180
     task.spawn(function()
         if delaySec and delaySec > 0 then
             task.wait(delaySec)
-            if not (alive and State.enabled and State.dlss5 and State.dlss5Material and myTok == Fx.dlss5Token) then return end
+            if not (alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and myTok == Fx.dlss5Token) then return end
         end
         local skipModels = {}
         local n = 0
-        for _, inst in ipairs(workspace:GetDescendants()) do
-            if not (alive and State.enabled and State.dlss5 and State.dlss5Material and myTok == Fx.dlss5Token) then break end
-            if inst:IsA("BasePart") then
-                Fx.enhanceDlss5Part(inst, strength, skipModels)
+        for _, child in ipairs(workspace:GetChildren()) do
+            if not (alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and myTok == Fx.dlss5Token) then break end
+            if child:IsA("BasePart") then
+                Fx.enhanceDlss5Part(child, strength, skipModels)
                 n = n + 1
-                if n >= batchLimit then
-                    n = 0
-                    task.wait()
+            else
+                for _, inst in ipairs(child:GetDescendants()) do
+                    if not (alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and myTok == Fx.dlss5Token) then break end
+                    if inst:IsA("BasePart") then
+                        Fx.enhanceDlss5Part(inst, strength, skipModels)
+                        n = n + 1
+                        if n >= batchLimit then
+                            n = 0
+                            task.wait()
+                        end
+                    end
                 end
             end
+            if n >= batchLimit then n = 0; task.wait() end
         end
     end)
 end
@@ -2561,34 +2602,40 @@ local function setMode(m)
         end
     end
     State.mode = m
+    if refreshUI then pcall(refreshUI) end
     if State.enabled then
         if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then startSunsetScan() end
-        pcall(applyAll)
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
         if m == "Scenery" then
             task.spawn(function()
                 local n = 0
-                for _, inst in ipairs(workspace:GetDescendants()) do
+                for _, child in ipairs(workspace:GetChildren()) do
                     if not (alive and State.enabled and State.mode == "Scenery") then break end
-                    if not Tamed[inst] and (inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight")) then
-                        local okB, br = pcall(rawGet, inst, "Brightness")
-                        if okB and type(br) == "number" and br > 2.2 then
-                            Tamed[inst] = { Brightness = br }
-                            pcall(rawSet, inst, "Brightness", math.min(3.2, 2.2 + (br - 2.2) * 0.30))
+                    for _, inst in ipairs(child:GetDescendants()) do
+                        if not (alive and State.enabled and State.mode == "Scenery") then break end
+                        if not Tamed[inst] and (inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight")) then
+                            local okB, br = pcall(rawGet, inst, "Brightness")
+                            if okB and type(br) == "number" and br > 2.2 then
+                                Tamed[inst] = { Brightness = br }
+                                pcall(rawSet, inst, "Brightness", math.min(3.2, 2.2 + (br - 2.2) * 0.30))
+                            end
                         end
-                    end
-                    n = n + 1
-                    if n >= 400 then
-                        n = 0
-                        task.wait()
+                        n = n + 1
+                        if n >= 400 then n = 0; task.wait() end
                     end
                 end
             end)
         end
     end
-    refreshUI()
 end
 
-local function actToggle() setEnabled(not State.enabled); refreshUI() end
+local function actToggle()
+    local nextOn = not State.enabled
+    setEnabled(nextOn)
+    if refreshUI then pcall(refreshUI) end
+end
 local function actMode() setMode(State.mode == "Combat" and "Scenery" or "Combat") end
 local fpsHud
 
