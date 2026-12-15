@@ -167,6 +167,8 @@ local State = {
     dlss5Material = true,
     dlss5FullReflect = false,
     dlss5RayTrace = true,
+    aiParticles = true,
+    aiRimLight = true,
     dlss5Lighting = true,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
@@ -761,6 +763,11 @@ local function applyAll()
     local aiBright = 0
     local aiFoliage = 0
     local aiFocus = 120
+    local aiAlt = 0
+    local aiSunElev = 0.5
+    local aiFlash = 0
+    local aiSubmerged = 0
+    local aiMapType = "Balanced"
     if dlss5Boost > 0 then
         Fx.dlss5Probe(combat and 42 or 38)
         d5Indoor = Fx.dlss5Indoor or 0
@@ -770,36 +777,41 @@ local function applyAll()
         aiBright = Fx.aiBrightSurface or 0
         aiFoliage = Fx.aiFoliage or 0
         aiFocus = Fx.aiFocusDist or 120
+        aiAlt = Fx.aiAltFactor or 0
+        aiSunElev = Fx.aiSunElev or 0.5
+        aiFlash = Fx.aiSkillFlash or 0
+        aiSubmerged = Fx.aiSubmerged or 0
+        aiMapType = Fx.aiMapType or "Balanced"
         if dlss5Mode == "Natural" then
-            b = math.min(b, 1.72) * (1 - dlss5Boost * 0.08) + dlss5Boost * (d5Indoor * 0.16)
-            e = e - dlss5Boost * (0.08 - d5Indoor * 0.12) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * 0.10
-            satVal = satVal * (1 - dlss5Boost * 0.45) - dlss5Boost * 0.04
+            b = math.min(b, 1.82) + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.16)
+            e = e + dlss5Boost * (d5Indoor * 0.12 + nightFactor * 0.14 - 0.02) - sunDot * 0.06 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * 0.08
+            satVal = satVal + dlss5Boost * 0.05
             bloomInt = math.clamp(bloomInt + dlss5Boost * 0.04, 0.10, 0.22)
-            bloomThrVal = math.max(1.52, bloomThrVal - dlss5Boost * 0.04)
+            bloomThrVal = math.max(1.48, bloomThrVal - dlss5Boost * 0.04)
             raysInt = (raysInt * (1 + dlss5Boost * 0.25)) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.42 + d5Indoor * 0.16), 0, 0.90)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.50), 0, 0.62)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.38 + d5Indoor * 0.14), 0, 0.88)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.35), 0, 0.68)
         elseif dlss5Mode == "Cinematic" then
-            b = math.min(b, 1.62) * (1 - dlss5Boost * 0.12) + dlss5Boost * (d5Indoor * 0.22)
-            e = e - dlss5Boost * (0.18 - d5Indoor * 0.20) - sunDot * 0.12 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.16 or 0.20)
-            satVal = satVal * (1 - dlss5Boost * 0.58) - dlss5Boost * 0.08
+            b = math.min(b, 1.76) + dlss5Boost * (d5Indoor * 0.24 + nightFactor * 0.20)
+            e = e + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.16 - 0.06) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.14 or 0.18)
+            satVal = satVal + dlss5Boost * 0.08
             bloomInt = math.clamp(bloomInt + dlss5Boost * (0.10 + sunDot * 0.04 * (1 - d5Indoor)), 0.14, combat and 0.26 or 0.32)
-            bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.08)
+            bloomThrVal = math.max(1.40, bloomThrVal - dlss5Boost * 0.08)
             raysInt = (raysInt * (1 + dlss5Boost * 0.55) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.64 + d5Indoor * 0.16), 0, 0.94)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.62), 0, 0.58)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.56 + d5Indoor * 0.14), 0, 0.92)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.45), 0, 0.64)
         else
-            b = math.min(b, 1.68) * (1 - dlss5Boost * 0.10) + dlss5Boost * (d5Indoor * 0.20)
-            e = e - dlss5Boost * (0.14 - d5Indoor * 0.18) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.14 or 0.17)
-            satVal = satVal * (1 - dlss5Boost * 0.52) - dlss5Boost * 0.06
+            b = math.min(b, 1.80) + dlss5Boost * (d5Indoor * 0.20 + nightFactor * 0.18)
+            e = e + dlss5Boost * (d5Indoor * 0.15 + nightFactor * 0.15 - 0.04) - sunDot * 0.07 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.12 or 0.15)
+            satVal = satVal + dlss5Boost * 0.06
             bloomInt = math.clamp(bloomInt + dlss5Boost * (0.08 + sunDot * 0.03 * (1 - d5Indoor)), 0.12, combat and 0.24 or 0.28)
-            bloomThrVal = math.max(1.46, bloomThrVal - dlss5Boost * 0.06)
+            bloomThrVal = math.max(1.44, bloomThrVal - dlss5Boost * 0.06)
             raysInt = (raysInt * (1 + dlss5Boost * 0.40) + sunDot * 0.05 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.56 + d5Indoor * 0.16), 0, 0.92)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.58), 0, 0.60)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.48 + d5Indoor * 0.14), 0, 0.90)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.40), 0, 0.66)
         end
     end
 
@@ -811,7 +823,21 @@ local function applyAll()
     end
     if dlss5Boost > 0 then
         e = e - aiBright * 0.10 * dlss5Boost + aiFoliage * 0.03 * dlss5Boost + rtBlocked * 0.05 * dlss5Boost
-        bloomThrVal = math.max(bloomThrVal, 1.42 + aiBright * 0.18 * dlss5Boost)
+        if aiMapType == "Dark" then
+            b = b + 0.18 * dlss5Boost
+            e = e + 0.16 * dlss5Boost
+        elseif aiMapType == "Bright" then
+            e = e - 0.08 * dlss5Boost
+            bloomThrVal = bloomThrVal + 0.10 * dlss5Boost
+        end
+        if aiSubmerged > 0.5 then
+            e = e + 0.14
+            satVal = satVal + 0.08
+        end
+        bloomThrVal = math.max(bloomThrVal, 1.42 + aiBright * 0.18 * dlss5Boost + aiFlash * 0.28)
+        if aiFlash > 0 then
+            bloomInt = bloomInt * (1 - aiFlash * 0.24)
+        end
         contrastVal = contrastVal + aiFoliage * 0.04 * dlss5Boost + aiWater * 0.03 * dlss5Boost - closeZoom * 0.06 * dlss5Boost
         if rtBlocked > 0.5 then
             raysInt = raysInt * 0.30
@@ -831,7 +857,18 @@ local function applyAll()
     local targetB = math.max(b, nightFloorB * nightFactor)
     put(Lighting, "Brightness", math.clamp(targetB, 0.25, 5.0))
     local nightFloorE = f.nightVision and -0.05 or -2.5
-    put(Lighting, "ExposureCompensation", math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5))
+    local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5)
+    Fx.aiTargetExposure = targetExp
+    if not (State.dlss5 and State.dlss5Lighting and not (combat and cfg.lock)) then
+        put(Lighting, "ExposureCompensation", targetExp)
+    else
+        local curExp = tonumber(Lighting.ExposureCompensation) or targetExp
+        if math.abs(targetExp - curExp) > 0.35 then
+            put(Lighting, "ExposureCompensation", curExp + (targetExp - curExp) * 0.35)
+        else
+            put(Lighting, "ExposureCompensation", targetExp)
+        end
+    end
 
     local o = Orig[Lighting]
     if o then
@@ -856,15 +893,23 @@ local function applyAll()
                 or Color3.fromRGB(48, 56, 74):Lerp(Color3.fromRGB(44, 54, 78), nightFactor))
         local targetOutAmb = targetAmb
         if dlss5Boost > 0 then
+            local nightAmbLift = Color3.fromRGB(82, 96, 132)
+            local nightOutLift = Color3.fromRGB(128, 144, 184)
             if dlss5Mode == "Cinematic" then
-                targetAmb = targetAmb:Lerp(Color3.fromRGB(42, 48, 64), 0.68 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(Color3.fromRGB(128, 138, 158), 0.48 * dlss5Boost)
+                local cAmb = Color3.fromRGB(54, 62, 82):Lerp(nightAmbLift, nightFactor * 0.55)
+                local cOut = Color3.fromRGB(142, 152, 172):Lerp(nightOutLift, nightFactor * 0.45)
+                targetAmb = targetAmb:Lerp(cAmb, 0.62 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(cOut, 0.46 * dlss5Boost)
             elseif dlss5Mode == "Natural" then
-                targetAmb = targetAmb:Lerp(Color3.fromRGB(68, 76, 94), 0.45 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(Color3.fromRGB(148, 156, 170), 0.35 * dlss5Boost)
+                local nAmb = Color3.fromRGB(78, 86, 106):Lerp(nightAmbLift, nightFactor * 0.45)
+                local nOut = Color3.fromRGB(156, 164, 178):Lerp(nightOutLift, nightFactor * 0.35)
+                targetAmb = targetAmb:Lerp(nAmb, 0.42 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(nOut, 0.34 * dlss5Boost)
             else
-                targetAmb = targetAmb:Lerp(Color3.fromRGB(52, 58, 76), 0.58 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(Color3.fromRGB(138, 148, 166), 0.42 * dlss5Boost)
+                local dAmb = Color3.fromRGB(64, 72, 94):Lerp(nightAmbLift, nightFactor * 0.50)
+                local dOut = Color3.fromRGB(148, 158, 176):Lerp(nightOutLift, nightFactor * 0.40)
+                targetAmb = targetAmb:Lerp(dAmb, 0.52 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(dOut, 0.40 * dlss5Boost)
             end
         end
         if o.Ambient then put(Lighting, "Ambient", floorColor(o.Ambient:Lerp(targetAmb, ambMixVal), ambFloor)) end
@@ -912,7 +957,7 @@ local function applyAll()
         put(Lighting, "GlobalShadows", true)
         local dlss5S = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
         local shCut = (State.dlss5Preset == "Cinematic" and 1.0) or (State.dlss5Preset == "Natural" and 0.55) or 0.95
-        local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22) * (1 - dlss5S * shCut), 0, 1)
+        local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22) * (1 - dlss5S * shCut * 0.85) * (1.16 - aiSunElev * 0.32), 0, 1)
         put(Lighting, "ShadowSoftness", softVal)
     elseif o then
         pcall(function()
@@ -1041,22 +1086,24 @@ local function applyAll()
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = 0
-                    Fx.dlss5CC.Contrast = 0.12 * dlss5Boost
-                    Fx.dlss5CC.Saturation = -0.10 * dlss5Boost
-                    Fx.dlss5CC.TintColor = Color3.fromRGB(252, 253, 255)
+                    Fx.dlss5CC.Brightness = 0.015 * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.10 * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.03 * dlss5Boost
+                    Fx.dlss5CC.TintColor = Color3.fromRGB(254, 254, 255)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = -0.02
-                    Fx.dlss5CC.Contrast = 0.26 * dlss5Boost
-                    Fx.dlss5CC.Saturation = -0.20 * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.01 * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.08 * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.26 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 230, 198) or Color3.fromRGB(236, 244, 255)
+                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 236, 212) or Color3.fromRGB(244, 248, 255)
                 else
-                    Fx.dlss5CC.Brightness = -0.025
-                    Fx.dlss5CC.Contrast = (0.18 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.Saturation = -0.22 * dlss5Boost
-                    Fx.dlss5CC.TintColor = Color3.fromRGB(242, 247, 255)
+                    Fx.dlss5CC.Brightness = 0.012 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.05 * dlss5Boost
+                    Fx.dlss5CC.TintColor = Color3.fromRGB(248, 251, 255)
+                end
+                if aiSubmerged > 0.5 then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45)
                 end
                 if closeZoom > 0 then
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.025
@@ -1118,15 +1165,22 @@ local function applyAll()
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 if dlss5Boost > 0 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
                     local oa = Orig[Fx.atm]
-                    if oa and oa.Color then fogCol = fogCol:Lerp(oa.Color, 0.55 * dlss5Boost) end
-                    if oa and oa.Decay then decayCol = decayCol:Lerp(oa.Decay, 0.50 * dlss5Boost) end
+                    local skyHarm = (nightFactor > 0.4) and Color3.fromRGB(84, 108, 158) or Color3.fromRGB(204, 224, 248)
+                    if oa and oa.Color then
+                        fogCol = fogCol:Lerp(oa.Color, 0.40 * dlss5Boost):Lerp(skyHarm, 0.28 * dlss5Boost)
+                    else
+                        fogCol = fogCol:Lerp(skyHarm, 0.35 * dlss5Boost)
+                    end
+                    if oa and oa.Decay then decayCol = decayCol:Lerp(oa.Decay, 0.45 * dlss5Boost) end
                 end
-                put(Fx.atm, "Density", dens)
+                local altDensMult = (dlss5Boost > 0) and (1 - aiAlt * 0.22) or 1
+                local altHazeMult = (dlss5Boost > 0) and (1 - aiAlt * 0.26) or 1
+                put(Fx.atm, "Density", math.clamp(dens * altDensMult, 0, 1))
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20), 0, 10.0))
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20) * altHazeMult, 0, 10.0))
                 put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare + (dlss5Boost > 0 and (0.08 + (Fx.dlss5SunDot or 0) * 0.12) * dlss5Boost * (1 - rtBlocked * 0.65) or 0)) * futureMult, 0, dlss5Boost > 0 and 0.24 or 0.12) or 0.01)
             else
                 local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.65 + sunsetFactor * 0.02, 0, 1)
@@ -1214,6 +1268,89 @@ local function applyAll()
         Fx.dlss5BounceLight = nil
     end
 
+    if dlss5Boost > 0 and State.aiRimLight then
+        local ch = LocalPlayer and LocalPlayer.Character
+        if ch then
+            if not Fx.aiRimHighlight or not Fx.aiRimHighlight.Parent then
+                if Fx.aiRimHighlight then pcall(function() Fx.aiRimHighlight:Destroy() end) end
+                local hl = Instance.new("Highlight")
+                hl.Name = "Kato_AI_Rim"
+                hl.FillTransparency = 1
+                hl.OutlineTransparency = 0.84
+                hl.DepthMode = Enum.HighlightDepthMode.Occluded
+                hl.Parent = ch
+                Fx.aiRimHighlight = hl
+            elseif Fx.aiRimHighlight.Parent ~= ch then
+                Fx.aiRimHighlight.Parent = ch
+            end
+            local rimCol = (sunsetFactor > 0.1) and Color3.fromRGB(255, 204, 136)
+                or (nightFactor > 0.45 and Color3.fromRGB(142, 186, 255) or Color3.fromRGB(246, 250, 255))
+            if rtBounce then rimCol = rimCol:Lerp(rtBounce, 0.35) end
+            Fx.aiRimHighlight.OutlineColor = rimCol
+            Fx.aiRimHighlight.Enabled = true
+        end
+    elseif Fx.aiRimHighlight then
+        pcall(function() Fx.aiRimHighlight:Destroy() end)
+        Fx.aiRimHighlight = nil
+    end
+
+    if dlss5Boost > 0 and State.aiParticles and d5Indoor < 0.5 and aiSubmerged == 0 and d5FpsScale >= 0.85 then
+        if not Fx.aiAirPart or not Fx.aiAirPart.Parent then
+            if Fx.aiAirPart then pcall(function() Fx.aiAirPart:Destroy() end) end
+            local ap = Instance.new("Part")
+            ap.Name = "Kato_AI_Air"
+            ap.Size = Vector3.new(28, 14, 28)
+            ap.Transparency = 1
+            ap.Anchored = true
+            ap.CanCollide = false
+            ap.CanQuery = false
+            ap.CanTouch = false
+            ap.CastShadow = false
+            local pe = Instance.new("ParticleEmitter")
+            pe.Name = "Kato_AI_Emitter"
+            pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+            pe.Rate = 7
+            pe.Lifetime = NumberRange.new(3.0, 5.0)
+            pe.Speed = NumberRange.new(0.4, 1.1)
+            pe.SpreadAngle = Vector2.new(180, 180)
+            pe.LightEmission = 0.75
+            pe.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.25, 0.45),
+                NumberSequenceKeypoint.new(0.75, 0.45),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            pe.Parent = ap
+            ap.Parent = workspace
+            Fx.aiAirPart = ap
+            Fx.aiAirEmitter = pe
+        end
+        local pe = Fx.aiAirEmitter
+        if pe and pe.Parent then
+            if aiBright > 0.5 then
+                pe.Color = ColorSequence.new(Color3.fromRGB(240, 248, 255))
+                pe.Size = NumberSequence.new(0.14)
+                pe.Acceleration = Vector3.new(0.6, -2.8, 0.4)
+                pe.Rate = 12
+            elseif nightFactor > 0.45 then
+                pe.Color = ColorSequence.new(Color3.fromRGB(168, 236, 178), Color3.fromRGB(255, 232, 148))
+                pe.Size = NumberSequence.new(0.12)
+                pe.Acceleration = Vector3.new(0, 0.35, 0)
+                pe.Rate = 6
+            else
+                pe.Color = ColorSequence.new(Color3.fromRGB(255, 242, 206))
+                pe.Size = NumberSequence.new(0.09)
+                pe.Acceleration = Vector3.new(0.3, 0.15, 0.2)
+                pe.Rate = 7
+            end
+            pe.Enabled = true
+        end
+    elseif Fx.aiAirPart then
+        pcall(function() Fx.aiAirPart:Destroy() end)
+        Fx.aiAirPart = nil
+        Fx.aiAirEmitter = nil
+    end
+
     local nowMute = tick()
     if nowMute - (Fx.lastMute or 0) >= 5 then
         Fx.lastMute = nowMute
@@ -1233,6 +1370,65 @@ Fx.aiFoliage = 0
 Fx.aiFocusDist = 120
 Fx.rtSunBlocked = 0
 Fx.rtBounceColor = nil
+Fx.aiAltFactor = 0
+Fx.aiSunElev = 0.5
+Fx.aiSkillFlash = 0
+Fx.aiTargetExposure = nil
+Fx.aiSubmerged = 0
+Fx.aiMapType = "Balanced"
+Fx.aiSpeedFactor = 0
+Fx.dlss5LightOrig = setmetatable({}, { __mode = "k" })
+
+local function calibrateAiMapBaseline()
+    local o = Orig[Lighting]
+    if not o then return "Balanced" end
+    local ob = tonumber(o.Brightness) or 1
+    local amb = o.Ambient
+    local outA = o.OutdoorAmbient
+    local ambL = amb and ((amb.R + amb.G + amb.B) / 3) or 0.45
+    local outL = outA and ((outA.R + outA.G + outA.B) / 3) or 0.50
+    local lum = ((ambL + outL) * 0.5) * math.clamp(ob, 0.2, 2.5)
+    if lum < 0.28 then return "Dark"
+    elseif lum > 0.78 then return "Bright" end
+    return "Balanced"
+end
+
+function Fx.restoreLocalLightShadows()
+    for inst, origSh in pairs(Fx.dlss5LightOrig) do
+        if inst and inst.Parent then
+            pcall(rawSet, inst, "Shadows", origSh)
+        end
+        Fx.dlss5LightOrig[inst] = nil
+    end
+end
+
+function Fx.updateLocalLightShadows()
+    if not (alive and State.enabled and State.dlss5 and State.dlss5Lighting and (Fx.dlss5FpsScale or 1) >= 0.85) then
+        Fx.restoreLocalLightShadows()
+        return
+    end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local camPos = cam.CFrame.Position
+    local ch = LocalPlayer and LocalPlayer.Character
+    local count = 0
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        if count >= 14 then break end
+        if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
+            if not (ch and inst:IsDescendantOf(ch)) and inst.Enabled and (tonumber(inst.Brightness) or 0) >= 0.6 and (tonumber(inst.Range) or 0) >= 10 then
+                local par = inst.Parent
+                if par and par:IsA("BasePart") and (par.Position - camPos).Magnitude <= 95 then
+                    if Fx.dlss5LightOrig[inst] == nil then
+                        local okS, curS = pcall(rawGet, inst, "Shadows")
+                        if okS then Fx.dlss5LightOrig[inst] = curS end
+                    end
+                    pcall(rawSet, inst, "Shadows", true)
+                    count = count + 1
+                end
+            end
+        end
+    end
+end
 Fx.dlss5RayParams = nil
 Fx.aiWaterRayParams = nil
 
@@ -1266,14 +1462,33 @@ function Fx.dlss5Probe(fpsMin)
     local rtBlocked = 0
     local rtBounce = nil
     local closeZoomVal = 0
+    local altFactor = 0
+    local sunElev = 0.5
+    local skillFlash = 0
+    local submerged = 0
+    Fx.aiMapType = calibrateAiMapBaseline()
     if cam then
         local _, _, cDist = getFirstPersonFactor()
         closeZoomVal = math.clamp((12 - (cDist or 18)) / 10, 0, 1)
         local camCF = cam.CFrame
         local camPos = camCF.Position
+        altFactor = math.clamp((camPos.Y - 30) / 220, 0, 1)
+        local terr = workspace:FindFirstChildOfClass("Terrain")
+        if terr then
+            local okV, mats = pcall(function()
+                local minV = Vector3.new(camPos.X - 2, camPos.Y - 2, camPos.Z - 2)
+                local maxV = Vector3.new(camPos.X + 2, camPos.Y + 2, camPos.Z + 2)
+                return terr:ReadVoxels(Region3.new(minV, maxV):ExpandToGrid(4), 4)
+            end)
+            if okV and type(mats) == "table" and mats[1] and mats[1][1] and mats[1][1][1] == Enum.Material.Water then
+                submerged = 1
+                aiWater = 1
+            end
+        end
         local okS, sd = pcall(getSunDir)
         if okS and typeof(sd) == "Vector3" then
             sunDot = math.max(0, camCF.LookVector:Dot(sd))
+            sunElev = math.clamp(sd.Y, 0, 1)
         end
         if not Fx.dlss5RayParams then
             local rp = RaycastParams.new()
@@ -1354,13 +1569,27 @@ function Fx.dlss5Probe(fpsMin)
             end
         end
     end
+    local ch2 = LocalPlayer and LocalPlayer.Character
+    if ch2 then
+        for _, desc in ipairs(ch2:GetChildren()) do
+            if desc:IsA("BasePart") then
+                local pl = desc:FindFirstChildOfClass("PointLight") or desc:FindFirstChildOfClass("SpotLight")
+                if pl and pl.Name ~= "Kato_DLSS5_GI" and (tonumber(pl.Brightness) or 0) >= 1.8 then
+                    skillFlash = 1
+                    break
+                end
+            end
+        end
+    end
     local fps = tonumber(State.fps) or 0
     local scale = Fx.dlss5FpsScale or 1
     if fps > 5 then
-        if fps < (fpsMin or 40) then
-            scale = math.max(0.72, scale - 0.14)
-        elseif fps >= (fpsMin or 40) + 10 then
-            scale = math.min(1, scale + 0.14)
+        if fps < (fpsMin or 40) - 10 then
+            scale = math.max(0.65, scale - 0.18)
+        elseif fps < (fpsMin or 40) then
+            scale = math.max(0.80, scale - 0.10)
+        elseif fps >= (fpsMin or 40) + 8 then
+            scale = math.min(1, scale + 0.12)
         end
     end
     local changed = (math.abs(indoor - (Fx.dlss5Indoor or 0)) >= 0.24)
@@ -1371,6 +1600,9 @@ function Fx.dlss5Probe(fpsMin)
         or (aiFoliage ~= (Fx.aiFoliage or 0))
         or (rtBlocked ~= (Fx.rtSunBlocked or 0))
         or (math.abs(closeZoomVal - (Fx.lastCamZoom or 0)) >= 0.25)
+        or (math.abs(altFactor - (Fx.aiAltFactor or 0)) >= 0.22)
+        or (skillFlash ~= (Fx.aiSkillFlash or 0))
+        or (submerged ~= (Fx.aiSubmerged or 0))
     Fx.lastCamZoom = closeZoomVal
     Fx.dlss5Indoor = indoor
     Fx.dlss5SunDot = sunDot
@@ -1381,6 +1613,10 @@ function Fx.dlss5Probe(fpsMin)
     Fx.aiFocusDist = aiFocus
     Fx.rtSunBlocked = rtBlocked
     Fx.rtBounceColor = rtBounce
+    Fx.aiAltFactor = altFactor
+    Fx.aiSunElev = sunElev
+    Fx.aiSkillFlash = skillFlash
+    Fx.aiSubmerged = submerged
     return changed
 end
 
@@ -1510,6 +1746,9 @@ local function restoreAll()
     destroyFx()
     restoreTamed()
     Fx.restoreDlss5Materials()
+    Fx.restoreLocalLightShadows()
+    if Fx.aiRimHighlight then pcall(function() Fx.aiRimHighlight:Destroy() end); Fx.aiRimHighlight = nil end
+    if Fx.aiAirPart then pcall(function() Fx.aiAirPart:Destroy() end); Fx.aiAirPart = nil; Fx.aiAirEmitter = nil end
     restoreTech()
     State.lockVals = nil
 end
@@ -1798,11 +2037,28 @@ track(RunService.Heartbeat:Connect(function()
             local okF, hitF = pcall(function() return workspace:Raycast(camCF.Position, camCF.LookVector * 200, Fx.dlss5RayParams) end)
             local targetDist = (okF and hitF) and math.clamp(hitF.Distance, 10, 180) or 140
             Fx.aiFocusDist = targetDist
+            local ch = LocalPlayer and LocalPlayer.Character
+            local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+            local spd = (hrp and hrp.AssemblyLinearVelocity) and hrp.AssemblyLinearVelocity.Magnitude or 0
+            local spdF = math.clamp(spd / 65, 0, 1)
+            Fx.aiSpeedFactor = spdF
             local cur = Fx.dof.FocusDistance or 120
-            Fx.dof.FocusDistance = cur + (targetDist - cur) * 0.22
-            local targetRad = math.clamp(targetDist * 0.85, 28, 140)
+            Fx.dof.FocusDistance = cur + (targetDist - cur) * (0.22 + spdF * 0.14)
+            local targetRad = math.clamp(targetDist * 0.85 + spdF * 110, 28, 240)
             local curR = Fx.dof.InFocusRadius or 110
             Fx.dof.InFocusRadius = curR + (targetRad - curR) * 0.22
+        end
+    end
+    if hbFrames % 6 == 0 and Fx.aiAirPart and Fx.aiAirPart.Parent then
+        local cam = workspace.CurrentCamera
+        if cam then
+            Fx.aiAirPart.CFrame = CFrame.new(cam.CFrame.Position + cam.CFrame.LookVector * 12)
+        end
+    end
+    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
+        local curE = tonumber(Lighting.ExposureCompensation) or Fx.aiTargetExposure
+        if math.abs(Fx.aiTargetExposure - curE) > 0.005 then
+            pcall(rawSet, Lighting, "ExposureCompensation", curE + (Fx.aiTargetExposure - curE) * 0.16)
         end
     end
     if hbFrames % 15 ~= 0 then return end
@@ -1837,19 +2093,19 @@ task.spawn(function()
 end)
 
 local C = {
-    bg = Color3.fromRGB(15, 17, 24),
-    card = Color3.fromRGB(23, 26, 37),
-    bar = Color3.fromRGB(29, 33, 47),
-    btn = Color3.fromRGB(44, 49, 67),
-    input = Color3.fromRGB(14, 17, 26),
-    on = Color3.fromRGB(26, 134, 84),
-    off = Color3.fromRGB(165, 52, 60),
-    sel = Color3.fromRGB(54, 108, 216),
-    reset = Color3.fromRGB(184, 112, 26),
-    save = Color3.fromRGB(42, 118, 152),
-    stroke = Color3.fromRGB(80, 88, 118),
-    text = Color3.fromRGB(244, 246, 253),
-    sub = Color3.fromRGB(170, 180, 204),
+    bg = Color3.fromRGB(11, 14, 21),
+    card = Color3.fromRGB(18, 22, 33),
+    bar = Color3.fromRGB(16, 20, 31),
+    btn = Color3.fromRGB(30, 36, 52),
+    input = Color3.fromRGB(10, 13, 20),
+    on = Color3.fromRGB(16, 158, 108),
+    off = Color3.fromRGB(172, 50, 64),
+    sel = Color3.fromRGB(45, 112, 232),
+    reset = Color3.fromRGB(196, 118, 28),
+    save = Color3.fromRGB(34, 128, 168),
+    stroke = Color3.fromRGB(64, 78, 112),
+    text = Color3.fromRGB(244, 247, 255),
+    sub = Color3.fromRGB(162, 176, 208),
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
@@ -2030,8 +2286,9 @@ local main = new("Frame", {
     BorderSizePixel = 0,
     Active = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 12) }, main)
-new("UIStroke", { Color = C.stroke, Thickness = 1.5 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
+new("UIStroke", { Color = C.stroke, Thickness = 1.5, Transparency = 0.2 }, main)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(16, 20, 31), Color3.fromRGB(9, 12, 18)), Rotation = 90 }, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("Frame", {
@@ -2040,11 +2297,18 @@ local titleBar = new("Frame", {
     BackgroundColor3 = C.bar,
     BorderSizePixel = 0,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 12) }, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, titleBar)
 new("Frame", {
-    Size = UDim2.new(1, 0, 0, 12),
-    Position = UDim2.new(0, 0, 1, -12),
+    Size = UDim2.new(1, 0, 0, 14),
+    Position = UDim2.new(0, 0, 1, -14),
     BackgroundColor3 = C.bar,
+    BorderSizePixel = 0,
+}, titleBar)
+new("Frame", {
+    Size = UDim2.new(1, 0, 0, 1),
+    Position = UDim2.new(0, 0, 1, -1),
+    BackgroundColor3 = Color3.fromRGB(52, 211, 153),
+    BackgroundTransparency = 0.45,
     BorderSizePixel = 0,
 }, titleBar)
 
@@ -2053,11 +2317,11 @@ new("TextLabel", {
     Size = UDim2.new(1, -110, 1, 0),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
-    TextSize = 18,
-    TextColor3 = C.text,
+    TextSize = 17,
+    TextColor3 = Color3.fromRGB(167, 243, 208),
     TextXAlignment = Enum.TextXAlignment.Left,
     TextTruncate = Enum.TextTruncate.AtEnd,
-    Text = "KATO SHADER GAME",
+    Text = "KATO SHADER • DLSS 5 AI",
 }, titleBar)
 
 new("TextLabel", {
@@ -2126,7 +2390,7 @@ local function makeCard(parent, order, height)
         BorderSizePixel = 0,
     }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 10) }, f)
-    new("UIStroke", { Color = Color3.fromRGB(52, 58, 78), Thickness = 1 }, f)
+    new("UIStroke", { Color = Color3.fromRGB(54, 68, 98), Thickness = 1, Transparency = 0.35 }, f)
     return f
 end
 
@@ -2163,7 +2427,7 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
         AutoButtonColor = true,
     }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
-    new("UIStroke", { Color = Color3.fromRGB(84, 92, 122), Thickness = 1 }, b)
+    new("UIStroke", { Color = Color3.fromRGB(88, 104, 140), Thickness = 1, Transparency = 0.35 }, b)
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b
 end
@@ -2244,6 +2508,8 @@ saveGraphicsSettings = function()
         dlss5Material = State.dlss5Material,
         dlss5FullReflect = State.dlss5FullReflect,
         dlss5RayTrace = State.dlss5RayTrace,
+        aiParticles = State.aiParticles,
+        aiRimLight = State.aiRimLight,
         dlss5Lighting = State.dlss5Lighting,
         autoLoad = State.autoLoad,
         uiScaleMain = State.uiScaleMain,
@@ -2294,6 +2560,8 @@ pcall(fit)
     if type(data.dlss5Material) == "boolean" then State.dlss5Material = data.dlss5Material end
     if type(data.dlss5FullReflect) == "boolean" then State.dlss5FullReflect = data.dlss5FullReflect end
     if type(data.dlss5RayTrace) == "boolean" then State.dlss5RayTrace = data.dlss5RayTrace end
+    if type(data.aiParticles) == "boolean" then State.aiParticles = data.aiParticles end
+    if type(data.aiRimLight) == "boolean" then State.aiRimLight = data.aiRimLight end
     if type(data.dlss5Lighting) == "boolean" then State.dlss5Lighting = data.dlss5Lighting end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
@@ -2452,6 +2720,22 @@ end
 
 function Fx.actDlss5RayTrace()
     State.dlss5RayTrace = not State.dlss5RayTrace
+    if State.enabled and State.dlss5 then
+        pcall(applyAll)
+    end
+    refreshUI()
+end
+
+function Fx.actAiParticles()
+    State.aiParticles = not State.aiParticles
+    if State.enabled and State.dlss5 then
+        pcall(applyAll)
+    end
+    refreshUI()
+end
+
+function Fx.actAiRimLight()
+    State.aiRimLight = not State.aiRimLight
     if State.enabled and State.dlss5 then
         pcall(applyAll)
     end
@@ -2679,7 +2963,7 @@ local sceneryStepDefs = {
 }
 
 do
-    local cardDlss5 = makeCard(scroll, 3, 184)
+    local cardDlss5 = makeCard(scroll, 3, 286)
     new("TextLabel", {
         Position = UDim2.fromOffset(12, 8),
         Size = UDim2.fromOffset(380, 22),
@@ -2732,6 +3016,39 @@ do
     end, 18)
     Fx.btnDlss5FullRef = makeActionButton(cardDlss5, "", 10, 144, 189, 32, C.btn, Fx.actDlss5FullReflect, 12)
     Fx.btnDlss5RT = makeActionButton(cardDlss5, "", 205, 144, 189, 32, C.btn, Fx.actDlss5RayTrace, 12)
+    Fx.btnDlss5Compare = makeActionButton(cardDlss5, "Giữ để xem Gốc (So sánh Trước/Sau)", 10, 182, 384, 32, C.sel, function() end, 12)
+    do
+        local wasEnabledBeforeCmp = false
+        track(Fx.btnDlss5Compare.MouseButton1Down:Connect(function()
+            if not alive then return end
+            wasEnabledBeforeCmp = State.enabled
+            if wasEnabledBeforeCmp then
+                Fx.comparingOrig = true
+                setEnabled(false)
+            end
+        end))
+        local function endCompare()
+            if not alive or not Fx.comparingOrig then return end
+            Fx.comparingOrig = false
+            if wasEnabledBeforeCmp then
+                setEnabled(true)
+            end
+        end
+        track(Fx.btnDlss5Compare.MouseButton1Up:Connect(endCompare))
+        track(Fx.btnDlss5Compare.MouseLeave:Connect(endCompare))
+    end
+    Fx.btnAiParticles = makeActionButton(cardDlss5, "", 10, 220, 189, 32, C.btn, Fx.actAiParticles, 12)
+    Fx.btnAiRim = makeActionButton(cardDlss5, "", 205, 220, 189, 32, C.btn, Fx.actAiRimLight, 12)
+    Fx.lblAiStatus = new("TextLabel", {
+        Position = UDim2.fromOffset(10, 256),
+        Size = UDim2.fromOffset(384, 22),
+        BackgroundTransparency = 1,
+        Font = FONT_MAIN,
+        TextSize = 11,
+        TextColor3 = Color3.fromRGB(167, 243, 208),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = "AI: Sẵn sàng",
+    }, cardDlss5)
 end
 
 local cardAdjust = makeCard(scroll, 4, 402)
@@ -2957,7 +3274,7 @@ new("TextLabel", {
     TextYAlignment = Enum.TextYAlignment.Top,
     Text = table.concat({
         '<b><font color="#fbbf24">- Script có thể áp dụng cho mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)</font></b>',
-        '- Chỉnh sửa: Hiện tại đang là bản mới nhất',
+        '- <b><font color="#34d399">Chỉnh sửa (Bản DLSS 5 AI Toàn Diện):</font></b> Nâng cấp giao diện hiện đại + tích hợp DLSS 5 (Default/Natural/Cinematic), Ray-Tracing GI (Color Bounce + Sun Occlusion), Phản chiếu toàn vật thể RTX, AI nhận diện loại game (Map Tối/Chuẩn/Sáng) & bối cảnh (Ngoài trời/Trong nhà/Mặt nước/Dưới nước/Tuyết/Cây cỏ/Độ cao), AI bù sáng zoom gần & chống lóa chiêu thức, AI bóng đổ đèn cục bộ, Lấy nét động 60 FPS, Hạt không khí 3D, Viền sáng 3D, nút Giữ để xem Gốc (Trước/Sau), mây ngày/đêm chân thực và mở rộng Sương mù (0–2.0).',
         '- Combat: Tăng chất lượng hiệu ứng, độ chi tiết, độ sắc nét của chiêu thức, độ sáng của map, đổ bóng, ... (phù hợp cho các tựa game theo phong cách chiến đấu có nhiều chiêu thức, game nhập vai).',
         '- Scenery 4K: Tăng toàn diện tất cả vào độ đẹp của map.',
         '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 25%/ Scenery 4K - cấp 1 + 35%, cấp 2 + 42,5%, cấp 3 + 50%).',
@@ -3318,6 +3635,20 @@ refreshStats = function()
         modeText = col(GREEN, ("Scenery %d (%s)"):format(State.Scenery.scenery, SCENERY_NAMES[State.Scenery.scenery]))
     end
     if main and not main.Visible then return end
+    if Fx.lblAiStatus then
+        if not (State.enabled and State.dlss5) then
+            Fx.lblAiStatus.Text = "AI: Đang tắt (Bật DLSS 5 để kích hoạt)"
+        else
+            local envTxt = (Fx.aiSubmerged or 0) > 0.5 and "Dưới nước"
+                or ((Fx.dlss5Indoor or 0) >= 0.5 and "Trong nhà"
+                or ((Fx.aiWater or 0) > 0.5 and "Mặt nước"
+                or ((Fx.aiBrightSurface or 0) > 0.5 and "Tuyết/Cát"
+                or ((Fx.aiFoliage or 0) > 0.5 and "Cây cỏ" or "Ngoài trời"))))
+            local mapTxt = (Fx.aiMapType == "Dark" and "Map Tối") or (Fx.aiMapType == "Bright" and "Map Sáng") or "Map Chuẩn"
+            local fpsPct = math.floor(((Fx.dlss5FpsScale or 1) * 100) + 0.5)
+            Fx.lblAiStatus.Text = ("AI: %s | %s | RT-GI %s | FPS Scale %d%%"):format(mapTxt, envTxt, State.dlss5RayTrace and "ON" or "OFF", fpsPct)
+        end
+    end
     local statusText = State.enabled and col(GREEN, "ĐANG BẬT") or col(RED, "ĐANG TẮT")
     local accountDays = tonumber(LocalPlayer.AccountAge) or 0
     local inGameAge = formatInGameAge()
@@ -3452,6 +3783,14 @@ refreshUI = function()
         Fx.btnDlss5RT.Text = "Ray-Tracing GI: " .. (State.dlss5RayTrace and "ON" or "OFF")
         Fx.btnDlss5RT.BackgroundColor3 = State.dlss5RayTrace and C.on or C.off
     end
+    if Fx.btnAiParticles then
+        Fx.btnAiParticles.Text = "Hạt không khí 3D: " .. (State.aiParticles and "ON" or "OFF")
+        Fx.btnAiParticles.BackgroundColor3 = State.aiParticles and C.on or C.off
+    end
+    if Fx.btnAiRim then
+        Fx.btnAiRim.Text = "Viền sáng 3D: " .. (State.aiRimLight and "ON" or "OFF")
+        Fx.btnAiRim.BackgroundColor3 = State.aiRimLight and C.on or C.off
+    end
     Fx.btnDlss5Light.Text = "Ánh sáng GI: " .. (State.dlss5Lighting and "ON" or "OFF")
     Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.off
     if not Fx.dlss5Box:IsFocused() then
@@ -3501,6 +3840,9 @@ startMainLoop = function()
                 local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
                 if okP and changed then
                     pcall(applyAll)
+                end
+                if tickCount % 3 == 0 then
+                    pcall(Fx.updateLocalLightShadows)
                 end
             end
             pcall(refreshStats)
