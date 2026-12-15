@@ -1479,17 +1479,19 @@ function LowGfx.plasticize(inst, mat, sc)
             return
         end
     end
+    local wasForceField = (curMat == Enum.Material.ForceField)
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
     local isSkillFx = State.plasticSkills and not inst.CanCollide and not LowGfx.isTransformPart(inst) and charModel(inst) == nil
     if isSkillFx then
         LowGfx.PlasticSkillParts[inst] = true
+        if wasForceField and inst.Transparency < 0.85 then
+            setProp(inst, "Transparency", 0.85, sc)
+        end
     end
     if wasGlow or State.plasticSkills then
-        if (wasGlow or isSkillFx) and (not inst.CanCollide or charModel(inst) ~= nil) then
+        if wasGlow and (not inst.CanCollide or charModel(inst) ~= nil) then
             local h, sat, v = inst.Color:ToHSV()
-            if v <= 0.15 then
-                setProp(inst, "Color", Color3.fromHSV(h, sat, 0.45), sc)
-            elseif v < 0.999 then
+            if v > 0.15 and v < 0.999 then
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1), sc)
             end
         end
@@ -1992,14 +1994,17 @@ function LowGfx.deferPlasticCheck(inst)
                         if obj.Enabled then setProp(obj, "Enabled", false) end
                     elseif c == "ParticleEmitter" then
                         if obj.Rate > 12 then setProp(obj, "Rate", 12) end
-                        if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
+                        if obj.Brightness > 1 then setProp(obj, "Brightness", 1) end
                         if obj.LightEmission ~= 0 then setProp(obj, "LightEmission", 0) end
-                        if obj.LightInfluence ~= 1 then setProp(obj, "LightInfluence", 1) end
+                        if obj.LightInfluence ~= 0 then setProp(obj, "LightInfluence", 0) end
                     elseif c == "Beam" or c == "Trail" then
-                        if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
+                        if obj.Brightness > 1 then setProp(obj, "Brightness", 1) end
                         if obj.LightEmission ~= 0 then setProp(obj, "LightEmission", 0) end
-                        if obj.LightInfluence ~= 1 then setProp(obj, "LightInfluence", 1) end
+                        if obj.LightInfluence ~= 0 then setProp(obj, "LightInfluence", 0) end
                     elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
+                        if obj.Material == Enum.Material.ForceField and obj.Transparency < 0.85 then
+                            setProp(obj, "Transparency", 0.85)
+                        end
                         setProp(obj, "Material", Enum.Material.SmoothPlastic)
                         if obj.Reflectance ~= 0 then setProp(obj, "Reflectance", 0) end
                     end
@@ -2023,35 +2028,30 @@ local function onAdded(inst)
             elseif cls == "ParticleEmitter" then
                 Done[inst] = true
                 if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                if inst.LightInfluence ~= 1 then setProp(inst, "LightInfluence", 1) end
-                if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
+                if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
                 if inst.Rate > 12 then setProp(inst, "Rate", 12) end
                 LowGfx.PlasticSkillParts[inst] = true
                 State.stripped = State.stripped + 1
             elseif cls == "Beam" or cls == "Trail" then
                 Done[inst] = true
                 if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                if inst.LightInfluence ~= 1 then setProp(inst, "LightInfluence", 1) end
-                if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
+                if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
                 LowGfx.PlasticSkillParts[inst] = true
                 State.stripped = State.stripped + 1
             elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and not inst.CanCollide and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
                 Done[inst] = true
                 Counted[inst] = true
                 State.parts = State.parts + 1
-                local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+                local wasForceField = (inst.Material == Enum.Material.ForceField)
+                if wasForceField and inst.Transparency < 0.85 then
+                    setProp(inst, "Transparency", 0.85)
+                end
                 if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
                 if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
                 if inst.CastShadow then setProp(inst, "CastShadow", false) end
-                if wasGlow or not LowGfx.isTransformPart(inst) then
-                    local h, sat, v = inst.Color:ToHSV()
-                    if v <= 0.15 then
-                        setProp(inst, "Color", Color3.fromHSV(h, sat, 0.45))
-                    elseif wasGlow and v < 0.999 then
-                        setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
-                    end
-                end
                 LowGfx.lockPlastic(inst)
                 LowGfx.PlasticSkillParts[inst] = true
             end
@@ -2113,13 +2113,13 @@ local function onAdded(inst)
                 if burst then
                     pcall(LowGfx.rawSet, inst, "Rate", r)
                     if inst.LightEmission ~= 0 then pcall(LowGfx.rawSet, inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 1 then pcall(LowGfx.rawSet, inst, "LightInfluence", 1) end
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    if inst.LightInfluence ~= 0 then pcall(LowGfx.rawSet, inst, "LightInfluence", 0) end
+                    if inst.Brightness > 1 then pcall(LowGfx.rawSet, inst, "Brightness", 1) end
                 else
                     setProp(inst, "Rate", r)
                     if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 1 then setProp(inst, "LightInfluence", 1) end
-                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
+                    if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
                     LowGfx.PlasticSkillParts[inst] = true
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
@@ -2140,12 +2140,12 @@ local function onAdded(inst)
             if State.plasticSkills then
                 if burst then
                     if inst.LightEmission ~= 0 then pcall(LowGfx.rawSet, inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 1 then pcall(LowGfx.rawSet, inst, "LightInfluence", 1) end
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    if inst.LightInfluence ~= 0 then pcall(LowGfx.rawSet, inst, "LightInfluence", 0) end
+                    if inst.Brightness > 1 then pcall(LowGfx.rawSet, inst, "Brightness", 1) end
                 else
                     if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 1 then setProp(inst, "LightInfluence", 1) end
-                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                    if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
+                    if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
                     LowGfx.PlasticSkillParts[inst] = true
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
@@ -2189,19 +2189,14 @@ local function onAdded(inst)
             Done[inst] = true
             Counted[inst] = true
             State.parts = State.parts + 1
-            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+            local wasForceField = (inst.Material == Enum.Material.ForceField)
+            if wasForceField and inst.Transparency < 0.85 then
+                setProp(inst, "Transparency", 0.85)
+            end
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if wasGlow or not LowGfx.isTransformPart(inst) then
-                local h, sat, v = inst.Color:ToHSV()
-                if v <= 0.15 then
-                    setProp(inst, "Color", Color3.fromHSV(h, sat, 0.45))
-                elseif wasGlow and v < 0.999 then
-                    setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
-                end
-            end
             LowGfx.lockPlastic(inst)
             LowGfx.PlasticSkillParts[inst] = true
             LowGfx.forceProp = prevForce
@@ -3315,32 +3310,27 @@ LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function(
                             LowGfx.PlasticSkillParts[inst] = true
                         elseif cls == "ParticleEmitter" then
                             if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                            if inst.LightInfluence ~= 1 then setProp(inst, "LightInfluence", 1) end
-                            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                            if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
+                            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
                             if inst.Rate > 12 then setProp(inst, "Rate", 12) end
                             LowGfx.PlasticSkillParts[inst] = true
                         elseif cls == "Beam" or cls == "Trail" then
                             if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                            if inst.LightInfluence ~= 1 then setProp(inst, "LightInfluence", 1) end
-                            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+                            if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
+                            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
                             LowGfx.PlasticSkillParts[inst] = true
                         elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and not inst.CanCollide and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
                             Done[inst] = true
                             Counted[inst] = true
                             State.parts = State.parts + 1
-                            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+                            local wasForceField = (inst.Material == Enum.Material.ForceField)
+                            if wasForceField and inst.Transparency < 0.85 then
+                                setProp(inst, "Transparency", 0.85)
+                            end
                             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
                             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
                             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
                             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-                            if wasGlow or not LowGfx.isTransformPart(inst) then
-                                local h, sat, v = inst.Color:ToHSV()
-                                if v <= 0.15 then
-                                    setProp(inst, "Color", Color3.fromHSV(h, sat, 0.45))
-                                elseif wasGlow and v < 0.999 then
-                                    setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
-                                end
-                            end
                             LowGfx.lockPlastic(inst)
                             LowGfx.PlasticSkillParts[inst] = true
                         end
