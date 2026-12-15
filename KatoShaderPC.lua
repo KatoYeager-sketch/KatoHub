@@ -964,7 +964,7 @@ local function applyAll()
         put(Lighting, "GlobalShadows", true)
         local dlss5S = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
         local shCut = (State.dlss5Preset == "Cinematic" and 1.0) or (State.dlss5Preset == "Natural" and 0.55) or 0.95
-        local softVal = math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22) * (1 - dlss5S * shCut * 0.85) * (1.16 - aiSunElev * 0.32), 0, 1)
+        local softVal = (dlss5S > 0) and math.clamp(((State.dlss5Preset == "Cinematic" and 0.04) or (State.dlss5Preset == "Natural" and 0.12) or 0.07) * (1.14 - aiSunElev * 0.28), 0.02, 0.22) or math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22), 0, 1)
         put(Lighting, "ShadowSoftness", softVal)
     elseif o then
         pcall(function()
@@ -1048,7 +1048,7 @@ local function applyAll()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
         Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.16) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.16 or 0.13) or 0.28)
         Fx.bloom.Size = dlss5Boost > 0 and 12 or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.40 or 2.55) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
+        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.95 or 3.10) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (f.nightVision and (nightFactor * 0.04) or 0) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.015 + sunsetFactor * 0.005))
@@ -1094,19 +1094,19 @@ local function applyAll()
                 Fx.dlss5CC.Enabled = true
                 if dlss5Mode == "Natural" then
                     Fx.dlss5CC.Brightness = 0.006 * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.15 * dlss5Boost
-                    Fx.dlss5CC.Saturation = -0.14 * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.16 * dlss5Boost
+                    Fx.dlss5CC.Saturation = -0.06 * dlss5Boost
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(238, 244, 255) or Color3.fromRGB(255, 250, 242)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = 0.004 * dlss5Boost
-                    Fx.dlss5CC.Saturation = -0.22 * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.005 * dlss5Boost
+                    Fx.dlss5CC.Saturation = -0.10 * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.28 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.30 + aiFoliage * 0.02) * dlss5Boost
                     Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 232, 204) or ((nightFactor > 0.4) and Color3.fromRGB(228, 238, 255) or Color3.fromRGB(255, 246, 234))
                 else
                     Fx.dlss5CC.Brightness = 0.005 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.Saturation = -0.18 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.24 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Saturation = -0.08 * dlss5Boost
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(234, 242, 255) or Color3.fromRGB(255, 248, 238)
                 end
                 if aiSubmerged > 0.5 then
@@ -1122,10 +1122,10 @@ local function applyAll()
         end
 
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.07 or 0.05) or (combat and 0.14 or 0.26))
+        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.035 or 0.025) or (combat and 0.14 or 0.26))
         Fx.rays.Spread = dlss5Boost > 0 and 0.28 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
 
-        local useAA = (not combat) and ((f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08)) or (dlss5Boost > 0 and dlss5Mode ~= "Natural"))
+        local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
             if dlss5Boost > 0 and dlss5Mode ~= "Natural" then
@@ -1410,7 +1410,7 @@ function Fx.restoreLocalLightShadows()
 end
 
 function Fx.updateLocalLightShadows()
-    if not (alive and State.enabled and State.dlss5 and State.dlss5Lighting and (Fx.dlss5FpsScale or 1) >= 0.85) then
+    if not (alive and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and (Fx.dlss5FpsScale or 1) >= 0.85) then
         Fx.restoreLocalLightShadows()
         return
     end
@@ -1667,8 +1667,9 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
     if not Fx.dlss5Mods[inst] then
         local okM, mat = pcall(rawGet, inst, "Material")
         local okR, ref = pcall(rawGet, inst, "Reflectance")
+        local okCS, cs = pcall(rawGet, inst, "CastShadow")
         if not okM or not okR then return end
-        Fx.dlss5Mods[inst] = { Material = mat, Reflectance = ref }
+        Fx.dlss5Mods[inst] = { Material = mat, Reflectance = ref, CastShadow = okCS and cs or nil }
     end
     local orig = Fx.dlss5Mods[inst]
     local mat = orig.Material
@@ -1696,6 +1697,10 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
         targetRef = math.min(targetRef, 0.14)
     end
     pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, isCombat and 0.24 or 0.36))
+    local sz = inst.Size
+    if inst.Transparency <= 0.05 and (sz.X >= 6 or sz.Y >= 6 or sz.Z >= 6) then
+        pcall(rawSet, inst, "CastShadow", true)
+    end
 end
 
 function Fx.applyDlss5Materials(delaySec)
@@ -2753,6 +2758,9 @@ end
 
 function Fx.actDlss5AiAuto()
     State.dlss5AiAuto = not State.dlss5AiAuto
+    if not State.dlss5AiAuto then
+        pcall(Fx.restoreLocalLightShadows)
+    end
     if State.enabled and State.dlss5 then
         pcall(applyAll)
     end
@@ -3913,9 +3921,9 @@ startMainLoop = function()
                     if okP and changed then
                         pcall(applyAll)
                     end
-                end
-                if tickCount % 3 == 0 then
-                    pcall(Fx.updateLocalLightShadows)
+                    if tickCount % 3 == 0 then
+                        pcall(Fx.updateLocalLightShadows)
+                    end
                 end
             end
             pcall(refreshStats)
