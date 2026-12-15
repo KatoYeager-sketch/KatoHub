@@ -761,8 +761,8 @@ local function applyAll(fromUserAction)
         local dp = (dlss5Mode == "Natural" and {1.25,1.58,0.16,0.16, 0.14,0.18,0.08, 0.10,0.04, 0.70,0,0.06,0.15, 1.82,0.18, 0.10, 0.42,0.90, 0.25,0.72})
             or (dlss5Mode == "Cinematic" and {1.35,1.76,0.22,0.20, 0.18,0.22,0.18, combat and 0.16 or 0.20,0.06, 0.80,0.04,0.08,combat and 0.18 or 0.22, 1.72,0.12, 0.25, 0.60,0.94, 0.30,0.70})
             or {1.30,1.66,0.18,0.18, 0.16,0.20,0.14, combat and 0.14 or 0.17,0.05, 0.75,0.03,0.07,combat and 0.16 or 0.19, 1.76,0.15, 0.18, 0.52,0.92, 0.28,0.72}
-        local nBDelta = (combat or f.nightVision) and (nightFactor * 0.04) or (-nightFactor * 0.22 * (1 - d5Indoor * 0.85))
-        local nEDelta = (combat or f.nightVision) and (-nightFactor * 0.02) or (-nightFactor * 0.08 * (1 - d5Indoor * 0.90))
+        local nBDelta = (combat or f.nightVision) and (nightFactor * 0.04) or (-nightFactor * 0.08 * (1 - d5Indoor * 0.85))
+        local nEDelta = (combat or f.nightVision) and (-nightFactor * 0.02) or (-nightFactor * 0.03 * (1 - d5Indoor * 0.90))
         b = math.clamp(b, dp[1], dp[2]) + dlss5Boost * (d5Indoor * dp[3] + nBDelta)
         e = e + dlss5Boost * (d5Indoor * (dp[5] + 0.14) + nEDelta - dp[7] * dayFactor * (1 - d5Indoor * 0.80))
         contrastVal = contrastVal + dlss5Boost * dp[8]
@@ -802,13 +802,13 @@ local function applyAll(fromUserAction)
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
-    local minBrightFloor = f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.86 or (0.64 + d5Indoor * 0.22))
+    local minBrightFloor = f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.96 or (0.94 + d5Indoor * 0.18))
     local targetB = math.max(b, minBrightFloor)
     local clampedB = math.clamp(targetB, 0.25, 5.0)
     Fx.lastAppliedBright = clampedB
     Fx.lastAppliedClock = Lighting.ClockTime
     put(Lighting, "Brightness", clampedB)
-    local nightFloorE = f.nightVision and (-0.08 + d5Indoor * 0.14) or (combat and -0.38 or (-0.48 + d5Indoor * 0.25))
+    local nightFloorE = f.nightVision and (-0.08 + d5Indoor * 0.14) or (combat and -0.24 or (-0.22 + d5Indoor * 0.20))
     local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5)
     Fx.aiTargetExposure = targetExp
     if not (State.dlss5 and State.dlss5Lighting and not (combat and cfg.lock)) then
@@ -821,7 +821,7 @@ local function applyAll(fromUserAction)
     if o then
         local nightAmb = f.nightVision
             and Color3.fromRGB(88, 112, 166)
-            or (combat and Color3.fromRGB(52, 68, 108) or Color3.fromRGB(28, 42, 80))
+            or (combat and Color3.fromRGB(60, 78, 122) or Color3.fromRGB(54, 72, 118))
         local sunsetAmb = isSunrise and Color3.fromRGB(178, 142, 138) or Color3.fromRGB(122, 104, 134)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
         local targetAmb = dayAmb:Lerp(nightAmb, effNight * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
@@ -836,8 +836,8 @@ local function applyAll(fromUserAction)
                 and Color3.fromRGB(114, 122, 140):Lerp(Color3.fromRGB(78, 92, 126), nightFactor)
                 or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(78, 92, 126), nightFactor))
             or (combat
-                and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(52, 62, 90), nightFactor)
-                or Color3.fromRGB(72, 80, 100):Lerp(Color3.fromRGB(36, 44, 68), nightFactor))
+                and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(60, 72, 102), nightFactor)
+                or Color3.fromRGB(72, 80, 100):Lerp(Color3.fromRGB(56, 68, 98), nightFactor))
         local targetOutAmb = targetAmb
         if dlss5Boost > 0 then
             local nightAmbLift = Color3.fromRGB(40, 56, 102)
