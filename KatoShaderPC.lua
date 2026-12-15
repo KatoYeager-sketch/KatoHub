@@ -783,33 +783,33 @@ local function applyAll()
         aiSubmerged = Fx.aiSubmerged or 0
         aiMapType = Fx.aiMapType or "Balanced"
         if dlss5Mode == "Natural" then
-            b = math.max(b, 1.95 * dayFactor) + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.18)
-            e = e + dlss5Boost * (d5Indoor * 0.14 + nightFactor * 0.20 - 0.12 * dayFactor) - sunDot * 0.06 * dlss5Boost * (1 - d5Indoor * 0.6)
+            b = math.clamp(b, 1.25, 1.58) + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.16)
+            e = e + dlss5Boost * (d5Indoor * 0.14 + nightFactor * 0.18 - 0.08 * dayFactor) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
             contrastVal = contrastVal + dlss5Boost * 0.10
             satVal = satVal - dlss5Boost * 0.04
-            bloomInt = math.clamp(bloomInt + dlss5Boost * 0.04, 0.10, 0.22)
-            bloomThrVal = math.max(1.48, bloomThrVal - dlss5Boost * 0.04)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.30)) * (1 - d5Indoor * 0.65)
+            bloomInt = math.clamp(bloomInt * 0.70, 0.06, 0.15)
+            bloomThrVal = math.max(1.82, bloomThrVal + dlss5Boost * 0.18)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.10)) * (1 - d5Indoor * 0.65)
             ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.42 + d5Indoor * 0.14), 0, 0.90)
             warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.25), 0, 0.72)
         elseif dlss5Mode == "Cinematic" then
-            b = math.max(b, 2.35 * dayFactor) + dlss5Boost * (d5Indoor * 0.22 + nightFactor * 0.22)
-            e = e + dlss5Boost * (d5Indoor * 0.20 + nightFactor * 0.24 - 0.26 * dayFactor) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
+            b = math.clamp(b, 1.35, 1.76) + dlss5Boost * (d5Indoor * 0.22 + nightFactor * 0.20)
+            e = e + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.22 - 0.18 * dayFactor) - sunDot * 0.14 * dlss5Boost * (1 - d5Indoor * 0.6)
             contrastVal = contrastVal + dlss5Boost * (combat and 0.16 or 0.20)
             satVal = satVal - dlss5Boost * 0.06
-            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.10 + sunDot * 0.04 * (1 - d5Indoor)), 0.14, combat and 0.26 or 0.32)
-            bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.08)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.60) + sunDot * 0.07 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            bloomInt = math.clamp(bloomInt * 0.80 + dlss5Boost * 0.04, 0.08, combat and 0.18 or 0.22)
+            bloomThrVal = math.max(1.72, bloomThrVal + dlss5Boost * 0.12)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.25) + sunDot * 0.03 * dlss5Boost) * (1 - d5Indoor * 0.65)
             ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.60 + d5Indoor * 0.14), 0, 0.94)
             warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.30), 0, 0.70)
         else
-            b = math.max(b, 2.15 * dayFactor) + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.20)
-            e = e + dlss5Boost * (d5Indoor * 0.17 + nightFactor * 0.22 - 0.20 * dayFactor) - sunDot * 0.07 * dlss5Boost * (1 - d5Indoor * 0.6)
+            b = math.clamp(b, 1.30, 1.66) + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.18)
+            e = e + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.20 - 0.14 * dayFactor) - sunDot * 0.12 * dlss5Boost * (1 - d5Indoor * 0.6)
             contrastVal = contrastVal + dlss5Boost * (combat and 0.14 or 0.17)
             satVal = satVal - dlss5Boost * 0.05
-            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.08 + sunDot * 0.03 * (1 - d5Indoor)), 0.12, combat and 0.24 or 0.28)
-            bloomThrVal = math.max(1.45, bloomThrVal - dlss5Boost * 0.06)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.45) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            bloomInt = math.clamp(bloomInt * 0.75 + dlss5Boost * 0.03, 0.07, combat and 0.16 or 0.19)
+            bloomThrVal = math.max(1.76, bloomThrVal + dlss5Boost * 0.15)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.18) + sunDot * 0.02 * dlss5Boost) * (1 - d5Indoor * 0.65)
             ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.52 + d5Indoor * 0.14), 0, 0.92)
             warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.28), 0, 0.72)
         end
@@ -834,7 +834,7 @@ local function applyAll()
             e = e + 0.14
             satVal = satVal + 0.08
         end
-        bloomThrVal = math.max(bloomThrVal, 1.42 + aiBright * 0.18 * dlss5Boost + aiFlash * 0.28)
+        bloomThrVal = math.max(bloomThrVal, 1.72 + aiBright * 0.22 * dlss5Boost + aiFlash * 0.30)
         if aiFlash > 0 then
             bloomInt = bloomInt * (1 - aiFlash * 0.24)
         end
@@ -875,7 +875,7 @@ local function applyAll()
         local nightAmb = f.nightVision
             and (combat and Color3.fromRGB(128, 142, 178) or Color3.fromRGB(118, 132, 168))
             or (combat and Color3.fromRGB(98, 118, 164) or Color3.fromRGB(78, 92, 128))
-        local sunsetAmb = isSunrise and Color3.fromRGB(246, 214, 146) or Color3.fromRGB(242, 204, 114)
+        local sunsetAmb = isSunrise and Color3.fromRGB(178, 142, 138) or Color3.fromRGB(122, 104, 134)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
         local targetAmb = dayAmb:Lerp(nightAmb, effNight * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
         if sunsetFactor > 0.03 then
@@ -922,7 +922,7 @@ local function applyAll()
         end
         if o.ColorShift_Top then
             local nightShift = combat and Color3.fromRGB(126, 158, 224) or Color3.fromRGB(118, 144, 198)
-            local sunsetShift = isSunrise and Color3.fromRGB(255, 214, 114) or Color3.fromRGB(255, 196, 78)
+            local sunsetShift = isSunrise and Color3.fromRGB(255, 174, 118) or Color3.fromRGB(255, 142, 86)
             local sunShift = p.warm
                 :Lerp(p.sunGold or p.warm, (not combat and f.rays) and (0.42 * math.clamp(dayFactor + duskFactor, 0, 1)) or 0.14)
                 :Lerp(nightShift, (not combat) and (effNight * 0.45) or (effNight * 0.34))
@@ -941,7 +941,7 @@ local function applyAll()
             put(Lighting, "ColorShift_Top", topCol)
         end
         if o.ColorShift_Bottom then
-            local botSunset = Color3.fromRGB(244, 196, 94)
+            local botSunset = Color3.fromRGB(178, 126, 142)
             local botTarget = combat
                 and Color3.fromRGB(116, 142, 192):Lerp(botSunset, sunsetFactor * 0.34)
                 or Color3.fromRGB(118, 138, 174):Lerp(Color3.fromRGB(142, 168, 208), fpFactor * 0.25):Lerp(botSunset, math.clamp(sunsetFactor * 0.48 * sceneSunsetMult, 0, 0.72))
@@ -1043,9 +1043,9 @@ local function applyAll()
 
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.20) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.32 or 0.26) or 0.28)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.18) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.22 or 0.18) or 0.28)
         Fx.bloom.Size = math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 1.42 or 1.46) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
+        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 1.72 or 1.78) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (f.nightVision and (nightFactor * 0.04) or 0) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.015 + sunsetFactor * 0.005))
@@ -1058,7 +1058,7 @@ local function applyAll()
         if not combat then
             tintCol = tintCol:Lerp(Color3.fromRGB(204, 220, 250), effNight * 0.24)
             if sunsetFactor > 0.03 then
-                tintCol = tintCol:Lerp(Color3.fromRGB(255, 214, 122), math.clamp(sunsetFactor * (0.30 + 0.08 * sceneLevel), 0, 0.58))
+                tintCol = tintCol:Lerp(Color3.fromRGB(255, 192, 146), math.clamp(sunsetFactor * (0.28 + 0.06 * sceneLevel), 0, 0.46))
             elseif blueMoonFactor > 0.03 then
                 tintCol = tintCol:Lerp(Color3.fromRGB(136, 190, 255), math.clamp(blueMoonFactor * (0.34 + 0.08 * sceneLevel), 0, 0.58))
             end
@@ -1067,7 +1067,7 @@ local function applyAll()
             end
         else
             local moonBlue = Color3.fromRGB(184, 214, 252)
-            local sunsetTint = Color3.fromRGB(255, 216, 130)
+            local sunsetTint = Color3.fromRGB(255, 194, 148)
             tintCol = tintCol:Lerp(moonBlue, effNight * 0.22)
             if sunsetFactor > 0.03 then
                 tintCol = tintCol:Lerp(sunsetTint, math.clamp(sunsetFactor * (warmSunFixed and 0.42 or 0.32), 0, 0.48))
@@ -1119,8 +1119,8 @@ local function applyAll()
         end
 
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.24 or 0.18) or (combat and 0.14 or 0.26))
-        Fx.rays.Spread = math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.12 or 0.09) or (combat and 0.14 or 0.26))
+        Fx.rays.Spread = dlss5Boost > 0 and 0.42 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
 
         local useAA = (not combat) and ((f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08)) or (dlss5Boost > 0 and dlss5Mode ~= "Natural"))
         Fx.dof.Enabled = useAA
@@ -1185,7 +1185,7 @@ local function applyAll()
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
                 put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20) * altHazeMult, 0, 10.0))
-                put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare + (dlss5Boost > 0 and (0.08 + (Fx.dlss5SunDot or 0) * 0.12) * dlss5Boost * (1 - rtBlocked * 0.65) or 0)) * futureMult, 0, dlss5Boost > 0 and 0.24 or 0.12) or 0.01)
+                put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare + (dlss5Boost > 0 and (0.02 + (Fx.dlss5SunDot or 0) * 0.04) * dlss5Boost * (1 - rtBlocked * 0.75) or 0)) * futureMult, 0, dlss5Boost > 0 and 0.08 or 0.12) or 0.01)
             else
                 local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.65 + sunsetFactor * 0.02, 0, 1)
                 local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.35 + cfg.atmDensity * 3.4) + sunsetFactor * 0.20, 0, 10.0)
@@ -1199,8 +1199,8 @@ local function applyAll()
                     local colVal = baseColor
                     local decCol = floorColor(baseDecay, Color3.fromRGB(150, 158, 176))
                     if sunsetFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(255, 214, 112), sunsetFactor * (combat and 0.48 or 0.72))
-                        decCol = decCol:Lerp(Color3.fromRGB(232, 168, 84), sunsetFactor * (combat and 0.44 or 0.68))
+                        colVal = colVal:Lerp(Color3.fromRGB(248, 162, 118), sunsetFactor * (combat and 0.48 or 0.72))
+                        decCol = decCol:Lerp(Color3.fromRGB(162, 92, 108), sunsetFactor * (combat and 0.44 or 0.68))
                     elseif blueMoonFactor > 0.03 then
                         colVal = colVal:Lerp(Color3.fromRGB(122, 176, 252), blueMoonFactor * (combat and 0.52 or 0.74))
                         decCol = decCol:Lerp(Color3.fromRGB(78, 124, 210), blueMoonFactor * (combat and 0.48 or 0.70))
