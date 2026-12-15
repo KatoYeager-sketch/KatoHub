@@ -416,7 +416,7 @@ end
 
 local function muteBlur()
     for _, e in ipairs(Lighting:GetChildren()) do
-        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays") or (e:IsA("ColorCorrectionEffect") and e.Name ~= "KATO_Color" and e.Name ~= "KATO_CC" and e.Name ~= "KATO_DLSS5_CC") then
+        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays") then
             if not Orig[e] then backup(e, { "Enabled" }) end
             local trackedMute = false
             for _, m in ipairs(Fx.muted) do
@@ -1216,23 +1216,42 @@ local function applyAll(fromUserAction)
     if dlss5Boost > 0 and State.aiRimLight then
         local ch = LocalPlayer and LocalPlayer.Character
         if ch then
-            if not Fx.aiRimHighlight or not Fx.aiRimHighlight.Parent then
-                if Fx.aiRimHighlight then pcall(function() Fx.aiRimHighlight:Destroy() end) end
-                local hl = Instance.new("Highlight")
-                hl.Name = "Kato_AI_Rim"
-                hl.FillTransparency = 1
-                hl.OutlineTransparency = 0.84
-                hl.DepthMode = Enum.HighlightDepthMode.Occluded
-                hl.Parent = ch
-                Fx.aiRimHighlight = hl
-            elseif Fx.aiRimHighlight.Parent ~= ch then
-                Fx.aiRimHighlight.Parent = ch
+            local hasGameHl = false
+            for _, desc in ipairs(ch:GetChildren()) do
+                if desc:IsA("Highlight") and desc.Name ~= "Kato_AI_Rim" and desc.Enabled then
+                    hasGameHl = true
+                    break
+                end
             end
-            local rimCol = (sunsetFactor > 0.1) and Color3.fromRGB(255, 204, 136)
-                or (nightFactor > 0.45 and Color3.fromRGB(142, 186, 255) or Color3.fromRGB(246, 250, 255))
-            if rtBounce then rimCol = rimCol:Lerp(rtBounce, 0.35) end
-            Fx.aiRimHighlight.OutlineColor = rimCol
-            Fx.aiRimHighlight.Enabled = true
+            if not hasGameHl then
+                for _, le in ipairs(Lighting:GetChildren()) do
+                    if le:IsA("ColorCorrectionEffect") and le.Enabled and le.Name ~= "KATO_Color" and le.Name ~= "KATO_CC" and le.Name ~= "KATO_DLSS5_CC" then
+                        hasGameHl = true
+                        break
+                    end
+                end
+            end
+            if hasGameHl then
+                if Fx.aiRimHighlight then Fx.aiRimHighlight.Enabled = false end
+            else
+                if not Fx.aiRimHighlight or not Fx.aiRimHighlight.Parent then
+                    if Fx.aiRimHighlight then pcall(function() Fx.aiRimHighlight:Destroy() end) end
+                    local hl = Instance.new("Highlight")
+                    hl.Name = "Kato_AI_Rim"
+                    hl.FillTransparency = 1
+                    hl.OutlineTransparency = 0.84
+                    hl.DepthMode = Enum.HighlightDepthMode.Occluded
+                    hl.Parent = ch
+                    Fx.aiRimHighlight = hl
+                elseif Fx.aiRimHighlight.Parent ~= ch then
+                    Fx.aiRimHighlight.Parent = ch
+                end
+                local rimCol = (sunsetFactor > 0.1) and Color3.fromRGB(255, 204, 136)
+                    or (nightFactor > 0.45 and Color3.fromRGB(142, 186, 255) or Color3.fromRGB(246, 250, 255))
+                if rtBounce then rimCol = rimCol:Lerp(rtBounce, 0.35) end
+                Fx.aiRimHighlight.OutlineColor = rimCol
+                Fx.aiRimHighlight.Enabled = true
+            end
         end
     elseif Fx.aiRimHighlight then
         pcall(function() Fx.aiRimHighlight:Destroy() end)
@@ -2101,6 +2120,9 @@ do
     onDescendant = function(inst)
         if not (alive and State.enabled and State.mode == "Combat") then return end
         if Tamed[inst] or not SKILL_CLASSES[inst.ClassName] then return end
+        local iName = string.lower(inst.Name)
+        local pName = inst.Parent and string.lower(inst.Parent.Name) or ""
+        if iName:find("haki") or iName:find("ken") or iName:find("instinct") or iName:find("observation") or pName:find("haki") or pName:find("ken") or pName:find("instinct") then return end
         local bNow = os.clock()
         if not inst.Parent then return end
         if bNow - burstClock > 0.04 then
