@@ -743,7 +743,7 @@ local function applyAll()
     local aiMapType = "Balanced"
     if dlss5Boost > 0 then
         if State.dlss5AiAuto then
-            Fx.dlss5Probe(combat and 42 or 38)
+            if not Fx.dlss5ProbedOnce then Fx.dlss5Probe(combat and 42 or 38) end
             d5Indoor = Fx.dlss5Indoor or 0
             aiWater = Fx.aiWater or 0
             aiBright = Fx.aiBrightSurface or 0
@@ -773,17 +773,17 @@ local function applyAll()
     local rtBlocked = (dlss5Boost > 0 and State.dlss5RayTrace) and (Fx.rtSunBlocked or 0) or 0
     local rtBounce = (dlss5Boost > 0 and State.dlss5RayTrace) and Fx.rtBounceColor or nil
     if State.dlss5AiAuto and closeZoom > 0 then
-        b = b + closeZoom * 0.10
-        e = e + closeZoom * 0.14
+        b = b + closeZoom * 0.04
+        e = e + closeZoom * 0.05
     end
     if dlss5Boost > 0 then
-        e = e - aiBright * 0.10 * dlss5Boost + aiFoliage * 0.03 * dlss5Boost + rtBlocked * 0.05 * dlss5Boost
+        e = e - aiBright * 0.06 * dlss5Boost + aiFoliage * 0.03 * dlss5Boost + rtBlocked * 0.04 * dlss5Boost
         if aiMapType == "Dark" then
-            b = b + 0.18 * dlss5Boost
-            e = e + 0.16 * dlss5Boost
+            b = b + 0.12 * dlss5Boost
+            e = e + 0.10 * dlss5Boost
         elseif aiMapType == "Bright" then
-            e = e - 0.08 * dlss5Boost
-            bloomThrVal = bloomThrVal + 0.10 * dlss5Boost
+            e = e - 0.05 * dlss5Boost
+            bloomThrVal = bloomThrVal + 0.08 * dlss5Boost
         end
         if aiSubmerged > 0.5 then
             e = e + 0.14
@@ -1036,8 +1036,8 @@ local function applyAll()
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.025
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - closeZoom * 0.22)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.010
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - closeZoom * 0.12)
                 end
             else
                 Fx.dlss5CC.Enabled = false
@@ -1302,15 +1302,39 @@ Fx.dlss5LightOrig = setmetatable({}, { __mode = "k" })
 local function calibrateAiMapBaseline()
     local o = Orig[Lighting]
     if not o then return "Balanced" end
+    local _, _, nightF = computeTimeProfile()
     local ob = tonumber(o.Brightness) or 1
     local amb = o.Ambient
     local outA = o.OutdoorAmbient
     local ambL = amb and ((amb.R + amb.G + amb.B) / 3) or 0.45
     local outL = outA and ((outA.R + outA.G + outA.B) / 3) or 0.50
     local lum = ((ambL + outL) * 0.5) * math.clamp(ob, 0.2, 2.5)
-    if lum < 0.28 then return "Dark"
-    elseif lum > 0.78 then return "Bright" end
+    if nightF > 0.5 then
+        if lum < 0.16 then return "Dark" end
+        return "Balanced"
+    end
+    if lum < 0.24 then return "Dark"
+    elseif lum > 0.80 then return "Bright" end
     return "Balanced"
+end
+
+Fx.dlss5CachedLights = setmetatable({}, { __mode = "k" })
+Fx.dlss5LightsScanned = false
+local function ensureLightCache()
+    if Fx.dlss5LightsScanned then return end
+    Fx.dlss5LightsScanned = true
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
+            Fx.dlss5CachedLights[inst] = true
+        end
+    end
+    if not Fx.dlss5LightAddedConn then
+        Fx.dlss5LightAddedConn = track(workspace.DescendantAdded:Connect(function(inst)
+            if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
+                Fx.dlss5CachedLights[inst] = true
+            end
+        end))
+    end
 end
 
 function Fx.restoreLocalLightShadows()
@@ -1325,24 +1349,25 @@ function Fx.updateLocalLightShadows()
         Fx.restoreLocalLightShadows()
         return
     end
+    ensureLightCache()
     local cam = workspace.CurrentCamera
     if not cam then return end
     local camPos = cam.CFrame.Position
     local ch = LocalPlayer and LocalPlayer.Character
     local count = 0
-    for _, inst in ipairs(workspace:GetDescendants()) do
+    for inst in pairs(Fx.dlss5CachedLights) do
         if count >= 14 then break end
-        if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
-            if not (ch and inst:IsDescendantOf(ch)) and inst.Enabled and (tonumber(inst.Brightness) or 0) >= 0.6 and (tonumber(inst.Range) or 0) >= 10 then
-                local par = inst.Parent
-                if par and par:IsA("BasePart") and (par.Position - camPos).Magnitude <= 95 then
-                    if Fx.dlss5LightOrig[inst] == nil then
-                        local okS, curS = pcall(rawGet, inst, "Shadows")
-                        if okS then Fx.dlss5LightOrig[inst] = curS end
-                    end
-                    pcall(rawSet, inst, "Shadows", true)
-                    count = count + 1
+        if not inst.Parent then
+            Fx.dlss5CachedLights[inst] = nil
+        elseif not (ch and inst:IsDescendantOf(ch)) and inst.Enabled and (tonumber(inst.Brightness) or 0) >= 0.6 and (tonumber(inst.Range) or 0) >= 10 then
+            local par = inst.Parent
+            if par and par:IsA("BasePart") and (par.Position - camPos).Magnitude <= 95 then
+                if Fx.dlss5LightOrig[inst] == nil then
+                    local okS, curS = pcall(rawGet, inst, "Shadows")
+                    if okS then Fx.dlss5LightOrig[inst] = curS end
                 end
+                pcall(rawSet, inst, "Shadows", true)
+                count = count + 1
             end
         end
     end
@@ -1424,24 +1449,36 @@ function Fx.dlss5Probe(fpsMin)
         local filterList = ch and { ch } or {}
         Fx.dlss5RayParams.FilterDescendantsInstances = filterList
         Fx.aiWaterRayParams.FilterDescendantsInstances = filterList
-        local okU, hitU = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 68, 0), Fx.dlss5RayParams) end)
+        local okU, hitU = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 38, 0), Fx.dlss5RayParams) end)
         if okU and hitU and hitU.Instance then
-            indoor = 0.70
-            local okL, hitL = pcall(function() return workspace:Raycast(camPos, Vector3.new(-18, 48, 0), Fx.dlss5RayParams) end)
-            if okL and hitL and hitL.Instance then indoor = indoor + 0.15 end
-            local okR, hitR = pcall(function() return workspace:Raycast(camPos, Vector3.new(18, 48, 0), Fx.dlss5RayParams) end)
-            if okR and hitR and hitR.Instance then indoor = indoor + 0.15 end
-        end
-        local okD, hitD = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, -45, 0), Fx.aiWaterRayParams) end)
-        if okD and hitD then
-            if hitD.Material == Enum.Material.Water then
-                aiWater = 1
-            else
-                local cls = classifyAiMaterial(hitD.Material)
-                if cls == "bright" then aiBright = 1
-                elseif cls == "foliage" then aiFoliage = 1 end
+            local walls = 0
+            for _, wDir in ipairs({ Vector3.new(30, 6, 0), Vector3.new(-30, 6, 0), Vector3.new(0, 6, 30), Vector3.new(0, 6, -30) }) do
+                local okW, hitW = pcall(function() return workspace:Raycast(camPos, wDir, Fx.dlss5RayParams) end)
+                if okW and hitW and hitW.Instance then walls = walls + 1 end
+            end
+            if walls >= 2 then
+                indoor = math.clamp(0.50 + walls * 0.125, 0.70, 1.0)
+            elseif walls == 1 then
+                indoor = 0.35
             end
         end
+        local samplePts = { camPos, camPos + camCF.LookVector * 14 }
+        local wHits, bHits, fHits = 0, 0, 0
+        for _, sPos in ipairs(samplePts) do
+            local okD, hitD = pcall(function() return workspace:Raycast(sPos, Vector3.new(0, -55, 0), Fx.aiWaterRayParams) end)
+            if okD and hitD then
+                if hitD.Material == Enum.Material.Water then
+                    wHits = wHits + 1
+                else
+                    local cls = classifyAiMaterial(hitD.Material)
+                    if cls == "bright" then bHits = bHits + 1
+                    elseif cls == "foliage" then fHits = fHits + 1 end
+                end
+            end
+        end
+        aiWater = math.max(aiWater, wHits / #samplePts)
+        aiBright = bHits / #samplePts
+        aiFoliage = fHits / #samplePts
         local okF, hitF = pcall(function() return workspace:Raycast(camPos, camCF.LookVector * 200, Fx.aiWaterRayParams) end)
         if okF and hitF then
             aiFocus = math.clamp(hitF.Distance, 10, 180)
@@ -1506,27 +1543,36 @@ function Fx.dlss5Probe(fpsMin)
             scale = math.min(1, scale + 0.12)
         end
     end
-    local changed = (math.abs(indoor - (Fx.dlss5Indoor or 0)) >= 0.24)
-        or (math.abs(scale - (Fx.dlss5FpsScale or 1)) >= 0.10)
-        or (aiWater ~= (Fx.aiWater or 0))
-        or (aiBright ~= (Fx.aiBrightSurface or 0))
-        or (aiFoliage ~= (Fx.aiFoliage or 0))
-        or (rtBlocked ~= (Fx.rtSunBlocked or 0))
-        or (math.abs(closeZoomVal - (Fx.lastCamZoom or 0)) >= 0.25)
-        or (math.abs(altFactor - (Fx.aiAltFactor or 0)) >= 0.22)
+    local alpha = Fx.dlss5ProbedOnce and 0.35 or 1.0
+    local sIndoor = (Fx.dlss5Indoor or 0) + (indoor - (Fx.dlss5Indoor or 0)) * alpha
+    local sWater = (Fx.aiWater or 0) + (aiWater - (Fx.aiWater or 0)) * alpha
+    local sBright = (Fx.aiBrightSurface or 0) + (aiBright - (Fx.aiBrightSurface or 0)) * alpha
+    local sFoliage = (Fx.aiFoliage or 0) + (aiFoliage - (Fx.aiFoliage or 0)) * alpha
+    local sRtBlocked = (Fx.rtSunBlocked or 0) + (rtBlocked - (Fx.rtSunBlocked or 0)) * alpha
+    local sAlt = (Fx.aiAltFactor or 0) + (altFactor - (Fx.aiAltFactor or 0)) * alpha
+    local changed = (not Fx.dlss5ProbedOnce)
+        or (math.abs(sIndoor - (Fx.dlss5Indoor or 0)) >= 0.06)
+        or (math.abs(scale - (Fx.dlss5FpsScale or 1)) >= 0.08)
+        or (math.abs(sWater - (Fx.aiWater or 0)) >= 0.08)
+        or (math.abs(sBright - (Fx.aiBrightSurface or 0)) >= 0.08)
+        or (math.abs(sFoliage - (Fx.aiFoliage or 0)) >= 0.08)
+        or (math.abs(sRtBlocked - (Fx.rtSunBlocked or 0)) >= 0.08)
+        or (math.abs(closeZoomVal - (Fx.lastCamZoom or 0)) >= 0.18)
+        or (math.abs(sAlt - (Fx.aiAltFactor or 0)) >= 0.12)
         or (skillFlash ~= (Fx.aiSkillFlash or 0))
         or (submerged ~= (Fx.aiSubmerged or 0))
+    Fx.dlss5ProbedOnce = true
     Fx.lastCamZoom = closeZoomVal
-    Fx.dlss5Indoor = indoor
+    Fx.dlss5Indoor = sIndoor
     Fx.dlss5SunDot = sunDot
     Fx.dlss5FpsScale = scale
-    Fx.aiWater = aiWater
-    Fx.aiBrightSurface = aiBright
-    Fx.aiFoliage = aiFoliage
+    Fx.aiWater = sWater
+    Fx.aiBrightSurface = sBright
+    Fx.aiFoliage = sFoliage
     Fx.aiFocusDist = aiFocus
-    Fx.rtSunBlocked = rtBlocked
+    Fx.rtSunBlocked = sRtBlocked
     Fx.rtBounceColor = rtBounce
-    Fx.aiAltFactor = altFactor
+    Fx.aiAltFactor = sAlt
     Fx.aiSunElev = sunElev
     Fx.aiSkillFlash = skillFlash
     Fx.aiSubmerged = submerged
@@ -1964,10 +2010,10 @@ track(RunService.Heartbeat:Connect(function()
             local spdF = math.clamp(spd / 65, 0, 1)
             Fx.aiSpeedFactor = spdF
             local cur = Fx.dof.FocusDistance or 120
-            Fx.dof.FocusDistance = cur + (targetDist - cur) * (0.22 + spdF * 0.14)
-            local targetRad = math.clamp(targetDist * 0.85 + spdF * 110, 28, 240)
-            local curR = Fx.dof.InFocusRadius or 110
-            Fx.dof.InFocusRadius = curR + (targetRad - curR) * 0.22
+            Fx.dof.FocusDistance = cur + (targetDist - cur) * (0.12 + spdF * 0.10)
+            local targetRad = math.clamp(targetDist * 1.15 + spdF * 120, 65, 260)
+            local curR = Fx.dof.InFocusRadius or 130
+            Fx.dof.InFocusRadius = curR + (targetRad - curR) * 0.14
         end
     end
     if hbFrames % 6 == 0 and Fx.aiAirPart and Fx.aiAirPart.Parent then
