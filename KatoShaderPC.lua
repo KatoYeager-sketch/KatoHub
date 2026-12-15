@@ -198,7 +198,7 @@ local LIGHT_PROPS = {
 local SKY_PROPS = { "StarCount", "CelestialBodiesShown", "SunAngularSize", "MoonAngularSize" }
 local ATM_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
 local CLOUDS_PROPS = { "Cover", "Density", "Color", "Enabled" }
-local TERRAIN_PROPS = { "WaterWaveSize", "WaterWaveSpeed", "WaterReflectance", "WaterTransparency", "Decoration" }
+local TERRAIN_PROPS = { "WaterWaveSize", "WaterWaveSpeed", "WaterReflectance", "WaterTransparency", "Decoration", "WaterColor" }
 
 local Orig = setmetatable({}, { __mode = "k" })
 local Count = { changed = 0, up = 0, down = 0 }
@@ -453,6 +453,17 @@ local function restoreTech()
     if Fx.techOn and type(setfflag) == "function" then
         pcall(function() setfflag("DebugForceFutureIsBrightPhase3", "False") end)
     end
+    if Fx.mat2022Orig ~= nil then
+        pcall(function()
+            local ms = game:GetService("MaterialService")
+            if ms then ms.Use2022Materials = Fx.mat2022Orig end
+        end)
+        Fx.mat2022Orig = nil
+    end
+    if Fx.dlss5BounceLight then
+        pcall(function() Fx.dlss5BounceLight:Destroy() end)
+        Fx.dlss5BounceLight = nil
+    end
     Fx.techOn = false
     Fx.techOrig = nil
 end
@@ -473,6 +484,21 @@ local function applyTech()
         end
         if forceFutureTechnology() then
             Fx.techOn = true
+        end
+        if State.enabled and State.dlss5 and State.dlss5Material then
+            pcall(function()
+                local ms = game:GetService("MaterialService")
+                if ms then
+                    if Fx.mat2022Orig == nil then Fx.mat2022Orig = ms.Use2022Materials end
+                    if not ms.Use2022Materials then ms.Use2022Materials = true end
+                end
+            end)
+        elseif Fx.mat2022Orig ~= nil then
+            pcall(function()
+                local ms = game:GetService("MaterialService")
+                if ms then ms.Use2022Materials = Fx.mat2022Orig end
+            end)
+            Fx.mat2022Orig = nil
         end
     else
         restoreTech()
@@ -733,35 +759,35 @@ local function applyAll()
         local sunDot = Fx.dlss5SunDot or 0
         d5FpsScale = Fx.dlss5FpsScale or 1
         if dlss5Mode == "Natural" then
-            b = math.min(b, 1.92) * (1 - dlss5Boost * 0.05) + dlss5Boost * (d5Indoor * 0.12)
-            e = e - dlss5Boost * (0.06 - d5Indoor * 0.10) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * 0.14
-            satVal = satVal * (1 - dlss5Boost * 0.28)
+            b = math.min(b, 1.84) * (1 - dlss5Boost * 0.07) + dlss5Boost * (d5Indoor * 0.14)
+            e = e - dlss5Boost * (0.08 - d5Indoor * 0.10) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * 0.16
+            satVal = satVal * (1 - dlss5Boost * 0.42) - dlss5Boost * 0.04
             bloomInt = math.clamp(bloomInt + dlss5Boost * 0.02, 0.08, 0.20)
             bloomThrVal = math.max(1.48, bloomThrVal)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.25)) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.28 + d5Indoor * 0.16), 0, 0.90)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.35), 0, 0.72)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.28)) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.34 + d5Indoor * 0.16), 0, 0.92)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.42), 0, 0.68)
         elseif dlss5Mode == "Cinematic" then
-            b = math.min(b, 1.82) * (1 - dlss5Boost * 0.11) + dlss5Boost * (d5Indoor * 0.18)
-            e = e - dlss5Boost * (0.18 - d5Indoor * 0.16) - sunDot * 0.12 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.24 or 0.28)
-            satVal = satVal * (1 - dlss5Boost * 0.35) - dlss5Boost * 0.02
-            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.08 + sunDot * 0.04 * (1 - d5Indoor)), 0.12, combat and 0.24 or 0.28)
-            bloomThrVal = math.max(1.38, bloomThrVal - dlss5Boost * 0.12)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.85) + sunDot * 0.08 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.50 + d5Indoor * 0.16), 0, 0.96)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.45), 0, 0.68)
+            b = math.min(b, 1.72) * (1 - dlss5Boost * 0.14) + dlss5Boost * (d5Indoor * 0.20)
+            e = e - dlss5Boost * (0.22 - d5Indoor * 0.18) - sunDot * 0.12 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.28 or 0.32)
+            satVal = satVal * (1 - dlss5Boost * 0.58) - dlss5Boost * 0.08
+            bloomInt = math.clamp(bloomInt + dlss5Boost * (0.09 + sunDot * 0.04 * (1 - d5Indoor)), 0.12, combat and 0.25 or 0.28)
+            bloomThrVal = math.max(1.38, bloomThrVal - dlss5Boost * 0.10)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.90) + sunDot * 0.08 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.58 + d5Indoor * 0.16), 0, 0.98)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.55), 0, 0.62)
         else
-            b = math.min(b, 1.86) * (1 - dlss5Boost * 0.10) + dlss5Boost * (d5Indoor * 0.16)
-            e = e - dlss5Boost * (0.14 - d5Indoor * 0.14) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
-            contrastVal = contrastVal + dlss5Boost * (combat and 0.19 or 0.22)
-            satVal = satVal * (1 - dlss5Boost * 0.45) - dlss5Boost * 0.04
+            b = math.min(b, 1.78) * (1 - dlss5Boost * 0.12) + dlss5Boost * (d5Indoor * 0.18)
+            e = e - dlss5Boost * (0.18 - d5Indoor * 0.16) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
+            contrastVal = contrastVal + dlss5Boost * (combat and 0.22 or 0.25)
+            satVal = satVal * (1 - dlss5Boost * 0.55) - dlss5Boost * 0.07
             bloomInt = math.clamp(bloomInt + dlss5Boost * (0.06 + sunDot * 0.03 * (1 - d5Indoor)), 0.10, combat and 0.22 or 0.25)
-            bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.08)
-            raysInt = (raysInt * (1 + dlss5Boost * 0.55) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
-            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.42 + d5Indoor * 0.16), 0, 0.95)
-            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.50), 0, 0.65)
+            bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.06)
+            raysInt = (raysInt * (1 + dlss5Boost * 0.60) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
+            ambMixVal = math.clamp(ambMixVal + dlss5Boost * (0.48 + d5Indoor * 0.16), 0, 0.96)
+            warmMixVal = math.clamp(warmMixVal * (1 - dlss5Boost * 0.58), 0, 0.60)
         end
     end
 
@@ -887,7 +913,12 @@ local function applyAll()
             local wTrans = (sceneLevel == 3 and 0.86) or (sceneLevel == 2 and 0.78) or 0.70
             local wWave = (sceneLevel == 3 and 0.22) or (sceneLevel == 2 and 0.17) or 0.12
             local wSpeed = (sceneLevel == 3 and 14) or (sceneLevel == 2 and 11) or 9
-            put(terrain, "WaterReflectance", math.clamp(wRef, 0, 0.96))
+            if State.dlss5 and State.dlss5Lighting then
+                wRef = math.max(wRef, 0.96)
+                wTrans = math.max(wTrans, 0.88)
+                put(terrain, "WaterColor", Color3.fromRGB(22, 56, 74))
+            end
+            put(terrain, "WaterReflectance", math.clamp(wRef, 0, 1))
             put(terrain, "WaterTransparency", wTrans)
             put(terrain, "WaterWaveSize", wWave)
             put(terrain, "WaterWaveSpeed", wSpeed)
@@ -966,13 +997,14 @@ local function applyAll()
         Fx.rays.Intensity = math.clamp(raysInt, 0, combat and 0.14 or 0.26)
         Fx.rays.Spread = math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
 
-        local useAA = (not combat) and f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08)
+        local useAA = (not combat) and ((f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08)) or (dlss5Boost > 0 and dlss5Mode ~= "Natural"))
         Fx.dof.Enabled = useAA
         if useAA then
             Fx.dof.FocusDistance = math.max(18, (camDist or 18) + 55)
             Fx.dof.InFocusRadius = 240
             Fx.dof.NearIntensity = 0
-            Fx.dof.FarIntensity = math.clamp(cfg.dofFar * 0.65 * d5FpsScale, 0, 0.32)
+            local dofBase = (dlss5Boost > 0 and dlss5Mode ~= "Natural") and math.max(cfg.dofFar, 0.18) or cfg.dofFar
+            Fx.dof.FarIntensity = math.clamp(dofBase * 0.65 * d5FpsScale, 0, 0.32)
         else
             Fx.dof.FarIntensity = 0
         end
@@ -1068,6 +1100,30 @@ local function applyAll()
                 end)
             end
         end
+    end
+
+    if dlss5Boost > 0 and d5Indoor > 0.5 then
+        local ch = LocalPlayer and LocalPlayer.Character
+        local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            if not Fx.dlss5BounceLight or not Fx.dlss5BounceLight.Parent then
+                if Fx.dlss5BounceLight then pcall(function() Fx.dlss5BounceLight:Destroy() end) end
+                local pl = Instance.new("PointLight")
+                pl.Name = "Kato_DLSS5_GI"
+                pl.Color = Color3.fromRGB(255, 236, 210)
+                pl.Brightness = 0.35 * dlss5Boost
+                pl.Range = 22
+                pl.Shadows = false
+                pl.Parent = hrp
+                Fx.dlss5BounceLight = pl
+            else
+                Fx.dlss5BounceLight.Brightness = 0.35 * dlss5Boost
+                if Fx.dlss5BounceLight.Parent ~= hrp then Fx.dlss5BounceLight.Parent = hrp end
+            end
+        end
+    elseif Fx.dlss5BounceLight then
+        pcall(function() Fx.dlss5BounceLight:Destroy() end)
+        Fx.dlss5BounceLight = nil
     end
 
     local nowMute = tick()
