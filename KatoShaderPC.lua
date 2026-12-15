@@ -783,7 +783,7 @@ local function applyAll()
             aiSubmerged = Fx.aiSubmerged or 0
             aiMapType = Fx.aiMapType or "Balanced"
         end
-        local sunDot = State.dlss5AiAuto and (Fx.dlss5SunDot or 0) or 0
+        local sunDot = 0
         d5FpsScale = Fx.dlss5FpsScale or 1
         if dlss5Mode == "Natural" then
             b = math.clamp(b, 1.25, 1.58) + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.16)
@@ -1602,7 +1602,6 @@ function Fx.dlss5Probe(fpsMin)
         end
     end
     local changed = (math.abs(indoor - (Fx.dlss5Indoor or 0)) >= 0.24)
-        or (math.abs(sunDot - (Fx.dlss5SunDot or 0)) >= 0.28)
         or (math.abs(scale - (Fx.dlss5FpsScale or 1)) >= 0.10)
         or (aiWater ~= (Fx.aiWater or 0))
         or (aiBright ~= (Fx.aiBrightSurface or 0))
@@ -2000,7 +1999,7 @@ task.spawn(function()
                     Lighting.Brightness = math.clamp(State.lockVals.b, 0, 6)
                     Lighting.ExposureCompensation = math.clamp(State.lockVals.e, -3, 3)
                     Lighting.ClockTime = State.lockVals.clock
-                elseif o then
+                elseif o and not (State.dlss5 and State.dlss5Lighting) then
                     local t = tick()
                     local k = (math.sin(t * 0.35) + 1) / 2
                     local _, _, nightFactor = computeTimeProfile()
