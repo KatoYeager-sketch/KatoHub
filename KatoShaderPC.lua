@@ -668,8 +668,8 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     if baseDensity <= 0.005 then
         return 0, 0, fogColor, decayColor
     end
-    local density = math.clamp((baseDensity + nightFactor * 0.02 + duskFactor * 0.015 + sunsetFactor * 0.015) * altFactor, 0, 0.96)
-    local haze = math.clamp((p.atmHaze * (0.45 + baseDensity * 2.2) + nightFactor * 0.15 + sunsetFactor * 0.15 * levelWeight) * altFactor, 0.08, 4.5)
+    local density = math.clamp((baseDensity * 0.68 + nightFactor * 0.02 + duskFactor * 0.015 + sunsetFactor * 0.015) * altFactor, 0, 1.0)
+    local haze = math.clamp((p.atmHaze * (0.45 + baseDensity * 3.2) + nightFactor * 0.15 + sunsetFactor * 0.15 * levelWeight) * altFactor, 0.08, 10.0)
     if fpFactor and fpFactor > 0 then
         haze = haze * (1 + 0.08 * fpFactor)
     end
@@ -932,15 +932,19 @@ local function applyAll()
         if clouds then
             backup(clouds, CLOUDS_PROPS)
             if f.atmo and (not combat or State.dlss5) then
-                local cCol = Color3.fromRGB(248, 250, 255)
-                    :Lerp(Color3.fromRGB(255, 206, 138), math.clamp(sunsetFactor * 0.75, 0, 0.85))
-                    :Lerp(Color3.fromRGB(96, 120, 168), nightFactor * 0.65)
+                local cCol = Color3.fromRGB(234, 240, 248)
+                    :Lerp(Color3.fromRGB(255, 192, 134), math.clamp(sunsetFactor * 0.72, 0, 0.82))
+                    :Lerp(Color3.fromRGB(36, 44, 62), nightFactor * 0.88)
                 if blueMoonFactor > 0.03 then
-                    cCol = cCol:Lerp(Color3.fromRGB(132, 184, 255), blueMoonFactor * 0.65)
+                    cCol = cCol:Lerp(Color3.fromRGB(68, 96, 146), blueMoonFactor * 0.68)
                 end
+                local dayCov = (State.dlss5 or sceneLevel == 3) and 0.52 or (sceneLevel == 2 and 0.48 or 0.44)
+                local dayDens = (State.dlss5 or sceneLevel == 3) and 0.42 or (sceneLevel == 2 and 0.36 or 0.30)
+                local cCov = dayCov * (1 - nightFactor * 0.22) + sunsetFactor * 0.04
+                local cDens = math.clamp(dayDens * (1 - nightFactor * 0.42) + sunsetFactor * 0.05, 0.16, 0.52)
                 put(clouds, "Enabled", true)
-                put(clouds, "Cover", State.dlss5 and 0.64 or ((sceneLevel == 3 and 0.62) or (sceneLevel == 2 and 0.56) or 0.48))
-                put(clouds, "Density", State.dlss5 and 0.78 or ((sceneLevel == 3 and 0.72) or (sceneLevel == 2 and 0.62) or 0.50))
+                put(clouds, "Cover", cCov)
+                put(clouds, "Density", cDens)
                 put(clouds, "Color", cCol)
             else
                 restoreObj(clouds)
@@ -1058,27 +1062,27 @@ local function applyAll()
 
     if Fx.atm then
         if f.atmo then
+            local fogFadeOff = math.clamp(1 - math.max(0, cfg.atmDensity - 0.20) / 0.45, 0, 1)
+            local atmOff = (dlss5Boost > 0 and (0.20 * fogFadeOff)) or (math.min(p.atmOffset, 0.06) * fogFadeOff)
             if p.autoFog then
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 if dlss5Boost > 0 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
                     local oa = Orig[Fx.atm]
-                    dens = math.min(dens, 0.13)
-                    hz = math.min(hz, 0.68)
                     if oa and oa.Color then fogCol = fogCol:Lerp(oa.Color, 0.55 * dlss5Boost) end
                     if oa and oa.Decay then decayCol = decayCol:Lerp(oa.Decay, 0.50 * dlss5Boost) end
                 end
                 put(Fx.atm, "Density", dens)
-                put(Fx.atm, "Offset", dlss5Boost > 0 and 0.22 or math.min(p.atmOffset, 0.06))
+                put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20), 0, 4.5))
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20), 0, 10.0))
                 put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare + (dlss5Boost > 0 and (0.18 + (Fx.dlss5SunDot or 0) * 0.22) * dlss5Boost or 0)) * futureMult, 0, dlss5Boost > 0 and 0.45 or 0.12) or 0.01)
             else
-                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity + sunsetFactor * 0.02, 0, 1)
-                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.35 + cfg.atmDensity * 2.2) + sunsetFactor * 0.20, 0, 4.5)
+                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.65 + sunsetFactor * 0.02, 0, 1)
+                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.35 + cfg.atmDensity * 3.4) + sunsetFactor * 0.20, 0, 10.0)
                 put(Fx.atm, "Density", cDens)
-                put(Fx.atm, "Offset", dlss5Boost > 0 and 0.22 or math.min(p.atmOffset, 0.06))
+                put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Haze", cHaze)
                 do
                     local oa = Orig[Fx.atm]
@@ -1103,7 +1107,8 @@ local function applyAll()
                     put(Lighting, "FogEnd", math.max(tonumber(o.FogEnd) or 10000, 10000))
                     put(Lighting, "FogStart", math.max(tonumber(o.FogStart) or 500, 1200))
                 else
-                    local fogEndVal = math.max(220, math.floor(12000 * ((1 - cfg.atmDensity) ^ 1.7) + 220))
+                    local fogT = math.clamp(cfg.atmDensity / 2, 0, 1)
+                    local fogEndVal = math.max(60, math.floor(10000 * ((1 - fogT) ^ 2.2) + 60))
                     put(Lighting, "FogEnd", fogEndVal)
                     put(Lighting, "FogStart", math.max(20, math.floor(fogEndVal * 0.12)))
                 end
@@ -2020,7 +2025,7 @@ local function applyLoadedMode(target, src)
     if tonumber(src.contrast) then target.contrast = math.clamp(tonumber(src.contrast), -0.8, 0.8) end
     if tonumber(src.vibrance) then target.vibrance = math.clamp(tonumber(src.vibrance), -0.8, 0.8) end
     if tonumber(src.shadowSoft) then target.shadowSoft = math.clamp(tonumber(src.shadowSoft), 0, 1) end
-    if tonumber(src.atmDensity) then target.atmDensity = math.clamp(tonumber(src.atmDensity), 0, 1) end
+    if tonumber(src.atmDensity) then target.atmDensity = math.clamp(tonumber(src.atmDensity), 0, 2) end
     if target.scenery ~= nil then
         if tonumber(src.scenery) then target.scenery = math.clamp(math.floor(tonumber(src.scenery)), 1, 3) end
         if tonumber(src.envReflect) then target.envReflect = math.clamp(tonumber(src.envReflect), 0, 1) end
@@ -2334,6 +2339,9 @@ local function setFieldValue(modeName, field, rawVal, lo, hi, decimals)
         cfg.brightAuto = false
     end
     cfg[field] = clamped
+    if field == "atmDensity" and clamped > 0.005 and cfg.features then
+        cfg.features.atmo = true
+    end
     if field == "bright" and modeName == "Combat" then
         State.lockVals = nil
     end
@@ -2451,14 +2459,14 @@ local combatStepDefs = {
     { field = "lightCap", name = "Giới hạn chói", step = 0.05, lo = 0.05, hi = 1, dec = 2, fmt = "%.2f" },
     { field = "lampCap", name = "Giới hạn đèn", step = 0.1, lo = 0.2, hi = 10, dec = 2, fmt = "%.2f" },
     { field = "shadowSoft", name = "Độ mềm bóng", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
-    { field = "atmDensity", name = "Sương mù", step = 0.02, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
+    { field = "atmDensity", name = "Sương mù", step = 0.05, lo = 0, hi = 2, dec = 2, fmt = "%.2f" },
 }
 
 local sceneryStepDefs = {
     { field = "bright", name = "Độ sáng 4K", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
     { field = "contrast", name = "Tương phản 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
     { field = "vibrance", name = "Rực rỡ 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
-    { field = "atmDensity", name = "Sương mù 4K", step = 0.02, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
+    { field = "atmDensity", name = "Sương mù 4K", step = 0.05, lo = 0, hi = 2, dec = 2, fmt = "%.2f" },
     { field = "shadowSoft", name = "Độ mềm bóng", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
     { field = "envReflect", name = "Phản chiếu 4K", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
     { field = "dofFar", name = "Khử răng cưa", step = 0.02, lo = 0, hi = 0.5, dec = 2, fmt = "%.2f" },
