@@ -620,13 +620,13 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     local fogColor = Color3.fromRGB(224, 228, 234)
         :Lerp(Color3.fromRGB(242, 244, 247), dayFactor)
         :Lerp(Color3.fromRGB(248, 236, 224), math.clamp(sunsetFactor * 0.25 * levelWeight, 0, 0.30))
-        :Lerp(Color3.fromRGB(208, 214, 224), nightFactor * 0.45)
-    fogColor = floorColor(fogColor, Color3.fromRGB(208, 214, 222))
+        :Lerp(Color3.fromRGB(28, 38, 64), math.clamp(nightFactor * 0.85, 0, 0.90))
+    fogColor = floorColor(fogColor, Color3.fromRGB(208, 214, 222):Lerp(Color3.fromRGB(22, 30, 52), nightFactor))
     local decayColor = Color3.fromRGB(204, 210, 218)
         :Lerp(Color3.fromRGB(224, 228, 234), dayFactor)
         :Lerp(Color3.fromRGB(236, 220, 208), math.clamp(sunsetFactor * 0.22 * levelWeight, 0, 0.28))
-        :Lerp(Color3.fromRGB(186, 194, 206), nightFactor * 0.45)
-    decayColor = floorColor(decayColor, Color3.fromRGB(188, 194, 204))
+        :Lerp(Color3.fromRGB(18, 24, 44), math.clamp(nightFactor * 0.85, 0, 0.90))
+    decayColor = floorColor(decayColor, Color3.fromRGB(188, 194, 204):Lerp(Color3.fromRGB(16, 22, 40), nightFactor))
     if fpFactor and fpFactor > 0 then
         fogColor = fogColor:Lerp(Color3.fromRGB(244, 246, 248), 0.10 * fpFactor)
         decayColor = decayColor:Lerp(Color3.fromRGB(226, 230, 236), 0.10 * fpFactor)
@@ -761,8 +761,10 @@ local function applyAll(fromUserAction)
         local dp = (dlss5Mode == "Natural" and {1.25,1.58,0.16,0.16, 0.14,0.18,0.08, 0.10,0.04, 0.70,0,0.06,0.15, 1.82,0.18, 0.10, 0.42,0.90, 0.25,0.72})
             or (dlss5Mode == "Cinematic" and {1.35,1.76,0.22,0.20, 0.18,0.22,0.18, combat and 0.16 or 0.20,0.06, 0.80,0.04,0.08,combat and 0.18 or 0.22, 1.72,0.12, 0.25, 0.60,0.94, 0.30,0.70})
             or {1.30,1.66,0.18,0.18, 0.16,0.20,0.14, combat and 0.14 or 0.17,0.05, 0.75,0.03,0.07,combat and 0.16 or 0.19, 1.76,0.15, 0.18, 0.52,0.92, 0.28,0.72}
-        b = math.clamp(b, dp[1], dp[2]) + dlss5Boost * (d5Indoor * dp[3] + nightFactor * dp[4])
-        e = e + dlss5Boost * (d5Indoor * (dp[5] + 0.16) + nightFactor * dp[6] - dp[7] * dayFactor * (1 - d5Indoor * 0.65))
+        local nBDelta = combat and (nightFactor * 0.04) or (-nightFactor * 0.34)
+        local nEDelta = combat and (-nightFactor * 0.04) or (-nightFactor * 0.16)
+        b = math.clamp(b, dp[1], dp[2]) + dlss5Boost * (d5Indoor * dp[3] + nBDelta)
+        e = e + dlss5Boost * (d5Indoor * (dp[5] + 0.16) + nEDelta - dp[7] * dayFactor * (1 - d5Indoor * 0.65))
         contrastVal = contrastVal + dlss5Boost * dp[8]
         satVal = satVal - dlss5Boost * dp[9]
         bloomInt = math.clamp(bloomInt * dp[10] + dlss5Boost * dp[11], dp[12], dp[13])
@@ -800,10 +802,10 @@ local function applyAll(fromUserAction)
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
-    local nightFloorB = f.nightVision and (combat and 1.52 or 1.25) or 0.45
+    local nightFloorB = f.nightVision and (combat and 1.28 or 0.90) or 0.38
     local targetB = math.max(b, nightFloorB * nightFactor)
     put(Lighting, "Brightness", math.clamp(targetB, 0.25, 5.0))
-    local nightFloorE = f.nightVision and 0.05 or -1.5
+    local nightFloorE = f.nightVision and (combat and -0.02 or -0.18) or -0.55
     local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5)
     Fx.aiTargetExposure = targetExp
     if not (State.dlss5 and State.dlss5Lighting and not (combat and cfg.lock)) then
@@ -815,8 +817,8 @@ local function applyAll(fromUserAction)
     local o = Orig[Lighting]
     if o then
         local nightAmb = f.nightVision
-            and (combat and Color3.fromRGB(148, 162, 198) or Color3.fromRGB(138, 152, 188))
-            or (combat and Color3.fromRGB(116, 136, 182) or Color3.fromRGB(96, 112, 148))
+            and (combat and Color3.fromRGB(88, 106, 146) or Color3.fromRGB(48, 60, 92))
+            or (combat and Color3.fromRGB(52, 64, 94) or Color3.fromRGB(28, 36, 58))
         local sunsetAmb = isSunrise and Color3.fromRGB(178, 142, 138) or Color3.fromRGB(122, 104, 134)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
         local targetAmb = dayAmb:Lerp(nightAmb, effNight * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
@@ -828,15 +830,15 @@ local function applyAll(fromUserAction)
         end
         local ambFloor = f.nightVision
             and (combat
-                and Color3.fromRGB(114, 122, 140):Lerp(Color3.fromRGB(136, 148, 174), nightFactor)
-                or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(88, 102, 134), nightFactor))
+                and Color3.fromRGB(114, 122, 140):Lerp(Color3.fromRGB(74, 88, 122), nightFactor)
+                or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(38, 48, 74), nightFactor))
             or (combat
-                and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(104, 120, 158), nightFactor)
-                or Color3.fromRGB(72, 80, 100):Lerp(Color3.fromRGB(74, 86, 112), nightFactor))
+                and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(48, 58, 86), nightFactor)
+                or Color3.fromRGB(72, 80, 100):Lerp(Color3.fromRGB(28, 36, 58), nightFactor))
         local targetOutAmb = targetAmb
         if dlss5Boost > 0 then
-            local nightAmbLift = Color3.fromRGB(84, 100, 138)
-            local nightOutLift = Color3.fromRGB(144, 164, 206)
+            local nightAmbLift = Color3.fromRGB(44, 56, 88)
+            local nightOutLift = Color3.fromRGB(62, 80, 122)
             if dlss5Mode == "Cinematic" then
                 local cAmb = Color3.fromRGB(58, 68, 90):Lerp(nightAmbLift, nightFactor * 0.55)
                 local cOut = Color3.fromRGB(146, 156, 174):Lerp(nightOutLift, nightFactor * 0.50)
@@ -1107,9 +1109,9 @@ local function applyAll(fromUserAction)
             if p.autoFog then
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 if dlss5Boost > 0 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
-                    local skyHarm = (nightFactor > 0.4) and Color3.fromRGB(168, 186, 218) or Color3.fromRGB(224, 234, 248)
-                    fogCol = fogCol:Lerp(skyHarm, 0.22 * dlss5Boost)
-                    decayCol = decayCol:Lerp((nightFactor > 0.4) and Color3.fromRGB(142, 162, 198) or Color3.fromRGB(204, 216, 234), 0.20 * dlss5Boost)
+                    local skyHarm = (nightFactor > 0.4) and Color3.fromRGB(34, 44, 72) or Color3.fromRGB(224, 234, 248)
+                    fogCol = fogCol:Lerp(skyHarm, (nightFactor > 0.4 and 0.48 or 0.22) * dlss5Boost)
+                    decayCol = decayCol:Lerp((nightFactor > 0.4) and Color3.fromRGB(22, 30, 54) or Color3.fromRGB(204, 216, 234), (nightFactor > 0.4 and 0.48 or 0.20) * dlss5Boost)
                 end
                 local altDensMult = (dlss5Boost > 0) and (1 - aiAlt * 0.22) or 1
                 local altHazeMult = (dlss5Boost > 0) and (1 - aiAlt * 0.26) or 1
@@ -1142,7 +1144,7 @@ local function applyAll(fromUserAction)
                 put(Fx.atm, "Glare", f.rays and ((p.glare or 0.02) + sunsetFactor * 0.08) or 0)
             end
             if o then
-                local softWhiteFog = (nightFactor > 0.4) and Color3.fromRGB(208, 214, 224) or Color3.fromRGB(240, 242, 245)
+                local softWhiteFog = (nightFactor > 0.4) and Color3.fromRGB(30, 40, 66) or Color3.fromRGB(240, 242, 245)
                 put(Lighting, "FogColor", softWhiteFog)
                 if cfg.atmDensity <= 0.005 then
                     put(Lighting, "FogEnd", math.max(tonumber(o.FogEnd) or 10000, 10000))
