@@ -899,7 +899,7 @@ local function applyAll()
         put(Lighting, "GlobalShadows", true)
         local dlss5S = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
         local shCut = (State.dlss5Preset == "Cinematic" and 1.0) or (State.dlss5Preset == "Natural" and 0.55) or 0.95
-        local softVal = (dlss5S > 0) and math.clamp(((State.dlss5Preset == "Cinematic" and 0.04) or (State.dlss5Preset == "Natural" and 0.12) or 0.07) * (1.14 - aiSunElev * 0.28), 0.02, 0.22) or math.clamp(cfg.shadowSoft * (1 - fpFactor * 0.25) * (1 - futureBoost * 0.22), 0, 1)
+        local softVal = (dlss5S > 0) and math.clamp(((State.dlss5Preset == "Cinematic" and 0.18) or (State.dlss5Preset == "Natural" and 0.26) or 0.22) * (1.14 - aiSunElev * 0.24), 0.14, 0.36) or math.clamp(math.max(cfg.shadowSoft, 0.14) * (1 - fpFactor * 0.15) * (1 - futureBoost * 0.12), 0.10, 1)
         put(Lighting, "ShadowSoftness", softVal)
     elseif o then
         pcall(function()
@@ -910,15 +910,17 @@ local function applyAll()
     if combat then
         local nvC = f.nightVision and (nightFactor * 0.06) or 0
         local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.44 + d5Indoor * 0.16)) or 0)
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC + 0.10 * dlss5Boost) * futureMult * d5m, 0.22, 1))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((p.envSpec - nightFactor * 0.02 + nvC * 0.5 + (0.14 + aiWater * 0.10) * dlss5Boost) * futureMult * d5m, 0.18, 1))
+        local fullRefBoost = (State.dlss5 and State.dlss5FullReflect) and 0.28 or 0
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC + 0.10 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0.22, 1))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((p.envSpec - nightFactor * 0.02 + nvC * 0.5 + (0.14 + aiWater * 0.10) * dlss5Boost + fullRefBoost) * futureMult * d5m, 0.18, 1))
     elseif f.reflect then
         local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.38 + d5Indoor * 0.16)) or 0)
         local baseDiff = cfg.envReflect * 0.68 + p.envDiff * 0.68 + fpFactor * 0.06
         local baseSpec = cfg.envReflect * 0.42 + p.envSpec * 0.56 + nightFactor * 0.04
         local nvBoost = f.nightVision and (nightFactor * 0.05) or 0
-        put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.06) + nvBoost + 0.12 * dlss5Boost) * futureMult * d5m, 0, 1))
-        put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.3 + (0.18 + aiWater * 0.10) * dlss5Boost) * futureMult * d5m, 0, 1))
+        local fullRefBoost = (State.dlss5 and State.dlss5FullReflect) and 0.38 or 0
+        put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.06) + nvBoost + 0.12 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0, 1))
+        put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.3 + (0.18 + aiWater * 0.10) * dlss5Boost + fullRefBoost) * futureMult * d5m, 0, 1))
     elseif o then
         pcall(function()
             if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
@@ -937,8 +939,8 @@ local function applyAll()
             local wTrans = (sceneLevel == 3 and 0.86) or (sceneLevel == 2 and 0.78) or 0.70
             local wWave = (sceneLevel == 3 and 0.22) or (sceneLevel == 2 and 0.17) or 0.12
             local wSpeed = (sceneLevel == 3 and 14) or (sceneLevel == 2 and 11) or 9
-            if State.dlss5 and State.dlss5Lighting then
-                wRef = math.max(wRef, 0.96)
+            if State.dlss5 and (State.dlss5Lighting or State.dlss5FullReflect) then
+                wRef = State.dlss5FullReflect and 1.0 or math.max(wRef, 0.96)
                 wTrans = math.max(wTrans, 0.88)
                 put(terrain, "WaterColor", Color3.fromRGB(22, 56, 74))
             end
@@ -1533,6 +1535,10 @@ end
 
 function Fx.restoreDlss5Materials()
     Fx.dlss5Token = Fx.dlss5Token + 1
+    if Fx.dlss5DescConn then
+        pcall(function() Fx.dlss5DescConn:Disconnect() end)
+        Fx.dlss5DescConn = nil
+    end
     for inst, props in pairs(Fx.dlss5Mods) do
         if inst and inst.Parent then
             for n, v in pairs(props) do
@@ -1545,11 +1551,13 @@ end
 
 function Fx.isDlss5Candidate(inst, skipModels)
     if not inst:IsA("BasePart") or inst:IsA("Terrain") then return false end
-    if inst.Transparency >= 0.35 or not inst.CanCollide then return false end
+    if inst.Transparency >= 0.65 then return false end
     local sz = inst.Size
-    if sz.X < 2.5 and sz.Y < 2.5 and sz.Z < 2.5 then return false end
+    if sz.X < 1.2 and sz.Y < 1.2 and sz.Z < 1.2 then return false end
+    local cam = workspace.CurrentCamera
     local p = inst.Parent
     while p and p ~= workspace do
+        if p == cam then return false end
         local cached = skipModels and skipModels[p]
         if cached ~= nil then
             if cached then return false end
@@ -1578,27 +1586,29 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
     local baseRef = orig.Reflectance or 0
     local targetRef = baseRef
     local isCombat = (State.mode == "Combat")
-    local mScale = isCombat and 0.65 or 1.08
+    local fullRef = State.dlss5FullReflect
+    local mScale = isCombat and (fullRef and 0.85 or 0.65) or (fullRef and 1.25 or 1.08)
     if mat == Enum.Material.Metal or mat == Enum.Material.DiamondPlate or mat == Enum.Material.CorrodedMetal then
-        targetRef = math.max(baseRef, (0.20 + 0.20 * strength) * mScale)
-    elseif mat == Enum.Material.Glass or mat == Enum.Material.Ice then
         targetRef = math.max(baseRef, (0.26 + 0.24 * strength) * mScale)
+    elseif mat == Enum.Material.Glass or mat == Enum.Material.Ice then
+        targetRef = math.max(baseRef, (0.32 + 0.28 * strength) * mScale)
     elseif mat == Enum.Material.Marble or mat == Enum.Material.Granite then
-        targetRef = math.max(baseRef, (0.15 + 0.18 * strength) * mScale)
-    elseif mat == Enum.Material.SmoothPlastic then
-        targetRef = State.dlss5FullReflect and math.max(baseRef, (0.08 + 0.10 * strength) * mScale) or math.max(baseRef, 0.02 * strength)
-    elseif mat == Enum.Material.Slate or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Cobblestone or mat == Enum.Material.Pavement then
-        targetRef = math.max(baseRef, (0.05 + 0.07 * strength) * mScale)
-    elseif State.dlss5FullReflect then
-        targetRef = math.max(baseRef, (0.06 + 0.11 * strength) * (isCombat and 0.70 or 1.05))
+        targetRef = math.max(baseRef, (0.20 + 0.20 * strength) * mScale)
+    elseif mat == Enum.Material.SmoothPlastic or mat == Enum.Material.Plastic then
+        targetRef = fullRef and math.max(baseRef, (0.14 + 0.16 * strength) * mScale) or math.max(baseRef, 0.04 * strength)
+    elseif mat == Enum.Material.Slate or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Cobblestone or mat == Enum.Material.Pavement or mat == Enum.Material.Concrete or mat == Enum.Material.Rock then
+        targetRef = fullRef and math.max(baseRef, (0.11 + 0.13 * strength) * mScale) or math.max(baseRef, (0.05 + 0.07 * strength) * mScale)
+    elseif fullRef then
+        targetRef = math.max(baseRef, (0.09 + 0.12 * strength) * mScale)
     else
         targetRef = baseRef
     end
     local col = inst.Color
-    if col and (col.R > 0.78 and col.G > 0.78 and col.B > 0.78) then targetRef = math.min(targetRef, 0.14) end
-    pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, isCombat and 0.24 or 0.36))
+    if col and (col.R > 0.85 and col.G > 0.85 and col.B > 0.85) then targetRef = math.min(targetRef, fullRef and 0.28 or 0.18) end
+    local maxRef = fullRef and (isCombat and 0.42 or 0.58) or (isCombat and 0.24 or 0.36)
+    pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, maxRef))
     local sz = inst.Size
-    if inst.Transparency <= 0.05 and (sz.X >= 6 or sz.Y >= 6 or sz.Z >= 6) then pcall(rawSet, inst, "CastShadow", true) end
+    if inst.Transparency <= 0.15 and (sz.X >= 1.5 or sz.Y >= 1.5 or sz.Z >= 1.5) then pcall(rawSet, inst, "CastShadow", true) end
 end
 
 function Fx.applyDlss5Materials(delaySec)
@@ -1610,6 +1620,19 @@ function Fx.applyDlss5Materials(delaySec)
     local myTok = Fx.dlss5Token
     local presetMult = (State.dlss5Preset == "Cinematic" and 1.25) or (State.dlss5Preset == "Natural" and 0.55) or 1.0
     local strength = math.clamp((State.dlss5Strength or 0.75) * presetMult, 0.1, 1.15)
+    if not Fx.dlss5DescConn then
+        Fx.dlss5DescConn = track(workspace.DescendantAdded:Connect(function(inst)
+            if alive and State.enabled and State.dlss5 and State.dlss5Material and inst:IsA("BasePart") then
+                task.defer(function()
+                    if alive and State.enabled and State.dlss5 and State.dlss5Material and inst.Parent then
+                        local pm = (State.dlss5Preset == "Cinematic" and 1.25) or (State.dlss5Preset == "Natural" and 0.55) or 1.0
+                        local st = math.clamp((State.dlss5Strength or 0.75) * pm, 0.1, 1.15)
+                        Fx.enhanceDlss5Part(inst, st)
+                    end
+                end)
+            end
+        end))
+    end
     local batchLimit = 120
     task.spawn(function()
         if delaySec and delaySec > 0 then
@@ -2510,7 +2533,10 @@ end
 
 function Fx.actDlss5FullReflect()
     State.dlss5FullReflect = not State.dlss5FullReflect
-    if State.enabled and State.dlss5 and State.dlss5Material then pcall(Fx.applyDlss5Materials) end
+    if State.enabled and State.dlss5 then
+        if State.dlss5Material then pcall(Fx.applyDlss5Materials) end
+        pcall(applyAll)
+    end
     refreshUI()
 end
 
