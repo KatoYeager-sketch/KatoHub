@@ -19,7 +19,7 @@ local CONFIG = {
     FPS_MIN = 5,
     FPS_MAX = 240,
     DAY_BRIGHT_DEFAULT = -0.04,
-    NIGHT_BRIGHT_DEFAULT = 0.08,
+    NIGHT_BRIGHT_DEFAULT = 0.20,
     SAVE_FILE = "KatoShader_Config.json",
     SCRIPT_FILE = "KatoShaderPC.lua",
     AUTO_STOP = false,
@@ -694,8 +694,8 @@ local function applyAll()
     local warmMixVal = p.warmMix
     local nightClear = f.nightVision and nightFactor or 0
     if combat then
-        b = b + dayFactor * 0.04 - nightFactor * (f.nightVision and 0.02 or 0.10) - duskFactor * 0.02 + sunsetFactor * 0.06
-        e = e + dayFactor * 0.01 + nightClear * 0.08 - (f.nightVision and 0 or nightFactor * 0.02) + sunsetFactor * 0.02
+        b = b + dayFactor * 0.04 + nightFactor * (f.nightVision and 0.08 or -0.02) - duskFactor * 0.02 + sunsetFactor * 0.06
+        e = e + dayFactor * 0.01 + nightClear * 0.14 + sunsetFactor * 0.02
         contrastVal = contrastVal + nightFactor * 0.04 + sunsetFactor * 0.03
         satVal = satVal + dayFactor * 0.03 + nightFactor * 0.05 + sunsetFactor * 0.09
         bloomInt = math.clamp(bloomInt + nightFactor * 0.02 + sunsetFactor * 0.04, 0.08, 0.30)
@@ -704,8 +704,8 @@ local function applyAll()
         ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.26 or 0.06) + sunsetFactor * 0.10, 0, 0.62)
         warmMixVal = math.clamp(warmMixVal + sunsetFactor * 0.28, 0, 0.68)
     else
-        b = b - nightFactor * (f.nightVision and 0.05 or 0.24) - duskFactor * 0.04 + sunsetFactor * 0.08 * sceneSunsetMult
-        e = e + nightClear * 0.02 - (f.nightVision and 0.04 or nightFactor * 0.10) - duskFactor * 0.02 + sunsetFactor * 0.02 * sceneSunsetMult
+        b = b + nightFactor * (f.nightVision and 0.05 or -0.10) - duskFactor * 0.04 + sunsetFactor * 0.08 * sceneSunsetMult
+        e = e + nightClear * 0.10 - (f.nightVision and 0 or nightFactor * 0.04) - duskFactor * 0.02 + sunsetFactor * 0.02 * sceneSunsetMult
         contrastVal = contrastVal + nightFactor * 0.04 + duskFactor * 0.02 + sunsetFactor * 0.03 * sceneSunsetMult + fpFactor * 0.05
         satVal = satVal + duskFactor * 0.04 + nightFactor * 0.04 + sunsetFactor * 0.11 * sceneSunsetMult + fpFactor * 0.07
         bloomInt = math.clamp(bloomInt + nightFactor * 0.03 + sunsetFactor * 0.05 * sceneSunsetMult + fpFactor * 0.02, 0.08, 0.34)
@@ -799,10 +799,10 @@ local function applyAll()
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
-    local nightFloorB = f.nightVision and (combat and 1.38 or 1.05) or 0.25
+    local nightFloorB = f.nightVision and (combat and 1.52 or 1.25) or 0.45
     local targetB = math.max(b, nightFloorB * nightFactor)
     put(Lighting, "Brightness", math.clamp(targetB, 0.25, 5.0))
-    local nightFloorE = f.nightVision and -0.05 or -2.5
+    local nightFloorE = f.nightVision and 0.05 or -1.5
     local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5)
     Fx.aiTargetExposure = targetExp
     if not (State.dlss5 and State.dlss5Lighting and not (combat and cfg.lock)) then
@@ -818,8 +818,8 @@ local function applyAll()
     local o = Orig[Lighting]
     if o then
         local nightAmb = f.nightVision
-            and (combat and Color3.fromRGB(128, 142, 178) or Color3.fromRGB(118, 132, 168))
-            or (combat and Color3.fromRGB(98, 118, 164) or Color3.fromRGB(78, 92, 128))
+            and (combat and Color3.fromRGB(148, 162, 198) or Color3.fromRGB(138, 152, 188))
+            or (combat and Color3.fromRGB(116, 136, 182) or Color3.fromRGB(96, 112, 148))
         local sunsetAmb = isSunrise and Color3.fromRGB(178, 142, 138) or Color3.fromRGB(122, 104, 134)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
         local targetAmb = dayAmb:Lerp(nightAmb, effNight * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
@@ -831,15 +831,15 @@ local function applyAll()
         end
         local ambFloor = f.nightVision
             and (combat
-                and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(118, 128, 154), nightFactor)
-                or Color3.fromRGB(52, 60, 80):Lerp(Color3.fromRGB(64, 76, 104), nightFactor))
+                and Color3.fromRGB(114, 122, 140):Lerp(Color3.fromRGB(136, 148, 174), nightFactor)
+                or Color3.fromRGB(68, 78, 100):Lerp(Color3.fromRGB(88, 102, 134), nightFactor))
             or (combat
-                and Color3.fromRGB(104, 112, 130):Lerp(Color3.fromRGB(86, 102, 140), nightFactor)
-                or Color3.fromRGB(48, 56, 74):Lerp(Color3.fromRGB(44, 54, 78), nightFactor))
+                and Color3.fromRGB(108, 116, 134):Lerp(Color3.fromRGB(104, 120, 158), nightFactor)
+                or Color3.fromRGB(58, 66, 86):Lerp(Color3.fromRGB(64, 76, 104), nightFactor))
         local targetOutAmb = targetAmb
         if dlss5Boost > 0 then
-            local nightAmbLift = Color3.fromRGB(72, 86, 120)
-            local nightOutLift = Color3.fromRGB(122, 138, 178)
+            local nightAmbLift = Color3.fromRGB(94, 108, 144)
+            local nightOutLift = Color3.fromRGB(142, 158, 196)
             if dlss5Mode == "Cinematic" then
                 local cAmb = Color3.fromRGB(40, 48, 64):Lerp(nightAmbLift, nightFactor * 0.50)
                 local cOut = Color3.fromRGB(134, 144, 164):Lerp(nightOutLift, nightFactor * 0.45)
@@ -978,7 +978,7 @@ local function applyAll()
         Fx.bloom.Size = dlss5Boost > 0 and 12 or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
         Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.95 or 3.10) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
-        Fx.cc.Brightness = (combat and 0.00 or -0.02) + (f.nightVision and (nightFactor * 0.04) or 0) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.015 + sunsetFactor * 0.005))
+        Fx.cc.Brightness = (combat and 0.00 or -0.02) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
         Fx.cc.Saturation = math.clamp(satVal, -1, 1)
         local tintCol = p.tint
