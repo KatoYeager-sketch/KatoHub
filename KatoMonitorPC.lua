@@ -1100,19 +1100,26 @@ local FRUIT_TINT_KEYWORDS = {
 
 local function isFruitScreenTint(e)
     if isHakiEffect(e) then return false end
-    if e.Parent == workspace.CurrentCamera then return true end
     local n = string.lower(e.Name or "")
     for i = 1, #FRUIT_TINT_KEYWORDS do
         if n:find(FRUIT_TINT_KEYWORDS[i], 1, true) then return true end
     end
     local okTc, tc = pcall(function() return e.TintColor end)
+    local okCt, ct = pcall(function() return e.Contrast end)
+    local okBr, br = pcall(function() return e.Brightness end)
     if okTc and tc then
+        local isBlueGreenTint = (tc.B > tc.R + 0.08 or tc.G > tc.R + 0.08) and tc.R < 0.95
+        if isBlueGreenTint and (not okCt or math.abs(ct) <= 0.35) and (not okBr or math.abs(br) <= 0.25) then
+            return false
+        end
         local mx = math.max(tc.R, tc.G, tc.B)
         local mn = math.min(tc.R, tc.G, tc.B)
-        if (mx - mn) > 0.25 then return true end
+        if (mx - mn) > 0.35 then return true end
     end
-    local okCt, ct = pcall(function() return e.Contrast end)
     if okCt and type(ct) == "number" and math.abs(ct) > 0.35 then
+        return true
+    end
+    if okBr and type(br) == "number" and math.abs(br) > 0.3 then
         return true
     end
     return false
@@ -1993,14 +2000,10 @@ function LowGfx.deferPlasticCheck(inst)
                     if c == "PointLight" or c == "SpotLight" or c == "SurfaceLight" or c == "Sparkles" then
                         if obj.Enabled then setProp(obj, "Enabled", false) end
                     elseif c == "ParticleEmitter" then
-                        if obj.Rate > 12 then setProp(obj, "Rate", 12) end
-                        if obj.Brightness > 1 then setProp(obj, "Brightness", 1) end
-                        if obj.LightEmission ~= 0 then setProp(obj, "LightEmission", 0) end
-                        if obj.LightInfluence ~= 0 then setProp(obj, "LightInfluence", 0) end
+                        if obj.Rate > 10 then setProp(obj, "Rate", 10) end
+                        if obj.Brightness > 0.35 then setProp(obj, "Brightness", 0.35) end
                     elseif c == "Beam" or c == "Trail" then
-                        if obj.Brightness > 1 then setProp(obj, "Brightness", 1) end
-                        if obj.LightEmission ~= 0 then setProp(obj, "LightEmission", 0) end
-                        if obj.LightInfluence ~= 0 then setProp(obj, "LightInfluence", 0) end
+                        if obj.Brightness > 0.35 then setProp(obj, "Brightness", 0.35) end
                     elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
                         if obj.Material == Enum.Material.ForceField and obj.Transparency < 0.85 then
                             setProp(obj, "Transparency", 0.85)
@@ -2027,17 +2030,13 @@ local function onAdded(inst)
                 State.stripped = State.stripped + 1
             elseif cls == "ParticleEmitter" then
                 Done[inst] = true
-                if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
-                if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
-                if inst.Rate > 12 then setProp(inst, "Rate", 12) end
+                if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+                if inst.Rate > 10 then setProp(inst, "Rate", 10) end
                 LowGfx.PlasticSkillParts[inst] = true
                 State.stripped = State.stripped + 1
             elseif cls == "Beam" or cls == "Trail" then
                 Done[inst] = true
-                if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
-                if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+                if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
                 LowGfx.PlasticSkillParts[inst] = true
                 State.stripped = State.stripped + 1
             elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and not inst.CanCollide and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
@@ -2109,17 +2108,13 @@ local function onAdded(inst)
         elseif cls == "ParticleEmitter" then
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
-                local r = math.min(inst.Rate, 12)
+                local r = math.min(inst.Rate, 10)
                 if burst then
                     pcall(LowGfx.rawSet, inst, "Rate", r)
-                    if inst.LightEmission ~= 0 then pcall(LowGfx.rawSet, inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 0 then pcall(LowGfx.rawSet, inst, "LightInfluence", 0) end
-                    if inst.Brightness > 1 then pcall(LowGfx.rawSet, inst, "Brightness", 1) end
+                    if inst.Brightness > 0.35 then pcall(LowGfx.rawSet, inst, "Brightness", 0.35) end
                 else
                     setProp(inst, "Rate", r)
-                    if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
-                    if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+                    if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
                     LowGfx.PlasticSkillParts[inst] = true
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
@@ -2139,13 +2134,9 @@ local function onAdded(inst)
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
                 if burst then
-                    if inst.LightEmission ~= 0 then pcall(LowGfx.rawSet, inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 0 then pcall(LowGfx.rawSet, inst, "LightInfluence", 0) end
-                    if inst.Brightness > 1 then pcall(LowGfx.rawSet, inst, "Brightness", 1) end
+                    if inst.Brightness > 0.35 then pcall(LowGfx.rawSet, inst, "Brightness", 0.35) end
                 else
-                    if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                    if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
-                    if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+                    if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
                     LowGfx.PlasticSkillParts[inst] = true
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
@@ -3309,15 +3300,11 @@ LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function(
                             if inst.Enabled then setProp(inst, "Enabled", false) end
                             LowGfx.PlasticSkillParts[inst] = true
                         elseif cls == "ParticleEmitter" then
-                            if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                            if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
-                            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
-                            if inst.Rate > 12 then setProp(inst, "Rate", 12) end
+                            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+                            if inst.Rate > 10 then setProp(inst, "Rate", 10) end
                             LowGfx.PlasticSkillParts[inst] = true
                         elseif cls == "Beam" or cls == "Trail" then
-                            if inst.LightEmission ~= 0 then setProp(inst, "LightEmission", 0) end
-                            if inst.LightInfluence ~= 0 then setProp(inst, "LightInfluence", 0) end
-                            if inst.Brightness > 1 then setProp(inst, "Brightness", 1) end
+                            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
                             LowGfx.PlasticSkillParts[inst] = true
                         elseif inst:IsA("BasePart") and not inst:IsA("Terrain") and not inst.CanCollide and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
                             Done[inst] = true
