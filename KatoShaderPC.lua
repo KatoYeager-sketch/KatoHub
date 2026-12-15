@@ -786,7 +786,7 @@ local function applyAll()
             b = math.max(b, 1.95 * dayFactor) + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.18)
             e = e + dlss5Boost * (d5Indoor * 0.14 + nightFactor * 0.20 - 0.12 * dayFactor) - sunDot * 0.06 * dlss5Boost * (1 - d5Indoor * 0.6)
             contrastVal = contrastVal + dlss5Boost * 0.10
-            satVal = satVal + dlss5Boost * 0.04
+            satVal = satVal - dlss5Boost * 0.04
             bloomInt = math.clamp(bloomInt + dlss5Boost * 0.04, 0.10, 0.22)
             bloomThrVal = math.max(1.48, bloomThrVal - dlss5Boost * 0.04)
             raysInt = (raysInt * (1 + dlss5Boost * 0.30)) * (1 - d5Indoor * 0.65)
@@ -796,7 +796,7 @@ local function applyAll()
             b = math.max(b, 2.35 * dayFactor) + dlss5Boost * (d5Indoor * 0.22 + nightFactor * 0.22)
             e = e + dlss5Boost * (d5Indoor * 0.20 + nightFactor * 0.24 - 0.26 * dayFactor) - sunDot * 0.08 * dlss5Boost * (1 - d5Indoor * 0.6)
             contrastVal = contrastVal + dlss5Boost * (combat and 0.16 or 0.20)
-            satVal = satVal + dlss5Boost * 0.06
+            satVal = satVal - dlss5Boost * 0.06
             bloomInt = math.clamp(bloomInt + dlss5Boost * (0.10 + sunDot * 0.04 * (1 - d5Indoor)), 0.14, combat and 0.26 or 0.32)
             bloomThrVal = math.max(1.42, bloomThrVal - dlss5Boost * 0.08)
             raysInt = (raysInt * (1 + dlss5Boost * 0.60) + sunDot * 0.07 * dlss5Boost) * (1 - d5Indoor * 0.65)
@@ -806,7 +806,7 @@ local function applyAll()
             b = math.max(b, 2.15 * dayFactor) + dlss5Boost * (d5Indoor * 0.18 + nightFactor * 0.20)
             e = e + dlss5Boost * (d5Indoor * 0.17 + nightFactor * 0.22 - 0.20 * dayFactor) - sunDot * 0.07 * dlss5Boost * (1 - d5Indoor * 0.6)
             contrastVal = contrastVal + dlss5Boost * (combat and 0.14 or 0.17)
-            satVal = satVal + dlss5Boost * 0.05
+            satVal = satVal - dlss5Boost * 0.05
             bloomInt = math.clamp(bloomInt + dlss5Boost * (0.08 + sunDot * 0.03 * (1 - d5Indoor)), 0.12, combat and 0.24 or 0.28)
             bloomThrVal = math.max(1.45, bloomThrVal - dlss5Boost * 0.06)
             raysInt = (raysInt * (1 + dlss5Boost * 0.45) + sunDot * 0.06 * dlss5Boost) * (1 - d5Indoor * 0.65)
@@ -893,23 +893,23 @@ local function applyAll()
                 or Color3.fromRGB(48, 56, 74):Lerp(Color3.fromRGB(44, 54, 78), nightFactor))
         local targetOutAmb = targetAmb
         if dlss5Boost > 0 then
-            local nightAmbLift = Color3.fromRGB(82, 96, 132)
-            local nightOutLift = Color3.fromRGB(128, 144, 184)
+            local nightAmbLift = Color3.fromRGB(72, 86, 120)
+            local nightOutLift = Color3.fromRGB(122, 138, 178)
             if dlss5Mode == "Cinematic" then
-                local cAmb = Color3.fromRGB(54, 62, 82):Lerp(nightAmbLift, nightFactor * 0.55)
-                local cOut = Color3.fromRGB(142, 152, 172):Lerp(nightOutLift, nightFactor * 0.45)
-                targetAmb = targetAmb:Lerp(cAmb, 0.62 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(cOut, 0.46 * dlss5Boost)
+                local cAmb = Color3.fromRGB(40, 48, 64):Lerp(nightAmbLift, nightFactor * 0.50)
+                local cOut = Color3.fromRGB(134, 144, 164):Lerp(nightOutLift, nightFactor * 0.45)
+                targetAmb = targetAmb:Lerp(cAmb, 0.68 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(cOut, 0.48 * dlss5Boost)
             elseif dlss5Mode == "Natural" then
-                local nAmb = Color3.fromRGB(78, 86, 106):Lerp(nightAmbLift, nightFactor * 0.45)
-                local nOut = Color3.fromRGB(156, 164, 178):Lerp(nightOutLift, nightFactor * 0.35)
-                targetAmb = targetAmb:Lerp(nAmb, 0.42 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(nOut, 0.34 * dlss5Boost)
+                local nAmb = Color3.fromRGB(66, 74, 92):Lerp(nightAmbLift, nightFactor * 0.45)
+                local nOut = Color3.fromRGB(150, 158, 172):Lerp(nightOutLift, nightFactor * 0.35)
+                targetAmb = targetAmb:Lerp(nAmb, 0.46 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(nOut, 0.36 * dlss5Boost)
             else
-                local dAmb = Color3.fromRGB(64, 72, 94):Lerp(nightAmbLift, nightFactor * 0.50)
-                local dOut = Color3.fromRGB(148, 158, 176):Lerp(nightOutLift, nightFactor * 0.40)
-                targetAmb = targetAmb:Lerp(dAmb, 0.52 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(dOut, 0.40 * dlss5Boost)
+                local dAmb = Color3.fromRGB(50, 58, 76):Lerp(nightAmbLift, nightFactor * 0.48)
+                local dOut = Color3.fromRGB(142, 152, 170):Lerp(nightOutLift, nightFactor * 0.40)
+                targetAmb = targetAmb:Lerp(dAmb, 0.58 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(dOut, 0.42 * dlss5Boost)
             end
         end
         if o.Ambient then put(Lighting, "Ambient", floorColor(o.Ambient:Lerp(targetAmb, ambMixVal), ambFloor)) end
@@ -1090,21 +1090,21 @@ local function applyAll()
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = 0.012 * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.14 * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.02 * dlss5Boost
-                    Fx.dlss5CC.TintColor = Color3.fromRGB(254, 254, 255)
+                    Fx.dlss5CC.Brightness = 0.006 * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.15 * dlss5Boost
+                    Fx.dlss5CC.Saturation = -0.14 * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(238, 244, 255) or Color3.fromRGB(255, 250, 242)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = 0.008 * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.05 * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.004 * dlss5Boost
+                    Fx.dlss5CC.Saturation = -0.22 * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
                     Fx.dlss5CC.Contrast = (0.28 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 236, 212) or Color3.fromRGB(246, 250, 255)
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 232, 204) or ((nightFactor > 0.4) and Color3.fromRGB(228, 238, 255) or Color3.fromRGB(255, 246, 234))
                 else
-                    Fx.dlss5CC.Brightness = 0.01 * dlss5Boost
+                    Fx.dlss5CC.Brightness = 0.005 * dlss5Boost
                     Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.02) * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.03 * dlss5Boost
-                    Fx.dlss5CC.TintColor = Color3.fromRGB(250, 252, 255)
+                    Fx.dlss5CC.Saturation = -0.18 * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(234, 242, 255) or Color3.fromRGB(255, 248, 238)
                 end
                 if aiSubmerged > 0.5 then
                     Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45)
@@ -1678,7 +1678,7 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
     elseif mat == Enum.Material.Marble or mat == Enum.Material.Granite then
         targetRef = math.max(baseRef, (0.15 + 0.18 * strength) * mScale)
     elseif mat == Enum.Material.SmoothPlastic then
-        targetRef = math.max(baseRef, (0.08 + 0.10 * strength) * mScale)
+        targetRef = State.dlss5FullReflect and math.max(baseRef, (0.08 + 0.10 * strength) * mScale) or math.max(baseRef, 0.02 * strength)
     elseif mat == Enum.Material.Slate or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Cobblestone or mat == Enum.Material.Pavement then
         targetRef = math.max(baseRef, (0.05 + 0.07 * strength) * mScale)
     elseif State.dlss5FullReflect then
