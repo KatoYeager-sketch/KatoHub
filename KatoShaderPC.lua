@@ -421,7 +421,7 @@ end
 
 local function muteBlur()
     for _, e in ipairs(Lighting:GetChildren()) do
-        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") then
+        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays") or (e:IsA("ColorCorrectionEffect") and e.Name ~= "KATO_CC" and e.Name ~= "KATO_DLSS5_CC") then
             if not Orig[e] then
                 backup(e, { "Enabled" })
             end
@@ -834,7 +834,7 @@ local function applyAll()
             e = e + 0.14
             satVal = satVal + 0.08
         end
-        bloomThrVal = math.max(bloomThrVal, 1.72 + aiBright * 0.22 * dlss5Boost + aiFlash * 0.30)
+        bloomThrVal = math.max(bloomThrVal, 2.45 + aiBright * 0.25 * dlss5Boost + aiFlash * 0.35)
         if aiFlash > 0 then
             bloomInt = bloomInt * (1 - aiFlash * 0.24)
         end
@@ -1043,9 +1043,9 @@ local function applyAll()
 
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.18) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.22 or 0.18) or 0.28)
-        Fx.bloom.Size = math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 1.72 or 1.78) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.16) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.16 or 0.13) or 0.28)
+        Fx.bloom.Size = dlss5Boost > 0 and 12 or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 18) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 24)
+        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.40 or 2.55) or (combat and 1.48 or 1.44), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.50) or bloomThrVal)
 
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (f.nightVision and (nightFactor * 0.04) or 0) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.015 + sunsetFactor * 0.005))
@@ -1119,8 +1119,8 @@ local function applyAll()
         end
 
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.12 or 0.09) or (combat and 0.14 or 0.26))
-        Fx.rays.Spread = dlss5Boost > 0 and 0.42 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
+        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.07 or 0.05) or (combat and 0.14 or 0.26))
+        Fx.rays.Spread = dlss5Boost > 0 and 0.28 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
 
         local useAA = (not combat) and ((f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08)) or (dlss5Boost > 0 and dlss5Mode ~= "Natural"))
         Fx.dof.Enabled = useAA
@@ -1185,7 +1185,7 @@ local function applyAll()
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
                 put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20) * altHazeMult, 0, 10.0))
-                put(Fx.atm, "Glare", f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare + (dlss5Boost > 0 and (0.02 + (Fx.dlss5SunDot or 0) * 0.04) * dlss5Boost * (1 - rtBlocked * 0.75) or 0)) * futureMult, 0, dlss5Boost > 0 and 0.08 or 0.12) or 0.01)
+                put(Fx.atm, "Glare", (dlss5Boost > 0) and (sunsetFactor > 0.1 and (0.04 * sunsetFactor) or 0) or (f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult, 0, 0.12) or 0.01))
             else
                 local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.65 + sunsetFactor * 0.02, 0, 1)
                 local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.35 + cfg.atmDensity * 3.4) + sunsetFactor * 0.20, 0, 10.0)
