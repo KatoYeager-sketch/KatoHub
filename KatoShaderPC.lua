@@ -1749,19 +1749,21 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
                 local maxC, minC = math.max(r, g, b), math.min(r, g, b)
                 local sat = maxC - minC
                 local targetMat = Enum.Material.Concrete
-                if g > r * 1.10 and g > b * 1.10 and sz.Y <= math.max(sz.X, sz.Z) * 0.65 then
+                if g > r * 1.12 and g > b * 1.12 and sz.Y <= math.max(sz.X, sz.Z) * 0.65 then
                     targetMat = Enum.Material.Grass
-                elseif r > g * 1.12 and r > b * 1.15 then
-                    targetMat = (math.max(sz.X, sz.Z) >= sz.Y * 2.4) and Enum.Material.WoodPlanks or Enum.Material.Wood
-                elseif maxC > 0.80 and sat < 0.16 then
-                    targetMat = (sz.X >= 8 and sz.Z >= 8 and sz.Y <= 4) and Enum.Material.Marble or Enum.Material.Limestone
-                elseif sat < 0.16 and maxC < 0.44 then
+                elseif r > g * 1.14 and r > b * 1.18 then
+                    if maxC > 0.72 and sat < 0.35 then
+                        targetMat = Enum.Material.Sand
+                    else
+                        targetMat = (math.max(sz.X, sz.Z) >= sz.Y * 2.4) and Enum.Material.WoodPlanks or Enum.Material.Wood
+                    end
+                elseif sat < 0.16 and maxC < 0.42 then
                     targetMat = Enum.Material.Slate
-                elseif sz.X >= 10 and sz.Z >= 10 and sz.Y >= 4 then
-                    targetMat = Enum.Material.Rock
+                elseif maxC > 0.82 and sat < 0.14 and sz.X >= 8 and sz.Z >= 8 and sz.Y <= 3 then
+                    targetMat = Enum.Material.Marble
                 end
                 pcall(rawSet, inst, "Material", targetMat)
-                targetRef = (targetMat == Enum.Material.Marble and fullRef) and 0.04 or 0
+                targetRef = (targetMat == Enum.Material.Marble and fullRef) and 0.03 or 0
             else
                 targetRef = baseRef
             end
@@ -1791,16 +1793,7 @@ function Fx.applyDlss5Materials(delaySec)
         Fx.restoreDlss5Materials()
         return
     end
-    if State.dlss5PbrReal then
-        if Fx.origUse2022 == nil then
-            local okU, curU = pcall(rawGet, MaterialService, "Use2022Materials")
-            if okU then Fx.origUse2022 = curU end
-        end
-        pcall(rawSet, MaterialService, "Use2022Materials", true)
-    elseif Fx.origUse2022 ~= nil then
-        pcall(rawSet, MaterialService, "Use2022Materials", Fx.origUse2022)
-        Fx.origUse2022 = nil
-    end
+
     local myTok = Fx.dlss5Token
     local presetMult = (State.dlss5Preset == "Cinematic" and 1.25) or (State.dlss5Preset == "Natural" and 0.55) or 1.0
     local strength = math.clamp((State.dlss5Strength or 0.75) * presetMult, 0.1, 1.15)
