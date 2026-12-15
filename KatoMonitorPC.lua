@@ -1456,6 +1456,7 @@ end
 LowGfx.GLOW_MATERIALS = { [Enum.Material.Neon] = true, [Enum.Material.ForceField] = true, [Enum.Material.Glass] = true }
 
 LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
+LowGfx.PlasticSkillParts = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
     local curMat = inst.Material
@@ -1479,6 +1480,16 @@ function LowGfx.plasticize(inst, mat, sc)
         end
     end
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
+    local isSkillFx = State.plasticSkills and not inst.CanCollide and not LowGfx.isTransformPart(inst) and charModel(inst) == nil
+    if isSkillFx then
+        LowGfx.PlasticSkillParts[inst] = true
+        if inst:IsA("MeshPart") and inst.TextureID ~= "" then
+            setProp(inst, "TextureID", "", sc)
+        end
+        if (wasGlow or inst.Transparency < 0.65) then
+            setProp(inst, "Transparency", math.max(inst.Transparency, 0.65), sc)
+        end
+    end
     if wasGlow or State.plasticSkills then
         if wasGlow and (not inst.CanCollide or charModel(inst) ~= nil) then
             local h, sat, v = inst.Color:ToHSV()
@@ -1789,9 +1800,14 @@ end
 function LowGfx.switchMode(newMode)
     if newMode ~= "Combat" and newMode ~= "Scenery" then return end
     if newMode == State.mode then return end
+    if State.modeSettings then
+        State.modeSettings[State.mode] = { lowGfx = State.lowGfx and true or false, graySky = State.graySky and true or false }
+    end
     State.mode = newMode
-    for _, m in ipairs({ "Combat", "Scenery" }) do
-        State.modeSettings[m] = { lowGfx = State.lowGfx and true or false, graySky = State.graySky and true or false }
+    local target = State.modeSettings and State.modeSettings[newMode]
+    if target then
+        if target.graySky ~= State.graySky then setGraySky(target.graySky) end
+        if LowGfx.setLowGfx and target.lowGfx ~= State.lowGfx then LowGfx.setLowGfx(target.lowGfx) end
     end
     if not (LowGfx.active and State.enabled) then return end
     LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 3)
@@ -1993,7 +2009,24 @@ function LowGfx.deferPlasticCheck(inst)
 end
 
 local function onAdded(inst)
-    if not LowGfx.active then return end
+    if not LowGfx.active then
+        if State.enabled and State.plasticSkills and inst:IsA("BasePart") and not inst.CanCollide and inst.Transparency < 0.9 and not isSelfBodyPart(inst) then
+            Done[inst] = true
+            Counted[inst] = true
+            State.parts = State.parts + 1
+            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+            if (wasGlow or inst.Transparency < 0.65) and not LowGfx.isTransformPart(inst) and charModel(inst) == nil then
+                setProp(inst, "Transparency", math.max(inst.Transparency, 0.65))
+            end
+            LowGfx.PlasticSkillParts[inst] = true
+        end
+        return
+    end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
     local wasPooled = Done[inst] or Counted[inst]
@@ -2117,10 +2150,16 @@ local function onAdded(inst)
             Done[inst] = true
             Counted[inst] = true
             State.parts = State.parts + 1
+            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+            if (wasGlow or inst.Transparency < 0.65) and not LowGfx.isTransformPart(inst) and charModel(inst) == nil then
+                setProp(inst, "Transparency", math.max(inst.Transparency, 0.65))
+            end
+            LowGfx.PlasticSkillParts[inst] = true
             LowGfx.forceProp = prevForce
             return
         end
@@ -2227,16 +2266,13 @@ local function stopLow(immediate)
     restoreAllMods(immediate)
     pcall(restoreRobloxGfxLevel)
     if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
-    State.gfxLevel = "AUTO"
     State.stripped, State.faint, State.parts = 0, 0, 0
 end
 
 local function setLowGfx(on)
     State.lowGfx = on and true or false
-    if State.modeSettings then
-        for _, m in ipairs({ "Combat", "Scenery" }) do
-            if State.modeSettings[m] then State.modeSettings[m].lowGfx = State.lowGfx end
-        end
+    if State.modeSettings and State.modeSettings[State.mode] then
+        State.modeSettings[State.mode].lowGfx = State.lowGfx
     end
     if State.lowGfx and State.enabled then
         startLow()
@@ -2246,6 +2282,7 @@ local function setLowGfx(on)
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
+LowGfx.setLowGfx = setLowGfx
 
 local function applyEnabled(on)
     State.enabled = on and true or false
@@ -3079,12 +3116,20 @@ saveSettings = function()
         levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
         uiScaleMain = State.uiScaleMain,
         mode = State.mode,
+        modeSettings = State.modeSettings,
+        autoLoad = State.autoLoad,
+        lowGfx = State.lowGfx,
+        graySky = State.graySky,
+        plasticSkills = State.plasticSkills,
+        gfxLevel = State.gfxLevel,
+        render3d = State.render3d,
+        enabled = State.enabled,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
         ENV.BF_Monitor_SavedConfig = encoded
         if type(writefile) == "function" then
-            task.defer(pcall, writefile, CONFIG.SAVE_FILE, encoded)
+            pcall(writefile, CONFIG.SAVE_FILE, encoded)
         end
         State.saveStatusUntil = tick() + 1.8
     end
@@ -3092,7 +3137,6 @@ saveSettings = function()
 end
 
 function LowGfx.loadSavedSettings()
-pcall(fit)
     local raw = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         local okExists, exists = pcall(isfile, CONFIG.SAVE_FILE)
@@ -3134,13 +3178,37 @@ pcall(fit)
     if tonumber(data.uiScaleMain) then
         State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
     end
+    if type(data.modeSettings) == "table" then
+        for _, m in ipairs({ "Combat", "Scenery" }) do
+            if type(data.modeSettings[m]) == "table" and State.modeSettings[m] then
+                if type(data.modeSettings[m].lowGfx) == "boolean" then State.modeSettings[m].lowGfx = data.modeSettings[m].lowGfx end
+                if type(data.modeSettings[m].graySky) == "boolean" then State.modeSettings[m].graySky = data.modeSettings[m].graySky end
+            end
+        end
+    end
+    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if type(data.lowGfx) == "boolean" then State.lowGfx = data.lowGfx end
+    if type(data.graySky) == "boolean" then State.graySky = data.graySky end
+    if type(data.plasticSkills) == "boolean" then State.plasticSkills = data.plasticSkills end
+    if type(data.render3d) == "boolean" then State.render3d = data.render3d end
+    if type(data.enabled) == "boolean" then State.enabled = data.enabled end
+    if type(data.gfxLevel) == "string" or type(data.gfxLevel) == "number" then State.gfxLevel = data.gfxLevel end
+    if State.modeSettings and State.modeSettings[State.mode] then
+        State.modeSettings[State.mode].lowGfx = State.lowGfx
+        State.modeSettings[State.mode].graySky = State.graySky
+    end
+    if fit then pcall(fit) end
 end
 
 LowGfx.levelBoxes = {}
 LowGfx.fpsBox = nil
 
 function LowGfx.actReset()
-    applyEnabled(false)
+    State.enabled = false
+    State.overSince = nil
+    Clean.active = false
+    stopLow(true)
+    LowGfx.PlasticSkillParts = setmetatable({}, { __mode = "k" })
     setGraySky(false)
     State.level = CONFIG.DEFAULT_LEVEL
     State.fpsMode = CONFIG.DEFAULT_FPS_MODE
@@ -3153,6 +3221,7 @@ function LowGfx.actReset()
     State.stripped, State.faint, State.parts = 0, 0, 0
     State.lowGfx = false
     State.plasticSkills = false
+    State.autoLoad = false
     State.uiScaleMain = 1
     State.mode = "Combat"
     State.modeSettings = {
@@ -3166,9 +3235,11 @@ function LowGfx.actReset()
     for key, box in pairs(LowGfx.levelBoxes) do box.Text = tostring(State.levels[key]) end
     place(main, CONFIG.START_POS.X.Offset, CONFIG.START_POS.Y.Offset)
     place(mini, CONFIG.MINI_POS.X.Offset, CONFIG.MINI_POS.Y.Offset)
+    if fit then pcall(fit) end
     LowGfx.setHidden(false)
     setRender3D(true)
     applyEnabled(true)
+    if saveSettings then pcall(saveSettings) end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
@@ -3184,8 +3255,48 @@ LowGfx.btnMode = makeButton("", 0, 168, 142, 38, LowGfx.actMode)
 LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, LowGfx.startModeScan)
 LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function()
     State.plasticSkills = not State.plasticSkills
-    if LowGfx.active and State.enabled then
-        if State.plasticSkills then
+    if State.plasticSkills then
+        if State.enabled then
+            if LowGfx.active then
+                Done = setmetatable({}, { __mode = "k" })
+                Counted = setmetatable({}, { __mode = "k" })
+                sweep()
+            else
+                task.spawn(function()
+                    for _, inst in ipairs(workspace:GetDescendants()) do
+                        if not State.plasticSkills or not State.enabled then break end
+                        if inst:IsA("BasePart") and not inst.CanCollide and inst.Transparency < 0.9 and not isSelfBodyPart(inst) then
+                            Done[inst] = true
+                            Counted[inst] = true
+                            State.parts = State.parts + 1
+                            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+                            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
+                            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+                            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+                            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+                            if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+                            if (wasGlow or inst.Transparency < 0.65) and not LowGfx.isTransformPart(inst) and charModel(inst) == nil then
+                                setProp(inst, "Transparency", math.max(inst.Transparency, 0.65))
+                            end
+                            LowGfx.PlasticSkillParts[inst] = true
+                        end
+                    end
+                end)
+            end
+        end
+    else
+        if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
+        for inst in pairs(LowGfx.PlasticSkillParts) do
+            local props = Mods[inst]
+            if props then
+                pcall(restoreOneMod, inst, props)
+                Mods[inst] = nil
+            end
+            Done[inst] = nil
+            Counted[inst] = nil
+        end
+        LowGfx.PlasticSkillParts = setmetatable({}, { __mode = "k" })
+        if LowGfx.active and State.enabled then
             Done = setmetatable({}, { __mode = "k" })
             Counted = setmetatable({}, { __mode = "k" })
             sweep()
@@ -3237,6 +3348,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
+        if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
     end)
     local box = new("TextBox", {
         Position = UDim2.fromOffset(x, 510), Size = UDim2.fromOffset(94, 34),
@@ -3597,8 +3709,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local rc = r >= th and LowGfx.RED or LowGfx.GREEN
             local pg = currentPing()
             local pc = pg < 100 and LowGfx.GREEN or (pg < 200 and LowGfx.YELLOW or LowGfx.RED)
-            LowGfx.fpsHud.Text = ("FPS: %s | RAM(%s): %s | PING: %s"):format(
+            local hudTxt = ("FPS: %s | RAM(%s): %s | PING: %s"):format(
                 col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d MB"):format(r)), col(pc, ("%d ms"):format(pg)))
+            if hudTxt ~= LowGfx.lastHudTxt then
+                LowGfx.lastHudTxt = hudTxt
+                LowGfx.fpsHud.Text = hudTxt
+            end
         end
     end
 
