@@ -166,9 +166,10 @@ local State = {
     dlss5Strength = 0.75,
     dlss5Material = true,
     dlss5FullReflect = false,
-    dlss5RayTrace = true,
-    aiParticles = true,
-    aiRimLight = true,
+    dlss5RayTrace = false,
+    dlss5AiAuto = false,
+    aiParticles = false,
+    aiRimLight = false,
     dlss5Lighting = true,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
@@ -769,19 +770,21 @@ local function applyAll()
     local aiSubmerged = 0
     local aiMapType = "Balanced"
     if dlss5Boost > 0 then
-        Fx.dlss5Probe(combat and 42 or 38)
-        d5Indoor = Fx.dlss5Indoor or 0
-        local sunDot = Fx.dlss5SunDot or 0
+        if State.dlss5AiAuto then
+            Fx.dlss5Probe(combat and 42 or 38)
+            d5Indoor = Fx.dlss5Indoor or 0
+            aiWater = Fx.aiWater or 0
+            aiBright = Fx.aiBrightSurface or 0
+            aiFoliage = Fx.aiFoliage or 0
+            aiFocus = Fx.aiFocusDist or 120
+            aiAlt = Fx.aiAltFactor or 0
+            aiSunElev = Fx.aiSunElev or 0.5
+            aiFlash = Fx.aiSkillFlash or 0
+            aiSubmerged = Fx.aiSubmerged or 0
+            aiMapType = Fx.aiMapType or "Balanced"
+        end
+        local sunDot = State.dlss5AiAuto and (Fx.dlss5SunDot or 0) or 0
         d5FpsScale = Fx.dlss5FpsScale or 1
-        aiWater = Fx.aiWater or 0
-        aiBright = Fx.aiBrightSurface or 0
-        aiFoliage = Fx.aiFoliage or 0
-        aiFocus = Fx.aiFocusDist or 120
-        aiAlt = Fx.aiAltFactor or 0
-        aiSunElev = Fx.aiSunElev or 0.5
-        aiFlash = Fx.aiSkillFlash or 0
-        aiSubmerged = Fx.aiSubmerged or 0
-        aiMapType = Fx.aiMapType or "Balanced"
         if dlss5Mode == "Natural" then
             b = math.clamp(b, 1.25, 1.58) + dlss5Boost * (d5Indoor * 0.16 + nightFactor * 0.16)
             e = e + dlss5Boost * (d5Indoor * 0.14 + nightFactor * 0.18 - 0.08 * dayFactor) - sunDot * 0.10 * dlss5Boost * (1 - d5Indoor * 0.6)
@@ -817,9 +820,9 @@ local function applyAll()
 
     local rtBlocked = (dlss5Boost > 0 and State.dlss5RayTrace) and (Fx.rtSunBlocked or 0) or 0
     local rtBounce = (dlss5Boost > 0 and State.dlss5RayTrace) and Fx.rtBounceColor or nil
-    if closeZoom > 0 then
-        b = b + closeZoom * 0.12
-        e = e + closeZoom * 0.16
+    if State.dlss5AiAuto and closeZoom > 0 then
+        b = b + closeZoom * 0.10
+        e = e + closeZoom * 0.14
     end
     if dlss5Boost > 0 then
         e = e - aiBright * 0.10 * dlss5Boost + aiFoliage * 0.03 * dlss5Boost + rtBlocked * 0.05 * dlss5Boost
@@ -1512,11 +1515,13 @@ function Fx.dlss5Probe(fpsMin)
         Fx.aiWaterRayParams.FilterDescendantsInstances = filterList
 
         local okU, hitU = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 68, 0), Fx.dlss5RayParams) end)
-        if okU and hitU and hitU.Instance then indoor = indoor + 0.50 end
-        local okL, hitL = pcall(function() return workspace:Raycast(camPos, Vector3.new(-28, 52, 0), Fx.dlss5RayParams) end)
-        if okL and hitL and hitL.Instance then indoor = indoor + 0.25 end
-        local okR, hitR = pcall(function() return workspace:Raycast(camPos, Vector3.new(28, 52, 0), Fx.dlss5RayParams) end)
-        if okR and hitR and hitR.Instance then indoor = indoor + 0.25 end
+        if okU and hitU and hitU.Instance then
+            indoor = 0.70
+            local okL, hitL = pcall(function() return workspace:Raycast(camPos, Vector3.new(-18, 48, 0), Fx.dlss5RayParams) end)
+            if okL and hitL and hitL.Instance then indoor = indoor + 0.15 end
+            local okR, hitR = pcall(function() return workspace:Raycast(camPos, Vector3.new(18, 48, 0), Fx.dlss5RayParams) end)
+            if okR and hitR and hitR.Instance then indoor = indoor + 0.15 end
+        end
 
         local okD, hitD = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, -45, 0), Fx.aiWaterRayParams) end)
         if okD and hitD then
@@ -2034,7 +2039,7 @@ local startMainLoop
 track(RunService.Heartbeat:Connect(function()
     if not alive then return end
     hbFrames = hbFrames + 1
-    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
+    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
         local cam = workspace.CurrentCamera
         if cam then
             local camCF = cam.CFrame
@@ -2059,7 +2064,7 @@ track(RunService.Heartbeat:Connect(function()
             Fx.aiAirPart.CFrame = CFrame.new(cam.CFrame.Position + cam.CFrame.LookVector * 12)
         end
     end
-    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
+    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
         local curE = tonumber(Lighting.ExposureCompensation) or Fx.aiTargetExposure
         if math.abs(Fx.aiTargetExposure - curE) > 0.005 then
             pcall(rawSet, Lighting, "ExposureCompensation", curE + (Fx.aiTargetExposure - curE) * 0.16)
@@ -2526,6 +2531,7 @@ saveGraphicsSettings = function()
         dlss5Material = State.dlss5Material,
         dlss5FullReflect = State.dlss5FullReflect,
         dlss5RayTrace = State.dlss5RayTrace,
+        dlss5AiAuto = State.dlss5AiAuto,
         aiParticles = State.aiParticles,
         aiRimLight = State.aiRimLight,
         dlss5Lighting = State.dlss5Lighting,
@@ -2578,6 +2584,7 @@ pcall(fit)
     if type(data.dlss5Material) == "boolean" then State.dlss5Material = data.dlss5Material end
     if type(data.dlss5FullReflect) == "boolean" then State.dlss5FullReflect = data.dlss5FullReflect end
     if type(data.dlss5RayTrace) == "boolean" then State.dlss5RayTrace = data.dlss5RayTrace end
+    if type(data.dlss5AiAuto) == "boolean" then State.dlss5AiAuto = data.dlss5AiAuto end
     if type(data.aiParticles) == "boolean" then State.aiParticles = data.aiParticles end
     if type(data.aiRimLight) == "boolean" then State.aiRimLight = data.aiRimLight end
     if type(data.dlss5Lighting) == "boolean" then State.dlss5Lighting = data.dlss5Lighting end
@@ -2738,6 +2745,14 @@ end
 
 function Fx.actDlss5RayTrace()
     State.dlss5RayTrace = not State.dlss5RayTrace
+    if State.enabled and State.dlss5 then
+        pcall(applyAll)
+    end
+    refreshUI()
+end
+
+function Fx.actDlss5AiAuto()
+    State.dlss5AiAuto = not State.dlss5AiAuto
     if State.enabled and State.dlss5 then
         pcall(applyAll)
     end
@@ -2981,7 +2996,7 @@ local sceneryStepDefs = {
 }
 
 do
-    local cardDlss5 = makeCard(scroll, 3, 286)
+    local cardDlss5 = makeCard(scroll, 3, 324)
     Fx.cardDlss5Ref = cardDlss5
     new("TextLabel", {
         Position = UDim2.fromOffset(12, 8),
@@ -3058,8 +3073,9 @@ do
     end
     Fx.btnAiParticles = makeActionButton(cardDlss5, "", 10, 220, 189, 32, C.btn, Fx.actAiParticles, 12)
     Fx.btnAiRim = makeActionButton(cardDlss5, "", 205, 220, 189, 32, C.btn, Fx.actAiRimLight, 12)
+    Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 256, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
     Fx.lblAiStatus = new("TextLabel", {
-        Position = UDim2.fromOffset(10, 256),
+        Position = UDim2.fromOffset(10, 294),
         Size = UDim2.fromOffset(384, 22),
         BackgroundTransparency = 1,
         Font = FONT_MAIN,
@@ -3687,8 +3703,8 @@ refreshStats = function()
     end
     if main and not main.Visible then return end
     if Fx.lblAiStatus then
-        if not (State.enabled and State.dlss5) then
-            Fx.lblAiStatus.Text = "AI: Đang tắt (Bật DLSS 5 để kích hoạt)"
+        if not (State.enabled and State.dlss5 and State.dlss5AiAuto) then
+            Fx.lblAiStatus.Text = "AI Thích ứng: OFF (Ánh sáng cố định, bấm ON để tự động)"
         else
             local envTxt = (Fx.aiSubmerged or 0) > 0.5 and "Dưới nước"
                 or ((Fx.dlss5Indoor or 0) >= 0.5 and "Trong nhà"
@@ -3842,6 +3858,10 @@ refreshUI = function()
         Fx.btnAiRim.Text = "Viền sáng 3D: " .. (State.aiRimLight and "ON" or "OFF")
         Fx.btnAiRim.BackgroundColor3 = State.aiRimLight and C.on or C.off
     end
+    if Fx.btnDlss5AiAuto then
+        Fx.btnDlss5AiAuto.Text = "AI Thích ứng (Auto Bối cảnh): " .. (State.dlss5AiAuto and "ON" or "OFF")
+        Fx.btnDlss5AiAuto.BackgroundColor3 = State.dlss5AiAuto and C.on or C.off
+    end
     Fx.btnDlss5Light.Text = "Ánh sáng GI: " .. (State.dlss5Lighting and "ON" or "OFF")
     Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.off
     if not Fx.dlss5Box:IsFocused() then
@@ -3888,9 +3908,11 @@ startMainLoop = function()
                 pcall(applyTech)
             end
             if State.enabled and State.dlss5 and State.dlss5Lighting then
-                local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
-                if okP and changed then
-                    pcall(applyAll)
+                if State.dlss5AiAuto then
+                    local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
+                    if okP and changed then
+                        pcall(applyAll)
+                    end
                 end
                 if tickCount % 3 == 0 then
                     pcall(Fx.updateLocalLightShadows)
