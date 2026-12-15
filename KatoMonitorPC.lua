@@ -628,16 +628,21 @@ local function setGraySky(on)
                 end
         end
         pcall(grayStep)
-        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
-            if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
-            local nowC = os.clock()
-            if nowC - lastCacheScan >= 1.5 then
-                lastCacheScan = nowC
-                refreshGrayCache()
+        task.spawn(function()
+            while alive and State.graySky and myGrayToken == LowGfx.grayLoopToken do
+                task.wait(0.5)
+                if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken then break end
+                if not LowGfx.grayUpdating then
+                    local nowC = os.clock()
+                    if nowC - lastCacheScan >= 2.0 then
+                        lastCacheScan = nowC
+                        refreshGrayCache()
+                    end
+                    LowGfx.grayUpdating = true
+                    pcall(grayStep)
+                    LowGfx.grayUpdating = false
+                end
             end
-            LowGfx.grayUpdating = true
-            pcall(grayStep)
-            LowGfx.grayUpdating = false
         end)
     else
         restoreAllGraySky()
@@ -1502,7 +1507,7 @@ function LowGfx.plasticize(inst, mat, sc)
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1), sc)
             end
         end
-        if (not inst.CanCollide) or (State.plasticSkills and charModel(inst) ~= nil) then
+        if (not inst.CanCollide and wasGlow) or (State.plasticSkills and charModel(inst) ~= nil) then
             LowGfx.lockPlastic(inst)
         end
     end
@@ -1530,6 +1535,7 @@ function LowGfx.isTransformPart(inst, cmOpt)
         if c and inst:IsDescendantOf(c) then cm = c end
     end
     if not cm then
+        if inst.Anchored and inst.CanCollide then return false end
         if nameHasKeyword(inst.Name, LowGfx.SKILL_FX_KEYWORDS) then return false end
         local p = inst.Parent
         local hitKw = nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS)
@@ -1902,26 +1908,26 @@ local function processQueue()
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > 0.025) then
-        budgetTime = 0.0003
-        itemBudget = 6
-        sweepBudget = 4
+        budgetTime = 0.00025
+        itemBudget = 5
+        sweepBudget = 3
     elseif curFps >= 90 then
-        budgetTime = 0.0008
-        itemBudget = 28
-        sweepBudget = 16
+        budgetTime = 0.00055
+        itemBudget = 18
+        sweepBudget = 10
     elseif curFps >= 50 then
-        budgetTime = 0.0009
-        itemBudget = 28
-        sweepBudget = 16
+        budgetTime = 0.00055
+        itemBudget = 16
+        sweepBudget = 10
     else
-        budgetTime = 0.0007
-        itemBudget = 20
-        sweepBudget = 12
+        budgetTime = 0.00045
+        itemBudget = 12
+        sweepBudget = 8
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = (curFps > 0 and curFps < 30) and 0.0009 or 0.0016
-        itemBudget = 75
-        sweepBudget = 40
+        budgetTime = (curFps > 0 and curFps < 30) and 0.0005 or 0.00085
+        itemBudget = 32
+        sweepBudget = 18
     else
         if camMoving then
             sweepBudget = math.min(sweepBudget, 8)
@@ -2043,15 +2049,15 @@ local function onAdded(inst)
                 Done[inst] = true
                 Counted[inst] = true
                 State.parts = State.parts + 1
-                local wasForceField = (inst.Material == Enum.Material.ForceField)
-                if wasForceField and inst.Transparency < 0.85 then
+                local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+                if inst.Material == Enum.Material.ForceField and inst.Transparency < 0.85 then
                     setProp(inst, "Transparency", 0.85)
                 end
                 if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
                 if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
                 if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
                 if inst.CastShadow then setProp(inst, "CastShadow", false) end
-                LowGfx.lockPlastic(inst)
+                if wasGlow then LowGfx.lockPlastic(inst) end
                 LowGfx.PlasticSkillParts[inst] = true
             end
         end
@@ -2180,15 +2186,15 @@ local function onAdded(inst)
             Done[inst] = true
             Counted[inst] = true
             State.parts = State.parts + 1
-            local wasForceField = (inst.Material == Enum.Material.ForceField)
-            if wasForceField and inst.Transparency < 0.85 then
+            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+            if inst.Material == Enum.Material.ForceField and inst.Transparency < 0.85 then
                 setProp(inst, "Transparency", 0.85)
             end
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            LowGfx.lockPlastic(inst)
+            if wasGlow then LowGfx.lockPlastic(inst) end
             LowGfx.PlasticSkillParts[inst] = true
             LowGfx.forceProp = prevForce
             return
@@ -3293,8 +3299,15 @@ LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function(
                 sweep()
             else
                 task.spawn(function()
-                    for _, inst in ipairs(workspace:GetDescendants()) do
+                    local desc = workspace:GetDescendants()
+                    local t0 = os.clock()
+                    for i = 1, #desc do
                         if not State.plasticSkills or not State.enabled then break end
+                        if i % 80 == 0 and (os.clock() - t0) >= 0.001 then
+                            task.wait()
+                            t0 = os.clock()
+                        end
+                        local inst = desc[i]
                         local cls = inst.ClassName
                         if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" then
                             if inst.Enabled then setProp(inst, "Enabled", false) end
@@ -3310,15 +3323,15 @@ LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function(
                             Done[inst] = true
                             Counted[inst] = true
                             State.parts = State.parts + 1
-                            local wasForceField = (inst.Material == Enum.Material.ForceField)
-                            if wasForceField and inst.Transparency < 0.85 then
+                            local wasGlow = LowGfx.GLOW_MATERIALS[inst.Material]
+                            if inst.Material == Enum.Material.ForceField and inst.Transparency < 0.85 then
                                 setProp(inst, "Transparency", 0.85)
                             end
                             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
                             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
                             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
                             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-                            LowGfx.lockPlastic(inst)
+                            if wasGlow then LowGfx.lockPlastic(inst) end
                             LowGfx.PlasticSkillParts[inst] = true
                         end
                     end
@@ -3702,7 +3715,7 @@ LowGfx.GREEN, LowGfx.RED, LowGfx.YELLOW, LowGfx.GRAY, LowGfx.BLUE = "#4ade80", "
 
 LowGfx.lastInfoRendered = ""
 LowGfx.refreshUI = function(ram, threshold, extRam)
-    local r = ram or currentRam()
+    local r = ram or LowGfx.lastRam or currentRam()
     local key = State.level
     local th = threshold or State.levels[key]
 
