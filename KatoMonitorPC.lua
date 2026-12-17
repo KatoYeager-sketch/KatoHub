@@ -313,7 +313,8 @@ local enforceGraySkyObjects
 
 local function applyGrayToSkyObj(sky)
     if not sky or not sky:IsA("Sky") or sky == LowGfx.GrayCreatedSky then return end
-    if not LowGfx.GraySkyOrig[sky] then
+    local firstCapture = not LowGfx.GraySkyOrig[sky]
+    if firstCapture then
         local t = {}
         for _, prop in ipairs(CONFIG.SKY_GRAY_PROPS) do
             local ok, val = pcall(function() return sky[prop] end)
@@ -323,13 +324,15 @@ local function applyGrayToSkyObj(sky)
     end
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
-    local tex = getGraySkyAsset()
-    if tex ~= "" then
-        for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-            pcall(function() sky[face] = tex end)
+    if firstCapture then
+        local tex = getGraySkyAsset()
+        if tex ~= "" then
+            for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                pcall(function() sky[face] = tex end)
+            end
         end
+        pcall(function() LowGfx.GraySkyAppliedTex[sky] = sky.SkyboxBk end)
     end
-    pcall(function() LowGfx.GraySkyAppliedTex[sky] = sky.SkyboxBk end)
 end
 
 local function applyGrayToAtmosphere(atm)
@@ -344,9 +347,9 @@ local function applyGrayToAtmosphere(atm)
     end
     local hasTex = getGraySkyAsset() ~= ""
     pcall(function()
-        atm.Density = hasTex and 0 or 0.45
+        atm.Density = hasTex and 0.18 or 0.45
         atm.Offset = 0
-        atm.Haze = hasTex and 0 or 2.2
+        atm.Haze = hasTex and 0.8 or 2.2
         atm.Glare = 0
         atm.Color = Color3.fromRGB(108, 110, 114)
         atm.Decay = Color3.fromRGB(92, 94, 98)
@@ -400,9 +403,9 @@ enforceGraySkyObjects = function()
             if child == LowGfx.GrayCreatedAtm then
                 local hasTex = getGraySkyAsset() ~= ""
                 pcall(function()
-                    child.Density = hasTex and 0 or 0.45
+                    child.Density = hasTex and 0.18 or 0.45
                     child.Offset = 0
-                    child.Haze = hasTex and 0 or 2.2
+                    child.Haze = hasTex and 0.8 or 2.2
                     child.Glare = 0
                     child.Color = Color3.fromRGB(108, 110, 114)
                     child.Decay = Color3.fromRGB(92, 94, 98)
@@ -416,9 +419,9 @@ enforceGraySkyObjects = function()
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
         local hasTex = getGraySkyAsset() ~= ""
-        a.Density = hasTex and 0 or 0.45
+        a.Density = hasTex and 0.18 or 0.45
         a.Offset = 0
-        a.Haze = hasTex and 0 or 2.2
+        a.Haze = hasTex and 0.8 or 2.2
         a.Glare = 0
         a.Color = Color3.fromRGB(108, 110, 114)
         a.Decay = Color3.fromRGB(92, 94, 98)
@@ -617,11 +620,11 @@ local function setGraySky(on)
                         else
                             if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                             if ch.StarCount ~= 0 then ch.StarCount = 0 end
-                            if tex ~= "" and LowGfx.GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
+                            if tex ~= "" and not LowGfx.GraySkyAppliedTex[ch] then
                                 for _, face in ipairs(skyFaces) do
                                     ch[face] = tex
                                 end
-                                LowGfx.GraySkyAppliedTex[ch] = ch.SkyboxBk
+                                LowGfx.GraySkyAppliedTex[ch] = true
                             end
                         end
                     end
@@ -1370,13 +1373,13 @@ function LowGfx.treatEffect(inst)
             setProp(inst, "LightEmission", 0)
             setProp(inst, "LightInfluence", 1)
             setProp(inst, "Brightness", 0)
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.72))
+            setProp(inst, "Transparency", NumberSequence.new(0.72))
             setProp(inst, "Rate", math.min(inst.Rate, 2))
         elseif cls == "Beam" or cls == "Trail" then
             setProp(inst, "LightEmission", 0)
             setProp(inst, "LightInfluence", 1)
             setProp(inst, "Brightness", 0)
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.65))
+            setProp(inst, "Transparency", NumberSequence.new(0.65))
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", math.min(inst.Opacity, 0.12))
         elseif cls == "Fire" then
@@ -1434,13 +1437,14 @@ function LowGfx.lockPlastic(inst, forceLock)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
-    if #LowGfx.plasticConns >= 160 then
+    if inst.CanCollide and not charModel(inst) then return end
+    if #LowGfx.plasticConns >= 60 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 160 then return end
+        if #LowGfx.plasticConns >= 60 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
@@ -1498,7 +1502,7 @@ function LowGfx.plasticize(inst, mat, sc)
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
             end
         end
-        if (not inst.CanCollide and not State.plasticSkills) or State.plasticSkills then
+        if not inst.CanCollide or (State.plasticSkills and charModel(inst) ~= nil) then
             LowGfx.lockPlastic(inst, State.plasticSkills)
         end
     end
@@ -1993,12 +1997,12 @@ function LowGfx.deferPlasticCheck(inst)
                         setProp(obj, "LightInfluence", 1)
                         setProp(obj, "Brightness", 0)
                         if obj.Rate > 2 then setProp(obj, "Rate", 2) end
-                        setProp(obj, "Transparency", fadeSeq(obj.Transparency, 0.72))
+                        setProp(obj, "Transparency", NumberSequence.new(0.72))
                     elseif c == "Beam" or c == "Trail" then
                         setProp(obj, "LightEmission", 0)
                         setProp(obj, "LightInfluence", 1)
                         setProp(obj, "Brightness", 0)
-                        setProp(obj, "Transparency", fadeSeq(obj.Transparency, 0.65))
+                        setProp(obj, "Transparency", NumberSequence.new(0.65))
                     elseif c == "PointLight" or c == "SpotLight" or c == "SurfaceLight" or c == "Sparkles" then
                         if obj.Enabled then setProp(obj, "Enabled", false) end
                     elseif obj:IsA("BasePart") and obj.Transparency < 0.9 then
@@ -2079,7 +2083,7 @@ local function onAdded(inst)
                     setProp(inst, "LightInfluence", 1)
                     setProp(inst, "Brightness", 0)
                     setProp(inst, "Rate", r)
-                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.72))
+                    setProp(inst, "Transparency", NumberSequence.new(0.72))
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
             else
@@ -2105,7 +2109,7 @@ local function onAdded(inst)
                     setProp(inst, "LightEmission", 0)
                     setProp(inst, "LightInfluence", 1)
                     setProp(inst, "Brightness", 0)
-                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.65))
+                    setProp(inst, "Transparency", NumberSequence.new(0.65))
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
             else
