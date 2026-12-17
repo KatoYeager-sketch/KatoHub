@@ -309,7 +309,8 @@ local enforceGraySkyObjects
 
 local function applyGrayToSkyObj(sky)
     if not sky or not sky:IsA("Sky") or sky == LowGfx.GrayCreatedSky then return end
-    if not LowGfx.GraySkyOrig[sky] then
+    local firstCapture = not LowGfx.GraySkyOrig[sky]
+    if firstCapture then
         local t = {}
         for _, prop in ipairs(CONFIG.SKY_GRAY_PROPS) do
             local ok, val = pcall(function() return sky[prop] end)
@@ -319,13 +320,15 @@ local function applyGrayToSkyObj(sky)
     end
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
-    local tex = getGraySkyAsset()
-    if tex ~= "" then
-        for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-            pcall(function() sky[face] = tex end)
+    if firstCapture then
+        local tex = getGraySkyAsset()
+        if tex ~= "" then
+            for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
+                pcall(function() sky[face] = tex end)
+            end
         end
+        pcall(function() LowGfx.GraySkyAppliedTex[sky] = sky.SkyboxBk end)
     end
-    pcall(function() LowGfx.GraySkyAppliedTex[sky] = sky.SkyboxBk end)
 end
 
 local function applyGrayToAtmosphere(atm)
@@ -340,9 +343,9 @@ local function applyGrayToAtmosphere(atm)
     end
     local hasTex = getGraySkyAsset() ~= ""
     pcall(function()
-        atm.Density = hasTex and 0 or 0.45
+        atm.Density = hasTex and 0.18 or 0.45
         atm.Offset = 0
-        atm.Haze = hasTex and 0 or 2.2
+        atm.Haze = hasTex and 0.8 or 2.2
         atm.Glare = 0
         atm.Color = Color3.fromRGB(108, 110, 114)
         atm.Decay = Color3.fromRGB(92, 94, 98)
@@ -396,9 +399,9 @@ enforceGraySkyObjects = function()
             if child == LowGfx.GrayCreatedAtm then
                 local hasTex = getGraySkyAsset() ~= ""
                 pcall(function()
-                    child.Density = hasTex and 0 or 0.45
+                    child.Density = hasTex and 0.18 or 0.45
                     child.Offset = 0
-                    child.Haze = hasTex and 0 or 2.2
+                    child.Haze = hasTex and 0.8 or 2.2
                     child.Glare = 0
                     child.Color = Color3.fromRGB(108, 110, 114)
                     child.Decay = Color3.fromRGB(92, 94, 98)
@@ -412,9 +415,9 @@ enforceGraySkyObjects = function()
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
         local hasTex = getGraySkyAsset() ~= ""
-        a.Density = hasTex and 0 or 0.45
+        a.Density = hasTex and 0.18 or 0.45
         a.Offset = 0
-        a.Haze = hasTex and 0 or 2.2
+        a.Haze = hasTex and 0.8 or 2.2
         a.Glare = 0
         a.Color = Color3.fromRGB(108, 110, 114)
         a.Decay = Color3.fromRGB(92, 94, 98)
@@ -527,8 +530,8 @@ local function setGraySky(on)
         local gAmb = Color3.fromRGB(134, 136, 140)
         local gOutAmb = Color3.fromRGB(160, 162, 166)
         local tex = getGraySkyAsset()
-        local targetDens = (tex ~= "") and 0 or 0.45
-        local targetHaze = (tex ~= "") and 0 or 2.2
+        local targetDens = (tex ~= "") and 0.18 or 0.45
+        local targetHaze = (tex ~= "") and 0.8 or 2.2
         local skyFaces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
         local cachedAtms, cachedSkies, cachedClouds = {}, {}, {}
         local lastCacheScan = 0
@@ -613,21 +616,24 @@ local function setGraySky(on)
                         else
                             if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                             if ch.StarCount ~= 0 then ch.StarCount = 0 end
-                            if tex ~= "" and LowGfx.GraySkyAppliedTex[ch] ~= ch.SkyboxBk then
+                            if tex ~= "" and not LowGfx.GraySkyAppliedTex[ch] then
                                 for _, face in ipairs(skyFaces) do
                                     ch[face] = tex
                                 end
-                                LowGfx.GraySkyAppliedTex[ch] = ch.SkyboxBk
+                                LowGfx.GraySkyAppliedTex[ch] = true
                             end
                         end
                     end
                 end
         end
         pcall(grayStep)
+        local lastGrayStep = 0
         RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
             if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
             local nowC = os.clock()
-            if nowC - lastCacheScan >= 1.5 then
+            if nowC - lastGrayStep < 0.35 then return end
+            lastGrayStep = nowC
+            if nowC - lastCacheScan >= 3.0 then
                 lastCacheScan = nowC
                 refreshGrayCache()
             end
@@ -1359,16 +1365,21 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
-            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+            setProp(inst, "LightEmission", 0)
+            setProp(inst, "LightInfluence", 1)
+            setProp(inst, "Brightness", 0)
+            setProp(inst, "Transparency", NumberSequence.new(0.72))
+            setProp(inst, "Rate", math.min(inst.Rate, 2))
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+            setProp(inst, "LightEmission", 0)
+            setProp(inst, "LightInfluence", 1)
+            setProp(inst, "Brightness", 0)
+            setProp(inst, "Transparency", NumberSequence.new(0.65))
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.50)
+            setProp(inst, "Opacity", math.min(inst.Opacity, 0.12))
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.5, inst.Size * 0.60))
+            setProp(inst, "Size", math.min(inst.Size, 1.0))
+            pcall(LowGfx.rawSet, inst, "Heat", 0)
         else
             hideEffect(inst)
         end
@@ -1421,6 +1432,7 @@ function LowGfx.lockPlastic(inst, forceLock)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
+    if inst.CanCollide and not charModel(inst) then return end
     if #LowGfx.plasticConns >= 60 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
@@ -1475,14 +1487,18 @@ function LowGfx.plasticize(inst, mat, sc)
     end
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
     if wasGlow or State.plasticSkills then
-        if wasGlow and (not inst.CanCollide or charModel(inst) ~= nil) then
+        if State.plasticSkills then
+            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "", sc) end
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0, sc) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false, sc) end
+        elseif wasGlow and (not inst.CanCollide or charModel(inst) ~= nil) then
             local h, sat, v = inst.Color:ToHSV()
             if v > 0.15 and v < 0.999 then
                 setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
             end
         end
-        if (not inst.CanCollide and not State.plasticSkills) or (State.plasticSkills and charModel(inst) ~= nil) then
-            LowGfx.lockPlastic(inst)
+        if not inst.CanCollide or (State.plasticSkills and charModel(inst) ~= nil) then
+            LowGfx.lockPlastic(inst, State.plasticSkills)
         end
     end
 end
@@ -1972,13 +1988,24 @@ function LowGfx.deferPlasticCheck(inst)
                     end
                 elseif State.plasticSkills then
                     if c == "ParticleEmitter" then
-                        if obj.Rate > 8 then setProp(obj, "Rate", 8) end
-                        if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
+                        setProp(obj, "LightEmission", 0)
+                        setProp(obj, "LightInfluence", 1)
+                        setProp(obj, "Brightness", 0)
+                        if obj.Rate > 2 then setProp(obj, "Rate", 2) end
+                        setProp(obj, "Transparency", NumberSequence.new(0.72))
                     elseif c == "Beam" or c == "Trail" then
-                        if obj.Brightness > 0.5 then setProp(obj, "Brightness", 0.5) end
-                        elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
-                        setProp(obj, "Material", Enum.Material.SmoothPlastic)
+                        setProp(obj, "LightEmission", 0)
+                        setProp(obj, "LightInfluence", 1)
+                        setProp(obj, "Brightness", 0)
+                        setProp(obj, "Transparency", NumberSequence.new(0.65))
+                    elseif c == "PointLight" or c == "SpotLight" or c == "SurfaceLight" or c == "Sparkles" then
+                        if obj.Enabled then setProp(obj, "Enabled", false) end
+                    elseif obj:IsA("BasePart") and obj.Transparency < 0.9 then
+                        if obj.Material ~= Enum.Material.SmoothPlastic then setProp(obj, "Material", Enum.Material.SmoothPlastic) end
+                        if obj.MaterialVariant ~= "" then setProp(obj, "MaterialVariant", "") end
                         if obj.Reflectance ~= 0 then setProp(obj, "Reflectance", 0) end
+                        if obj.CastShadow then setProp(obj, "CastShadow", false) end
+                        LowGfx.lockPlastic(obj, true)
                     end
                 end
             end
@@ -2040,14 +2067,18 @@ local function onAdded(inst)
         elseif cls == "ParticleEmitter" then
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
-                local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8)
+                local r = math.min(inst.Rate, 2)
                 if burst then
+                    pcall(LowGfx.rawSet, inst, "LightEmission", 0)
+                    pcall(LowGfx.rawSet, inst, "LightInfluence", 1)
+                    pcall(LowGfx.rawSet, inst, "Brightness", 0)
                     pcall(LowGfx.rawSet, inst, "Rate", r)
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
                 else
+                    setProp(inst, "LightEmission", 0)
+                    setProp(inst, "LightInfluence", 1)
+                    setProp(inst, "Brightness", 0)
                     setProp(inst, "Rate", r)
-                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+                    setProp(inst, "Transparency", NumberSequence.new(0.72))
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
             else
@@ -2066,10 +2097,14 @@ local function onAdded(inst)
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
                 if burst then
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    pcall(LowGfx.rawSet, inst, "LightEmission", 0)
+                    pcall(LowGfx.rawSet, inst, "LightInfluence", 1)
+                    pcall(LowGfx.rawSet, inst, "Brightness", 0)
                 else
-                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
+                    setProp(inst, "LightEmission", 0)
+                    setProp(inst, "LightInfluence", 1)
+                    setProp(inst, "Brightness", 0)
+                    setProp(inst, "Transparency", NumberSequence.new(0.65))
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
             else
@@ -2081,9 +2116,10 @@ local function onAdded(inst)
                 end
             end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * (State.plasticSkills and 0.5 or 0.15))
+            setProp(inst, "Opacity", State.plasticSkills and math.min(inst.Opacity, 0.12) or (inst.Opacity * 0.15))
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(State.plasticSkills and 1.5 or 1.0, inst.Size * (State.plasticSkills and 0.6 or 0.30)))
+            setProp(inst, "Size", State.plasticSkills and math.min(inst.Size, 1.0) or math.max(1.0, inst.Size * 0.30))
+            if State.plasticSkills then pcall(LowGfx.rawSet, inst, "Heat", 0) end
         end
         LowGfx.forceProp = prevForce
         return
@@ -2098,9 +2134,9 @@ local function onAdded(inst)
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" then
+                if inst.TextureID ~= "" and not State.plasticSkills then
                     local _, _, vv = inst.Color:ToHSV()
-                    if vv > 0.08 then setProp(inst, "TextureID", "") end
+                    if vv > 0.25 then setProp(inst, "TextureID", "") end
                 end
                 if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
             end
@@ -2116,6 +2152,7 @@ local function onAdded(inst)
             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
+            LowGfx.lockPlastic(inst, true)
             LowGfx.forceProp = prevForce
             return
         end
@@ -2366,18 +2403,20 @@ do
             State.fps = (State.fps <= 0) and rawFps or (State.fps * 0.7 + rawFps * 0.3)
             frames, last = 0, nowClk
             if LowGfx.fpsHud and State.uiHidden then
-                local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
-                local curR = LowGfx.lastRam or 0
-                local k = State.level
-                local th = State.levels[k]
-                local rc = curR >= th and "#f87171" or "#4ade80"
-                local pg = currentPing()
-                local pc = pg < 100 and "#4ade80" or (pg < 200 and "#fbbf24" or "#f87171")
-                local hudTxt = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d MB</font> | PING: <font color="%s">%d ms</font>'):format(fc, State.fps, k, rc, curR, pc, pg)
-                if hudTxt ~= LowGfx.lastHudTxt then
-                    LowGfx.lastHudTxt = hudTxt
-                    LowGfx.fpsHud.Text = hudTxt
-                end
+                pcall(function()
+                    local fc = State.fps >= 45 and "#4ade80" or (State.fps >= 25 and "#fbbf24" or "#f87171")
+                    local curR = LowGfx.lastRam or 0
+                    local k = State.level
+                    local th = State.levels[k]
+                    local rc = curR >= th and "#f87171" or "#4ade80"
+                    local pg = currentPing()
+                    local pc = pg < 100 and "#4ade80" or (pg < 200 and "#fbbf24" or "#f87171")
+                    local hudTxt = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d MB</font> | PING: <font color="%s">%d ms</font>'):format(fc, State.fps, k, rc, curR, pc, pg)
+                    if hudTxt ~= LowGfx.lastHudTxt then
+                        LowGfx.lastHudTxt = hudTxt
+                        LowGfx.fpsHud.Text = hudTxt
+                    end
+                end)
             end
             if nowClk - lastWatch >= 3 then
                 lastWatch = nowClk
@@ -2389,7 +2428,7 @@ do
                 end
             end
         end
-        if hasWork then processQueue() elseif LowGfx.restoring then processRestoreQueue() end
+        if hasWork then pcall(processQueue) elseif LowGfx.restoring then pcall(processRestoreQueue) end
     end))
 end
 
@@ -3068,6 +3107,13 @@ end
 
 saveSettings = function()
     local payload = {
+        enabled = State.enabled,
+        lowGfx = State.lowGfx,
+        render3d = State.render3d,
+        graySky = State.graySky,
+        plasticSkills = State.plasticSkills,
+        gfxLevel = State.gfxLevel,
+        autoLoad = State.autoLoad,
         level = State.level,
         fpsMode = State.fpsMode,
         customFps = State.customFps,
@@ -3128,6 +3174,15 @@ pcall(fit)
     end
     if tonumber(data.uiScaleMain) then
         State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if type(data.enabled) == "boolean" then State.enabled = data.enabled end
+    if type(data.lowGfx) == "boolean" then State.lowGfx = data.lowGfx end
+    if type(data.render3d) == "boolean" then State.render3d = data.render3d end
+    if type(data.graySky) == "boolean" then State.graySky = data.graySky end
+    if type(data.plasticSkills) == "boolean" then State.plasticSkills = data.plasticSkills end
+    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if data.gfxLevel == "AUTO" or (type(data.gfxLevel) == "number" and data.gfxLevel >= 1 and data.gfxLevel <= 10) then
+        State.gfxLevel = data.gfxLevel
     end
 end
 
@@ -3480,7 +3535,7 @@ end)
 LowGfx.fpsHud = new("TextLabel", {
     Name = "FpsHud",
     AnchorPoint = Vector2.new(1, 0),
-    Position = UDim2.new(1, -14, 0, 46),
+    Position = UDim2.new(1, -14, 0, 82),
     Size = UDim2.fromOffset(0, 28),
     AutomaticSize = Enum.AutomaticSize.X,
     BackgroundColor3 = Color3.fromRGB(14, 16, 24),
