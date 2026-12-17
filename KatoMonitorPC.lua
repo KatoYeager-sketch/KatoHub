@@ -691,6 +691,16 @@ local function setGraySky(on)
                 if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
             end
         end)
+        lockLightProp("ClockTime", function()
+            if LowGfx.GrayLightOrig then
+                local mb = math.clamp(LowGfx.GrayLightOrig.Brightness, 1.05, 1.35)
+                local me = math.clamp(LowGfx.GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+                if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
+                if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
+                if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
+                if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
+            end
+        end)
     else
         restoreAllGraySky()
     end
@@ -1165,6 +1175,10 @@ local function isFruitScreenTint(e)
     end
     local okCt, ct = pcall(function() return e.Contrast end)
     if okCt and type(ct) == "number" and math.abs(ct) > 0.35 then
+        return true
+    end
+    local okBr, br = pcall(function() return e.Brightness end)
+    if State.graySky and okBr and type(br) == "number" and br <= -0.22 then
         return true
     end
     return false
