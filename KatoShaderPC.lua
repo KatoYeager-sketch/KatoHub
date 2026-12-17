@@ -634,8 +634,8 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     if baseDensity <= 0.005 then
         return 0, 0, fogColor, decayColor
     end
-    local density = math.clamp((baseDensity * 0.52 + nightFactor * 0.012 + duskFactor * 0.01 + sunsetFactor * 0.012) * altFactor, 0, 0.85)
-    local haze = math.clamp((p.atmHaze * (0.32 + baseDensity * 2.2) + nightFactor * 0.10 + sunsetFactor * 0.14 * levelWeight) * altFactor, 0.06, 8.0)
+    local density = math.clamp((baseDensity * 0.42 + nightFactor * 0.010 + duskFactor * 0.008 + sunsetFactor * 0.010) * altFactor, 0, 0.62)
+    local haze = math.clamp((p.atmHaze * (0.28 + baseDensity * 1.45) + nightFactor * 0.08 + sunsetFactor * 0.12 * levelWeight) * altFactor, 0.06, 2.6)
     if fpFactor and fpFactor > 0 then haze = haze * (1 + 0.08 * fpFactor) end
     return density, haze, fogColor, decayColor
 end
@@ -1087,10 +1087,10 @@ local function applyAll(fromUserAction)
         if useAA then
             if dlss5Boost > 0 and dlss5Mode ~= "Natural" then
                 Fx.dof.FocusDistance = math.clamp(aiFocus, 10, 180)
-                Fx.dof.InFocusRadius = math.clamp(aiFocus * 0.85, 28, 140)
+                Fx.dof.InFocusRadius = math.clamp(aiFocus * 1.70, 56, 280)
             else
                 Fx.dof.FocusDistance = math.max(18, (camDist or 18) + 55)
-                Fx.dof.InFocusRadius = 240
+                Fx.dof.InFocusRadius = 480
             end
             Fx.dof.NearIntensity = 0
             local dofBase = State.sightsee and math.max(cfg.dofFar, 0.28) or ((dlss5Boost > 0 and dlss5Mode ~= "Natural") and math.max(cfg.dofFar, 0.18) or cfg.dofFar)
@@ -1132,8 +1132,8 @@ local function applyAll(fromUserAction)
             put(Lighting, "FogEnd", 160)
             if Fx.cc then Fx.cc.TintColor = Fx.cc.TintColor:Lerp(Color3.fromRGB(168, 226, 248), 0.42) end
         elseif f.atmo then
-            local fogFadeOff = math.clamp(1 - math.max(0, cfg.atmDensity - 0.20) / 0.45, 0, 1)
-            local atmOff = (dlss5Boost > 0 and (0.28 * fogFadeOff)) or (math.clamp(p.atmOffset + 0.14, 0.18, 0.28) * fogFadeOff)
+            local fogFadeOff = math.clamp(1 - math.max(0, cfg.atmDensity - 0.25) / 0.85, 0.48, 1)
+            local atmOff = (dlss5Boost > 0 and (0.32 * fogFadeOff)) or (math.clamp(p.atmOffset + 0.16, 0.22, 0.34) * fogFadeOff)
             if p.autoFog then
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 if dlss5Boost > 0 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
@@ -1151,20 +1151,20 @@ local function applyAll(fromUserAction)
                 put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20) * altHazeMult, 0, 10.0))
                 put(Fx.atm, "Glare", (dlss5Boost > 0) and (sunsetFactor > 0.1 and (0.04 * sunsetFactor) or 0) or (f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult, 0, 0.12) or 0.01))
             else
-                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.65 + sunsetFactor * 0.02, 0, 1)
-                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.35 + cfg.atmDensity * 3.4) + sunsetFactor * 0.20, 0, 10.0)
+                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.44 + sunsetFactor * 0.015, 0, 0.62)
+                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.28 + cfg.atmDensity * 1.55) + sunsetFactor * 0.14, 0, 2.8)
                 put(Fx.atm, "Density", cDens)
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Haze", cHaze)
                 do
-                    local colVal = (nightFactor > 0.4) and Color3.fromRGB(208, 214, 224) or Color3.fromRGB(240, 242, 245)
-                    local decCol = (nightFactor > 0.4) and Color3.fromRGB(188, 196, 208) or Color3.fromRGB(220, 224, 230)
+                    local colVal = Color3.fromRGB(204, 224, 246):Lerp(Color3.fromRGB(24, 44, 98), math.clamp(nightFactor * 0.88, 0, 0.92))
+                    local decCol = Color3.fromRGB(236, 240, 244):Lerp(Color3.fromRGB(14, 26, 68), math.clamp(nightFactor * 0.88, 0, 0.92))
                     if sunsetFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(248, 232, 218), sunsetFactor * 0.25)
-                        decCol = decCol:Lerp(Color3.fromRGB(234, 216, 204), sunsetFactor * 0.25)
+                        colVal = colVal:Lerp(Color3.fromRGB(252, 220, 192), sunsetFactor * 0.42)
+                        decCol = decCol:Lerp(Color3.fromRGB(248, 204, 174), sunsetFactor * 0.42)
                     elseif blueMoonFactor > 0.03 then
-                        colVal = colVal:Lerp(Color3.fromRGB(216, 228, 244), blueMoonFactor * 0.30)
-                        decCol = decCol:Lerp(Color3.fromRGB(196, 210, 230), blueMoonFactor * 0.30)
+                        colVal = colVal:Lerp(Color3.fromRGB(62, 108, 196), blueMoonFactor * 0.45)
+                        decCol = decCol:Lerp(Color3.fromRGB(36, 68, 138), blueMoonFactor * 0.45)
                     end
                     put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
@@ -1178,10 +1178,10 @@ local function applyAll(fromUserAction)
                     put(Lighting, "FogEnd", math.max(tonumber(o.FogEnd) or 10000, 10000))
                     put(Lighting, "FogStart", math.max(tonumber(o.FogStart) or 500, 1200))
                 else
-                    local fogT = math.clamp(cfg.atmDensity / 2, 0, 1)
-                    local fogEndVal = math.max(60, math.floor(10000 * ((1 - fogT) ^ 2.2) + 60))
+                    local fogT = math.clamp(cfg.atmDensity / 2.2, 0, 1)
+                    local fogEndVal = math.max(220, math.floor(10000 * ((1 - fogT) ^ 1.45) + 220))
                     put(Lighting, "FogEnd", fogEndVal)
-                    put(Lighting, "FogStart", math.max(20, math.floor(fogEndVal * 0.12)))
+                    put(Lighting, "FogStart", math.max(60, math.floor(fogEndVal * 0.28)))
                 end
             end
         elseif Fx.atmOwn then
@@ -1207,8 +1207,8 @@ local function applyAll(fromUserAction)
         local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
         if hrp then
             local giCol = Color3.fromRGB(255, 234, 204)
-            local giBright = (0.55 + d5Indoor * 0.45 + nightFactor * 0.20) * dlss5Boost
-            local giRange = 46
+            local giBright = (0.42 + d5Indoor * 0.30 + nightFactor * 0.16) * dlss5Boost
+            local giRange = 92
             if not Fx.dlss5BounceLight or not Fx.dlss5BounceLight.Parent then
                 if Fx.dlss5BounceLight then pcall(function() Fx.dlss5BounceLight:Destroy() end) end
                 local pl = Instance.new("PointLight")
@@ -2256,7 +2256,7 @@ track(RunService.Heartbeat:Connect(function()
             Fx.aiSpeedFactor = spdF
             local cur = Fx.dof.FocusDistance or 120
             Fx.dof.FocusDistance = cur + (targetDist - cur) * (0.12 + spdF * 0.10)
-            local targetRad = math.clamp(targetDist * 1.15 + spdF * 120, 65, 260)
+            local targetRad = math.clamp(targetDist * 2.30 + spdF * 240, 130, 520)
             local curR = Fx.dof.InFocusRadius or 130
             Fx.dof.InFocusRadius = curR + (targetRad - curR) * 0.14
         end
