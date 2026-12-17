@@ -1246,26 +1246,75 @@ function LowGfx.maxSeq(seq)
 end
 
 function LowGfx.softenEffect(inst)
+    if inst.ClassName == "ParticleEmitter" then
+        setProp(inst, "Enabled", true)
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+        setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.45, 8)))
+    elseif inst.ClassName == "Beam" or inst.ClassName == "Trail" then
+        setProp(inst, "Enabled", true)
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+    else
+        hideEffect(inst)
+    end
+end
+
+local function applyPlasticFxV2(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
         setProp(inst, "Enabled", true)
-        setProp(inst, "LightEmission", 0)
-        setProp(inst, "LightInfluence", 0)
-        setProp(inst, "Brightness", 0.35)
-        setProp(inst, "Rate", math.max(1, math.min(inst.Rate * 0.4, 8)))
+        if inst.LightEmission >= 0.5 then
+            setProp(inst, "LightEmission", 1)
+        end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
+        setProp(inst, "Rate", math.max(1, math.min(inst.Rate * 0.35, 4)))
     elseif cls == "Beam" or cls == "Trail" then
         setProp(inst, "Enabled", true)
-        setProp(inst, "LightEmission", 0)
-        setProp(inst, "LightInfluence", 0)
-        setProp(inst, "Brightness", 0.35)
+        if inst.LightEmission >= 0.5 then
+            setProp(inst, "LightEmission", 1)
+        end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
+    elseif cls == "Smoke" then
+        setProp(inst, "Opacity", math.min(inst.Opacity, 0.12))
+        setProp(inst, "Size", math.max(0.6, math.min(inst.Size * 0.35, 2.0)))
+    elseif cls == "Fire" then
+        setProp(inst, "Heat", 0)
+        setProp(inst, "Size", math.max(0.6, math.min(inst.Size * 0.3, 1.8)))
+    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" or cls == "Highlight" then
+        setProp(inst, "Enabled", false)
+    elseif cls == "Explosion" then
+        setProp(inst, "Visible", false)
+    else
+        hideEffect(inst)
+    end
+end
+
+local function applyCombatFxV2(inst)
+    local cls = inst.ClassName
+    if cls == "ParticleEmitter" then
+        setProp(inst, "Enabled", true)
+        if inst.LightEmission >= 0.5 then
+            setProp(inst, "LightEmission", 1)
+        end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+        setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.45, 8)))
+    elseif cls == "Beam" or cls == "Trail" then
+        setProp(inst, "Enabled", true)
+        if inst.LightEmission >= 0.5 then
+            setProp(inst, "LightEmission", 1)
+        end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.20))
+        setProp(inst, "Range", math.min(inst.Range, 8))
+    elseif cls == "Sparkles" or cls == "Highlight" then
+        setProp(inst, "Enabled", false)
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", math.min(inst.Opacity, 0.15))
     elseif cls == "Fire" then
         setProp(inst, "Heat", 0)
         setProp(inst, "Size", math.max(0.8, math.min(inst.Size * 0.35, 2.0)))
-    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
-        setProp(inst, "Range", math.min(inst.Range, 8))
     elseif cls == "Explosion" then
         setProp(inst, "Visible", false)
     else
@@ -1286,9 +1335,7 @@ function LowGfx.treatEffect(inst)
         elseif cls == "Beam" or cls == "Trail" then
             setProp(inst, "Transparency", NumberSequence.new(1))
             setProp(inst, "Enabled", false)
-        elseif cls == "Sparkles" or cls == "Highlight" or cls == "Fire" or cls == "Smoke" then
-            setProp(inst, "Enabled", false)
-        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+        elseif cls == "Sparkles" or cls == "Highlight" or cls == "Fire" or cls == "Smoke" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
             setProp(inst, "Enabled", false)
         else
             LowGfx.sc = true
@@ -1296,59 +1343,9 @@ function LowGfx.treatEffect(inst)
             LowGfx.sc = false
         end
     elseif State.plasticSkills then
-        if cls == "ParticleEmitter" then
-            setProp(inst, "Enabled", true)
-            setProp(inst, "LightEmission", 0)
-            setProp(inst, "LightInfluence", 0)
-            setProp(inst, "Brightness", 0.30)
-            setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.4, 5)))
-        elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Enabled", true)
-            setProp(inst, "LightEmission", 0)
-            setProp(inst, "LightInfluence", 0)
-            setProp(inst, "Brightness", 0.30)
-        elseif cls == "Smoke" then
-            setProp(inst, "Opacity", math.min(inst.Opacity, 0.14))
-            setProp(inst, "Size", math.max(0.6, math.min(inst.Size * 0.35, 2.0)))
-        elseif cls == "Fire" then
-            setProp(inst, "Heat", 0)
-            setProp(inst, "Size", math.max(0.6, math.min(inst.Size * 0.3, 1.8)))
-        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-            setProp(inst, "Enabled", false)
-        elseif cls == "Sparkles" or cls == "Highlight" then
-            setProp(inst, "Enabled", false)
-        elseif cls == "Explosion" then
-            setProp(inst, "Visible", false)
-        else
-            hideEffect(inst)
-        end
+        applyPlasticFxV2(inst)
     elseif State.mode == "Combat" then
-        if cls == "ParticleEmitter" then
-            setProp(inst, "Enabled", true)
-            setProp(inst, "LightEmission", 0)
-            setProp(inst, "LightInfluence", 0)
-            setProp(inst, "Brightness", 0.35)
-            setProp(inst, "Rate", math.max(1, math.min(inst.Rate * 0.4, 8)))
-        elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Enabled", true)
-            setProp(inst, "LightEmission", 0)
-            setProp(inst, "LightInfluence", 0)
-            setProp(inst, "Brightness", 0.35)
-        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-            setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
-            setProp(inst, "Range", math.min(inst.Range, 8))
-        elseif cls == "Sparkles" or cls == "Highlight" then
-            setProp(inst, "Enabled", false)
-        elseif cls == "Smoke" then
-            setProp(inst, "Opacity", math.min(inst.Opacity, 0.15))
-        elseif cls == "Fire" then
-            setProp(inst, "Heat", 0)
-            setProp(inst, "Size", math.max(0.8, math.min(inst.Size * 0.35, 2.0)))
-        elseif cls == "Explosion" then
-            setProp(inst, "Visible", false)
-        else
-            LowGfx.softenEffect(inst)
-        end
+        applyCombatFxV2(inst)
     else
         LowGfx.sc = false
         pcall(hideEffect, inst)
@@ -1942,25 +1939,19 @@ function LowGfx.deferPlasticCheck(inst)
                         setProp(obj, "Transparency", 1, true)
                     end
                 elseif State.plasticSkills then
-                    if c == "ParticleEmitter" then
-                        setProp(obj, "Enabled", true)
-                        setProp(obj, "LightEmission", 0)
-                        setProp(obj, "LightInfluence", 0)
-                        setProp(obj, "Brightness", 0.30)
-                        if obj.Rate > 5 then setProp(obj, "Rate", 5) end
-                    elseif c == "Beam" or c == "Trail" then
-                        setProp(obj, "Enabled", true)
-                        setProp(obj, "LightEmission", 0)
-                        setProp(obj, "LightInfluence", 0)
-                        setProp(obj, "Brightness", 0.30)
-                    elseif c == "PointLight" or c == "SpotLight" or c == "SurfaceLight" or c == "Sparkles" or c == "Highlight" then
-                        setProp(obj, "Enabled", false)
-                    elseif c == "Explosion" then
-                        setProp(obj, "Visible", false)
-                    elseif obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic then
-                        setProp(obj, "Material", Enum.Material.SmoothPlastic)
+                    if CONFIG.EFFECT[c] then
+                        pcall(applyPlasticFxV2, obj)
+                    elseif obj:IsA("BasePart") then
+                        if obj.Material ~= Enum.Material.SmoothPlastic then
+                            setProp(obj, "Material", Enum.Material.SmoothPlastic)
+                        end
                         if obj.Reflectance ~= 0 then setProp(obj, "Reflectance", 0) end
                         if obj.CastShadow then setProp(obj, "CastShadow", false) end
+                        if obj.MaterialVariant ~= "" then setProp(obj, "MaterialVariant", "") end
+                        if obj:IsA("MeshPart") and obj.TextureID ~= "" and not isSelfBodyPart(obj) then
+                            setProp(obj, "TextureID", "")
+                        end
+                        LowGfx.lockPlastic(obj, true)
                     end
                 end
             end
@@ -2034,51 +2025,18 @@ local function onAdded(inst)
             end
             if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
         elseif cls == "ParticleEmitter" then
-            local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
-                local r = math.max(2, math.min(inst.Rate * 0.4, 5))
-                if burst then
-                    pcall(LowGfx.rawSet, inst, "Enabled", true)
-                    pcall(LowGfx.rawSet, inst, "Rate", r)
-                    pcall(LowGfx.rawSet, inst, "LightEmission", 0)
-                    pcall(LowGfx.rawSet, inst, "LightInfluence", 0)
-                    pcall(LowGfx.rawSet, inst, "Brightness", 0.30)
-                else
-                    setProp(inst, "Enabled", true)
-                    setProp(inst, "Rate", r)
-                    setProp(inst, "LightEmission", 0)
-                    setProp(inst, "LightInfluence", 0)
-                    setProp(inst, "Brightness", 0.30)
-                    if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
-                end
+                pcall(applyPlasticFxV2, inst)
+                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
             else
-                local r = math.max(1, math.min(inst.Rate * 0.4, 8))
-                if burst then
-                    pcall(LowGfx.rawSet, inst, "Rate", r)
-                    pcall(LowGfx.rawSet, inst, "LightEmission", 0)
-                    pcall(LowGfx.rawSet, inst, "LightInfluence", 0)
-                    pcall(LowGfx.rawSet, inst, "Brightness", 0.35)
-                else
-                    setProp(inst, "Rate", r)
-                    setProp(inst, "LightEmission", 0)
-                    setProp(inst, "LightInfluence", 0)
-                    setProp(inst, "Brightness", 0.35)
-                end
+                pcall(applyCombatFxV2, inst)
             end
         elseif cls == "Beam" or cls == "Trail" then
-            local burst = LowGfx.addedBurstCount > 6
-            local targetB = State.plasticSkills and 0.30 or 0.35
-            if burst then
-                pcall(LowGfx.rawSet, inst, "LightEmission", 0)
-                pcall(LowGfx.rawSet, inst, "LightInfluence", 0)
-                pcall(LowGfx.rawSet, inst, "Brightness", targetB)
+            if State.plasticSkills then
+                pcall(applyPlasticFxV2, inst)
+                if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
             else
-                setProp(inst, "LightEmission", 0)
-                setProp(inst, "LightInfluence", 0)
-                setProp(inst, "Brightness", targetB)
-                if State.plasticSkills and LowGfx.deferPlasticCheck then
-                    LowGfx.deferPlasticCheck(inst)
-                end
+                pcall(applyCombatFxV2, inst)
             end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", math.min(inst.Opacity, State.plasticSkills and 0.14 or 0.15))
