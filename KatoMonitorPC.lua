@@ -1248,11 +1248,11 @@ end
 function LowGfx.softenEffect(inst)
     if inst.ClassName == "ParticleEmitter" then
         if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
-        setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.45, 8)))
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.70))
+        setProp(inst, "Rate", math.min(inst.Rate, 12))
     elseif inst.ClassName == "Beam" or inst.ClassName == "Trail" then
         if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.70))
     else
         hideEffect(inst)
     end
@@ -1261,22 +1261,18 @@ end
 local function applyPlasticFxV2(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        if inst.LightEmission >= 0.5 then
-            setProp(inst, "LightEmission", 1)
-        end
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
-        setProp(inst, "Rate", math.max(1, math.min(inst.Rate * 0.35, 4)))
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+        setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.4, 5)))
     elseif cls == "Beam" or cls == "Trail" then
-        if inst.LightEmission >= 0.5 then
-            setProp(inst, "LightEmission", 1)
-        end
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
     elseif cls == "Smoke" then
-        setProp(inst, "Opacity", math.min(inst.Opacity, 0.12))
+        setProp(inst, "Opacity", math.min(inst.Opacity, 0.15))
         setProp(inst, "Size", math.max(0.6, math.min(inst.Size * 0.35, 2.0)))
     elseif cls == "Fire" then
         setProp(inst, "Heat", 0)
-        setProp(inst, "Size", math.max(0.6, math.min(inst.Size * 0.3, 1.8)))
+        setProp(inst, "Size", math.max(0.8, math.min(inst.Size * 0.35, 2.0)))
     elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" or cls == "Highlight" then
         setProp(inst, "Enabled", false)
     elseif cls == "Explosion" then
@@ -1289,26 +1285,21 @@ end
 local function applyCombatFxV2(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        if inst.LightEmission >= 0.5 then
-            setProp(inst, "LightEmission", 1)
-        end
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
-        setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.45, 8)))
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.70))
+        setProp(inst, "Rate", math.min(inst.Rate, 12))
     elseif cls == "Beam" or cls == "Trail" then
-        if inst.LightEmission >= 0.5 then
-            setProp(inst, "LightEmission", 1)
-        end
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.70))
     elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-        setProp(inst, "Brightness", math.min(inst.Brightness, 0.20))
-        setProp(inst, "Range", math.min(inst.Range, 8))
-    elseif cls == "Sparkles" or cls == "Highlight" then
+        setProp(inst, "Brightness", math.min(inst.Brightness, 0.50))
+        setProp(inst, "Range", math.min(inst.Range, 10))
+    elseif cls == "Highlight" then
         setProp(inst, "Enabled", false)
     elseif cls == "Smoke" then
-        setProp(inst, "Opacity", math.min(inst.Opacity, 0.15))
+        setProp(inst, "Opacity", math.min(inst.Opacity, 0.30))
     elseif cls == "Fire" then
-        setProp(inst, "Heat", 0)
-        setProp(inst, "Size", math.max(0.8, math.min(inst.Size * 0.35, 2.0)))
+        setProp(inst, "Size", math.min(inst.Size, 3.0))
     elseif cls == "Explosion" then
         setProp(inst, "Visible", false)
     else
