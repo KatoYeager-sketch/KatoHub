@@ -288,8 +288,14 @@ LowGfx.CustomSkyObj = nil
 LowGfx.CustomSkyHiddenSkies = {}
 LowGfx.CustomSkyHiddenClouds = {}
 LowGfx.CustomSkyAtmOrig = {}
+LowGfx.CustomSkyAppliedTex = setmetatable({}, { __mode = "k" })
 LowGfx.CustomSkyNightOrig = nil
 LowGfx.CustomSkyLastCt = nil
+LowGfx.CustomSkyChildConn = nil
+LowGfx.CustomSkyCachedTerrain = nil
+LowGfx.CustomSkyColorTop = Color3.fromRGB(146, 150, 156)
+LowGfx.CustomSkyColorBot = Color3.fromRGB(122, 126, 132)
+LowGfx.CustomSkyNightT = 0
 LowGfx.CustomSkyKeyframes = {
     { h = 0,  top = Color3.fromRGB(16, 18, 24),    bot = Color3.fromRGB(12, 14, 20),    n = 1.00 },
     { h = 5,  top = Color3.fromRGB(28, 31, 38),    bot = Color3.fromRGB(20, 22, 28),    n = 0.88 },
@@ -313,6 +319,10 @@ local function sampleCustomSkyAtTime(ct)
     return kf[1].top, kf[1].bot, kf[1].n
 end
 
+local function skyColDiff(a, b)
+    return math.abs(a.R - b.R) > 0.008 or math.abs(a.G - b.G) > 0.008 or math.abs(a.B - b.B) > 0.008
+end
+
 local function restoreCustomNightBoost()
     if LowGfx.CustomSkyNightOrig then
         local orig = LowGfx.CustomSkyNightOrig
@@ -327,16 +337,89 @@ local function restoreCustomNightBoost()
     end
 end
 
+local function stripOnlySkyObjects()
+    local tex = getGraySkyAsset()
+    local faces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+    local hasOtherSky = false
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        if ch:IsA("Sky") and ch ~= LowGfx.CustomSkyObj then
+            hasOtherSky = true
+            if not LowGfx.CustomSkyHiddenSkies[ch] then
+                local orig = {}
+                for _, prop in ipairs({ "CelestialBodiesShown", "StarCount", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId" }) do
+                    local ok, val = pcall(function() return ch[prop] end)
+                    if ok then orig[prop] = val end
+                end
+                LowGfx.CustomSkyHiddenSkies[ch] = orig
+            end
+            pcall(function()
+                if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
+                if ch.StarCount ~= 0 then ch.StarCount = 0 end
+                if ch.SunTextureId ~= "" then ch.SunTextureId = "" end
+                if ch.MoonTextureId ~= "" then ch.MoonTextureId = "" end
+                if tex ~= "" and LowGfx.CustomSkyAppliedTex[ch] ~= ch.SkyboxBk then
+                    for _, f in ipairs(faces) do ch[f] = tex end
+                    LowGfx.CustomSkyAppliedTex[ch] = ch.SkyboxBk
+                end
+            end)
+        elseif ch:IsA("Atmosphere") then
+            if not LowGfx.CustomSkyAtmOrig[ch] then
+                local orig = {}
+                for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset" }) do
+                    local ok, val = pcall(function() return ch[prop] end)
+                    if ok then orig[prop] = val end
+                end
+                LowGfx.CustomSkyAtmOrig[ch] = orig
+            end
+            pcall(function()
+                if ch.Density ~= 0 then ch.Density = 0 end
+                if ch.Haze ~= 0 then ch.Haze = 0 end
+                if ch.Glare ~= 0 then ch.Glare = 0 end
+                if ch.Offset ~= 0 then ch.Offset = 0 end
+            end)
+        end
+    end
+    if not hasOtherSky and (not LowGfx.CustomSkyObj or not LowGfx.CustomSkyObj.Parent) then
+        local s = Instance.new("Sky")
+        s.Name = "KatoOnlySky"
+        s.CelestialBodiesShown = false
+        s.StarCount = 0
+        s.SunTextureId = ""
+        s.MoonTextureId = ""
+        if tex ~= "" then
+            for _, f in ipairs(faces) do pcall(function() s[f] = tex end) end
+        end
+        s.Parent = Lighting
+        LowGfx.CustomSkyObj = s
+    end
+    local terrain = LowGfx.CustomSkyCachedTerrain
+    if not terrain or not terrain.Parent then
+        terrain = workspace:FindFirstChildOfClass("Terrain")
+        LowGfx.CustomSkyCachedTerrain = terrain
+    end
+    if terrain then
+        for _, c in ipairs(terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                if LowGfx.CustomSkyHiddenClouds[c] == nil then
+                    local ok, en = pcall(function() return c.Enabled end)
+                    if ok then LowGfx.CustomSkyHiddenClouds[c] = en end
+                end
+                if c.Enabled then pcall(function() c.Enabled = false end) end
+            end
+        end
+    end
+end
+
 local function updateCustomSkyDayNight(force)
     local ok, ct = pcall(function() return Lighting.ClockTime end)
-    if not ok or type(ct) ~= "number" then return end
-    ct = ct % 24
-    if not force and LowGfx.CustomSkyLastCt and math.abs(ct - LowGfx.CustomSkyLastCt) < 0.005 then
-        return
+    if ok and type(ct) == "number" then
+        ct = ct % 24
+        if force or not LowGfx.CustomSkyLastCt or math.abs(ct - LowGfx.CustomSkyLastCt) >= 0.004 then
+            LowGfx.CustomSkyLastCt = ct
+            LowGfx.CustomSkyColorTop, LowGfx.CustomSkyColorBot, LowGfx.CustomSkyNightT = sampleCustomSkyAtTime(ct)
+        end
     end
-    LowGfx.CustomSkyLastCt = ct
 
-    local cTop, cBot, nightT = sampleCustomSkyAtTime(ct)
     if not LowGfx.CustomSkyNightOrig then
         pcall(function()
             LowGfx.CustomSkyNightOrig = {
@@ -349,32 +432,41 @@ local function updateCustomSkyDayNight(force)
         end)
     end
     local orig = LowGfx.CustomSkyNightOrig
+    local cTop, cBot, nightT = LowGfx.CustomSkyColorTop, LowGfx.CustomSkyColorBot, LowGfx.CustomSkyNightT or 0
     pcall(function()
-        Lighting.ColorShift_Top = cTop
-        Lighting.ColorShift_Bottom = cBot
+        if skyColDiff(Lighting.ColorShift_Top, cTop) then Lighting.ColorShift_Top = cTop end
+        if skyColDiff(Lighting.ColorShift_Bottom, cBot) then Lighting.ColorShift_Bottom = cBot end
         if orig and nightT > 0.05 then
-            Lighting.Ambient = Color3.new(
+            local tAmb = Color3.new(
                 math.max(orig.Ambient.R, (125 / 255) * nightT),
                 math.max(orig.Ambient.G, (128 / 255) * nightT),
                 math.max(orig.Ambient.B, (136 / 255) * nightT)
             )
-            Lighting.OutdoorAmbient = Color3.new(
+            local tOut = Color3.new(
                 math.max(orig.OutdoorAmbient.R, (150 / 255) * nightT),
                 math.max(orig.OutdoorAmbient.G, (154 / 255) * nightT),
                 math.max(orig.OutdoorAmbient.B, (162 / 255) * nightT)
             )
-            Lighting.ExposureCompensation = math.clamp(math.max(orig.ExposureCompensation, 0.2 * nightT), orig.ExposureCompensation, 0.45)
-        elseif orig then
+            local tExp = math.clamp(math.max(orig.ExposureCompensation, 0.2 * nightT), orig.ExposureCompensation, 0.45)
+            if skyColDiff(Lighting.Ambient, tAmb) then Lighting.Ambient = tAmb end
+            if skyColDiff(Lighting.OutdoorAmbient, tOut) then Lighting.OutdoorAmbient = tOut end
+            if math.abs(Lighting.ExposureCompensation - tExp) > 0.01 then Lighting.ExposureCompensation = tExp end
+        elseif orig and force then
             Lighting.Ambient = orig.Ambient
             Lighting.OutdoorAmbient = orig.OutdoorAmbient
             Lighting.ExposureCompensation = orig.ExposureCompensation
         end
     end)
+    stripOnlySkyObjects()
 end
 
 local function clearGrayConns()
     pcall(function() RunService:UnbindFromRenderStep("KatoGraySkyLock") end)
     pcall(function() RunService:UnbindFromRenderStep("KatoCustomGraySkyStep") end)
+    if LowGfx.CustomSkyChildConn then
+        pcall(function() LowGfx.CustomSkyChildConn:Disconnect() end)
+        LowGfx.CustomSkyChildConn = nil
+    end
     for _, c in ipairs(LowGfx.GrayConns or {}) do
         pcall(function() c:Disconnect() end)
     end
@@ -401,6 +493,7 @@ local function destroyCustomGraySky()
         end
     end
     LowGfx.CustomSkyHiddenSkies = {}
+    LowGfx.CustomSkyAppliedTex = setmetatable({}, { __mode = "k" })
     for atm, orig in pairs(LowGfx.CustomSkyAtmOrig) do
         if atm and atm.Parent then
             for k, v in pairs(orig) do
@@ -418,81 +511,18 @@ local function destroyCustomGraySky()
     LowGfx.CustomSkyLastCt = nil
 end
 
-local function stripOnlySkyObjects()
-    local tex = getGraySkyAsset()
-    local faces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
-    local hasOtherSky = false
-    for _, ch in ipairs(Lighting:GetChildren()) do
-        if ch:IsA("Sky") and ch ~= LowGfx.CustomSkyObj then
-            hasOtherSky = true
-            if not LowGfx.CustomSkyHiddenSkies[ch] then
-                local orig = {}
-                for _, prop in ipairs({ "CelestialBodiesShown", "StarCount", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId" }) do
-                    local ok, val = pcall(function() return ch[prop] end)
-                    if ok then orig[prop] = val end
-                end
-                LowGfx.CustomSkyHiddenSkies[ch] = orig
-            end
-            pcall(function()
-                ch.CelestialBodiesShown = false
-                ch.StarCount = 0
-                ch.SunTextureId = ""
-                ch.MoonTextureId = ""
-                if tex ~= "" then
-                    for _, f in ipairs(faces) do ch[f] = tex end
-                end
-            end)
-        elseif ch:IsA("Atmosphere") then
-            if not LowGfx.CustomSkyAtmOrig[ch] then
-                local orig = {}
-                for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset" }) do
-                    local ok, val = pcall(function() return ch[prop] end)
-                    if ok then orig[prop] = val end
-                end
-                LowGfx.CustomSkyAtmOrig[ch] = orig
-            end
-            pcall(function()
-                ch.Density = 0
-                ch.Haze = 0
-                ch.Glare = 0
-                ch.Offset = 0
-            end)
-        end
-    end
-    if not hasOtherSky and not LowGfx.CustomSkyObj then
-        local s = Instance.new("Sky")
-        s.Name = "KatoOnlySky"
-        s.CelestialBodiesShown = false
-        s.StarCount = 0
-        s.SunTextureId = ""
-        s.MoonTextureId = ""
-        if tex ~= "" then
-            for _, f in ipairs(faces) do pcall(function() s[f] = tex end) end
-        end
-        s.Parent = Lighting
-        LowGfx.CustomSkyObj = s
-    end
-    local terrain = workspace:FindFirstChildOfClass("Terrain")
-    if terrain then
-        for _, c in ipairs(terrain:GetChildren()) do
-            if c:IsA("Clouds") then
-                if LowGfx.CustomSkyHiddenClouds[c] == nil then
-                    local ok, en = pcall(function() return c.Enabled end)
-                    if ok then LowGfx.CustomSkyHiddenClouds[c] = en end
-                end
-                pcall(function() c.Enabled = false end)
-            end
-        end
-    end
-end
-
 local function buildCustomGraySky()
     destroyCustomGraySky()
-    pcall(stripOnlySkyObjects)
-    updateCustomSkyDayNight(true)
-    RunService:BindToRenderStep("KatoCustomGraySkyStep", Enum.RenderPriority.Last.Value + 50, function()
+    pcall(updateCustomSkyDayNight, true)
+    LowGfx.CustomSkyChildConn = Lighting.ChildAdded:Connect(function(ch)
         if not alive or not State.graySky then return end
-        updateCustomSkyDayNight(false)
+        if ch:IsA("Sky") or ch:IsA("Atmosphere") then
+            pcall(stripOnlySkyObjects)
+        end
+    end)
+    RunService:BindToRenderStep("KatoCustomGraySkyStep", Enum.RenderPriority.Last.Value + 500, function()
+        if not alive or not State.graySky then return end
+        pcall(updateCustomSkyDayNight, false)
     end)
     return true
 end
@@ -1240,16 +1270,27 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
-            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+            setProp(inst, "LightEmission", 0)
+            setProp(inst, "LightInfluence", 0)
+            setProp(inst, "Brightness", 0)
+            setProp(inst, "Rate", math.max(1, math.min(inst.Rate, 3)))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+            setProp(inst, "LightEmission", 0)
+            setProp(inst, "LightInfluence", 0)
+            setProp(inst, "Brightness", 0)
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.40))
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.50)
+            setProp(inst, "Opacity", math.min(inst.Opacity, 0.12))
+            setProp(inst, "Size", math.max(0.5, math.min(inst.Size * 0.35, 2.0)))
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.5, inst.Size * 0.60))
+            setProp(inst, "Heat", 0)
+            setProp(inst, "Size", math.max(0.5, math.min(inst.Size * 0.25, 1.5)))
+        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+            setProp(inst, "Brightness", 0)
+            setProp(inst, "Enabled", false)
+        elseif cls == "Explosion" then
+            setProp(inst, "Visible", false)
         else
             hideEffect(inst)
         end
@@ -1921,14 +1962,18 @@ local function onAdded(inst)
         elseif cls == "ParticleEmitter" then
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
-                local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8)
+                local r = math.max(1, math.min(inst.Rate, 3))
                 if burst then
                     pcall(LowGfx.rawSet, inst, "Rate", r)
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    pcall(LowGfx.rawSet, inst, "LightEmission", 0)
+                    pcall(LowGfx.rawSet, inst, "LightInfluence", 0)
+                    pcall(LowGfx.rawSet, inst, "Brightness", 0)
                 else
                     setProp(inst, "Rate", r)
-                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+                    setProp(inst, "LightEmission", 0)
+                    setProp(inst, "LightInfluence", 0)
+                    setProp(inst, "Brightness", 0)
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.45))
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
             else
@@ -1947,10 +1992,14 @@ local function onAdded(inst)
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
                 if burst then
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    pcall(LowGfx.rawSet, inst, "LightEmission", 0)
+                    pcall(LowGfx.rawSet, inst, "LightInfluence", 0)
+                    pcall(LowGfx.rawSet, inst, "Brightness", 0)
                 else
-                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
-                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
+                    setProp(inst, "LightEmission", 0)
+                    setProp(inst, "LightInfluence", 0)
+                    setProp(inst, "Brightness", 0)
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.40))
                     if LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
                 end
             else
@@ -1962,9 +2011,24 @@ local function onAdded(inst)
                 end
             end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * (State.plasticSkills and 0.5 or 0.15))
+            if State.plasticSkills then
+                setProp(inst, "Opacity", math.min(inst.Opacity, 0.12))
+                setProp(inst, "Size", math.max(0.5, math.min(inst.Size * 0.35, 2.0)))
+            else
+                setProp(inst, "Opacity", inst.Opacity * 0.15)
+            end
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(State.plasticSkills and 1.5 or 1.0, inst.Size * (State.plasticSkills and 0.6 or 0.30)))
+            if State.plasticSkills then
+                setProp(inst, "Heat", 0)
+                setProp(inst, "Size", math.max(0.5, math.min(inst.Size * 0.25, 1.5)))
+            else
+                setProp(inst, "Size", math.max(1.0, inst.Size * 0.30))
+            end
+        elseif State.plasticSkills and (cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight") then
+            setProp(inst, "Brightness", 0)
+            setProp(inst, "Enabled", false)
+        elseif State.plasticSkills and (cls == "Sparkles" or cls == "Highlight") then
+            setProp(inst, "Enabled", false)
         end
         LowGfx.forceProp = prevForce
         return
