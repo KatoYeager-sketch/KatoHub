@@ -534,8 +534,8 @@ local function setGraySky(on)
         local gAmb = Color3.fromRGB(134, 136, 140)
         local gOutAmb = Color3.fromRGB(160, 162, 166)
         local tex = getGraySkyAsset()
-        local targetDens = (tex ~= "") and 0 or 0.45
-        local targetHaze = (tex ~= "") and 0 or 2.2
+        local targetDens = (tex ~= "") and 0.18 or 0.45
+        local targetHaze = (tex ~= "") and 0.8 or 2.2
         local skyFaces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
         local cachedAtms, cachedSkies, cachedClouds = {}, {}, {}
         local lastCacheScan = 0
@@ -3112,6 +3112,13 @@ end
 
 saveSettings = function()
     local payload = {
+        enabled = State.enabled,
+        lowGfx = State.lowGfx,
+        render3d = State.render3d,
+        graySky = State.graySky,
+        plasticSkills = State.plasticSkills,
+        gfxLevel = State.gfxLevel,
+        autoLoad = State.autoLoad,
         level = State.level,
         fpsMode = State.fpsMode,
         customFps = State.customFps,
@@ -3123,7 +3130,7 @@ saveSettings = function()
     if okJson and type(encoded) == "string" then
         ENV.BF_Monitor_SavedConfig = encoded
         if type(writefile) == "function" then
-            task.defer(pcall, writefile, CONFIG.SAVE_FILE, encoded)
+            pcall(writefile, CONFIG.SAVE_FILE, encoded)
         end
         State.saveStatusUntil = tick() + 1.8
     end
@@ -3172,6 +3179,15 @@ pcall(fit)
     end
     if tonumber(data.uiScaleMain) then
         State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    end
+    if type(data.enabled) == "boolean" then State.enabled = data.enabled end
+    if type(data.lowGfx) == "boolean" then State.lowGfx = data.lowGfx end
+    if type(data.render3d) == "boolean" then State.render3d = data.render3d end
+    if type(data.graySky) == "boolean" then State.graySky = data.graySky end
+    if type(data.plasticSkills) == "boolean" then State.plasticSkills = data.plasticSkills end
+    if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if data.gfxLevel == "AUTO" or (type(data.gfxLevel) == "number" and data.gfxLevel >= 1 and data.gfxLevel <= 10) then
+        State.gfxLevel = data.gfxLevel
     end
 end
 
