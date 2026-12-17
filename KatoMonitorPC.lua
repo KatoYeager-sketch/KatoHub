@@ -1321,11 +1321,13 @@ function LowGfx.treatEffect(inst)
             setProp(inst, "LightInfluence", 0)
             setProp(inst, "Brightness", 0.18)
             setProp(inst, "Rate", math.max(1, math.min(inst.Rate * 0.35, 6)))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
         elseif cls == "Beam" or cls == "Trail" then
             setProp(inst, "Enabled", true)
             setProp(inst, "LightEmission", 0)
             setProp(inst, "LightInfluence", 0)
             setProp(inst, "Brightness", 0.18)
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
         elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
             setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
             setProp(inst, "Range", math.min(inst.Range, 8))
@@ -1442,13 +1444,11 @@ function LowGfx.plasticize(inst, mat, sc)
     end
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
     if wasGlow or State.plasticSkills then
-        if wasGlow and (not inst.CanCollide or charModel(inst) ~= nil) then
-            local h, sat, v = inst.Color:ToHSV()
-            if v > 0.15 and v < 0.999 then
-                setProp(inst, "Color", Color3.fromHSV(h, sat, 1))
-            end
-        end
-        if (not inst.CanCollide and not State.plasticSkills) or (State.plasticSkills and charModel(inst) ~= nil) then
+        if State.plasticSkills then
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0, sc) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false, sc) end
+            LowGfx.lockPlastic(inst, true)
+        elseif wasGlow and not inst.CanCollide then
             LowGfx.lockPlastic(inst)
         end
     end
@@ -2050,6 +2050,7 @@ local function onAdded(inst)
                     setProp(inst, "LightEmission", 0)
                     setProp(inst, "LightInfluence", 0)
                     setProp(inst, "Brightness", 0.18)
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.35))
                 end
             end
         elseif cls == "Beam" or cls == "Trail" then
@@ -2063,7 +2064,11 @@ local function onAdded(inst)
                 setProp(inst, "LightEmission", 0)
                 setProp(inst, "LightInfluence", 0)
                 setProp(inst, "Brightness", targetB)
-                if State.plasticSkills and LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
+                if not State.plasticSkills then
+                    setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.30))
+                elseif LowGfx.deferPlasticCheck then
+                    LowGfx.deferPlasticCheck(inst)
+                end
             end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", math.min(inst.Opacity, State.plasticSkills and 0.14 or 0.15))
