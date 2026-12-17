@@ -898,8 +898,10 @@ local function applyAll(fromUserAction)
             local shiftMix = sunsetFactor > 0.03 and math.max(warmMixVal, combat and (sunsetFactor * (warmSunFixed and 0.78 or 0.58)) or (sunsetFactor * 0.78)) or warmMixVal
             local topCol = sunsetFactor > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.92)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal)
             if dlss5Boost > 0 and sunsetFactor <= 0.03 then
-                local keyCol = (nightFactor > 0.35) and Color3.fromRGB(142, 178, 245) or Color3.fromRGB(255, 244, 222)
-                topCol = topCol:Lerp(keyCol, 0.42 * dlss5Boost)
+                local keyCol = (nightFactor > 0.35)
+                    and (State.sightsee and Color3.fromRGB(132, 174, 248) or Color3.fromRGB(142, 178, 245))
+                    or (State.sightsee and Color3.fromRGB(255, 232, 192) or Color3.fromRGB(255, 244, 222))
+                topCol = topCol:Lerp(keyCol, (State.sightsee and 0.54 or 0.42) * dlss5Boost)
             end
             put(Lighting, "ColorShift_Top", topCol)
         end
@@ -910,7 +912,10 @@ local function applyAll(fromUserAction)
                 or Color3.fromRGB(118, 138, 174):Lerp(Color3.fromRGB(142, 168, 208), fpFactor * 0.25):Lerp(botSunset, math.clamp(sunsetFactor * 0.48 * sceneSunsetMult, 0, 0.72))
             local botMix = combat and (0.18 + sunsetFactor * 0.20) or (0.24 + 0.12 * fpFactor + sunsetFactor * 0.30 * sceneSunsetMult)
             local botCol = o.ColorShift_Bottom:Lerp(botTarget, math.clamp(botMix, 0, 0.62))
-            if dlss5Boost > 0 and nightFactor <= 0.45 then botCol = botCol:Lerp(Color3.fromRGB(148, 180, 226), 0.32 * dlss5Boost) end
+            if dlss5Boost > 0 and nightFactor <= 0.45 then
+                local fillCol = State.sightsee and Color3.fromRGB(116, 158, 224) or Color3.fromRGB(148, 180, 226)
+                botCol = botCol:Lerp(fillCol, (State.sightsee and 0.44 or 0.32) * dlss5Boost)
+            end
             if rtBounce then botCol = botCol:Lerp(rtBounce, 0.36 * dlss5Boost) end
             put(Lighting, "ColorShift_Bottom", botCol)
         end
@@ -964,6 +969,13 @@ local function applyAll(fromUserAction)
                 wTrans = math.max(wTrans, 0.88)
                 put(terrain, "WaterColor", Color3.fromRGB(22, 56, 74))
             end
+            if State.sightsee then
+                wRef = 1.0
+                wTrans = 0.84
+                wWave = math.max(wWave, 0.28)
+                wSpeed = math.max(wSpeed, 16)
+                put(terrain, "WaterColor", Color3.fromRGB(14, 48, 72))
+            end
             put(terrain, "WaterReflectance", math.clamp(wRef, 0, 1))
             put(terrain, "WaterTransparency", wTrans)
             put(terrain, "WaterWaveSize", wWave)
@@ -981,10 +993,10 @@ local function applyAll(fromUserAction)
                     :Lerp(Color3.fromRGB(255, 192, 134), math.clamp(sunsetFactor * 0.72, 0, 0.82))
                     :Lerp(Color3.fromRGB(36, 44, 62), nightFactor * 0.88)
                 if blueMoonFactor > 0.03 then cCol = cCol:Lerp(Color3.fromRGB(68, 96, 146), blueMoonFactor * 0.68) end
-                local dayCov = (State.dlss5 or sceneLevel == 3) and 0.52 or (sceneLevel == 2 and 0.48 or 0.44)
-                local dayDens = (State.dlss5 or sceneLevel == 3) and 0.42 or (sceneLevel == 2 and 0.36 or 0.30)
+                local dayCov = State.sightsee and 0.58 or ((State.dlss5 or sceneLevel == 3) and 0.52 or (sceneLevel == 2 and 0.48 or 0.44))
+                local dayDens = State.sightsee and 0.50 or ((State.dlss5 or sceneLevel == 3) and 0.42 or (sceneLevel == 2 and 0.36 or 0.30))
                 local cCov = dayCov * (1 - nightFactor * 0.22) + sunsetFactor * 0.04
-                local cDens = math.clamp(dayDens * (1 - nightFactor * 0.42) + sunsetFactor * 0.05, 0.16, 0.52)
+                local cDens = math.clamp(dayDens * (1 - nightFactor * 0.42) + sunsetFactor * 0.05, 0.16, State.sightsee and 0.58 or 0.52)
                 put(clouds, "Enabled", true)
                 put(clouds, "Cover", cCov)
                 put(clouds, "Density", cDens)
@@ -1081,8 +1093,8 @@ local function applyAll(fromUserAction)
                 Fx.dof.InFocusRadius = 240
             end
             Fx.dof.NearIntensity = 0
-            local dofBase = (dlss5Boost > 0 and dlss5Mode ~= "Natural") and math.max(cfg.dofFar, 0.18) or cfg.dofFar
-            Fx.dof.FarIntensity = math.clamp(dofBase * 0.65 * d5FpsScale, 0, 0.32)
+            local dofBase = State.sightsee and math.max(cfg.dofFar, 0.28) or ((dlss5Boost > 0 and dlss5Mode ~= "Natural") and math.max(cfg.dofFar, 0.18) or cfg.dofFar)
+            Fx.dof.FarIntensity = math.clamp(dofBase * (State.sightsee and 1.0 or 0.65) * d5FpsScale, 0, State.sightsee and 0.28 or 0.32)
         else
             Fx.dof.FarIntensity = 0
         end
@@ -3004,6 +3016,7 @@ function Fx.actEcoReal()
     if not State.ecoReal then
         snapshotPresetState()
         State.sightsee = false
+        State.ecoCombat = false
         State.ecoReal = true
         if not State.enabled then setEnabled(true) end
         State.mode = "Scenery"
@@ -3042,6 +3055,7 @@ function Fx.actSightsee()
     if not State.sightsee then
         snapshotPresetState()
         State.ecoReal = false
+        State.ecoCombat = false
         State.sightsee = true
         if not State.enabled then setEnabled(true) end
         State.mode = "Scenery"
@@ -3077,6 +3091,44 @@ function Fx.actSightsee()
         end)
     else
         State.sightsee = false
+        restorePresetState()
+    end
+end
+
+function Fx.actEcoCombat()
+    if not State.ecoCombat then
+        snapshotPresetState()
+        State.ecoReal = false
+        State.sightsee = false
+        State.ecoCombat = true
+        if not State.enabled then setEnabled(true) end
+        State.mode = "Combat"
+        State.future = true
+        State.dlss5 = true
+        State.dlss5Preset = "Cinematic"
+        State.dlss5Strength = 0.72
+        State.dlss5Material = true
+        State.dlss5PbrReal = true
+        State.dlss5Lighting = true
+        State.dlss5AiAuto = true
+        State.dlss5RayTrace = false
+        State.dlss5FullReflect = false
+        State.aiParticles = false
+        Fx.dlss5SnapExposure = true
+        Fx.dlss5ProbedOnce = false
+        pcall(applyCustomFps, 90, true)
+        if refreshUI then pcall(refreshUI) end
+        task.defer(function()
+            if not alive or not State.ecoCombat then return end
+            pcall(restoreForModeSwitch)
+            pcall(Fx.dlss5Probe, 42)
+            pcall(applyTech)
+            pcall(applyAll)
+            pcall(Fx.applyDlss5Materials, 0.08)
+            if refreshUI then pcall(refreshUI) end
+        end)
+    else
+        State.ecoCombat = false
         restorePresetState()
     end
 end
@@ -3288,7 +3340,7 @@ local sceneryStepDefs = {
 }
 
 do
-    local cardDlss5 = makeCard(scroll, 3, 396)
+    local cardDlss5 = makeCard(scroll, 3, 432)
     Fx.cardDlss5Ref = cardDlss5
     new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "DLSS 5 • 3D NEURAL RENDERING", }, cardDlss5)
     Fx.btnDlss5 = makeActionButton(cardDlss5, "", 10, 34, 189, 34, C.btn, Fx.actDlss5, 13)
@@ -3337,7 +3389,8 @@ do
     Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 292, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
     Fx.btnEcoReal = makeActionButton(cardDlss5, "Eco Real • 75 FPS: OFF", 10, 328, 189, 32, C.btn, Fx.actEcoReal, 12)
     Fx.btnSightsee = makeActionButton(cardDlss5, "Ngắm cảnh • Max FPS: OFF", 205, 328, 189, 32, C.btn, Fx.actSightsee, 12)
-    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 366), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
+    Fx.btnEcoCombat = makeActionButton(cardDlss5, "Eco Combat • 90 FPS: OFF", 10, 364, 384, 32, C.btn, Fx.actEcoCombat, 12)
+    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 402), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
 end
 
 local cardAdjust = makeCard(scroll, 4, 402)
@@ -3981,6 +4034,10 @@ refreshUI = function()
     if Fx.btnSightsee then
         Fx.btnSightsee.Text = "Ngắm cảnh • Max FPS: " .. (State.sightsee and "ON" or "OFF")
         Fx.btnSightsee.BackgroundColor3 = State.sightsee and C.sel or C.btn
+    end
+    if Fx.btnEcoCombat then
+        Fx.btnEcoCombat.Text = "Eco Combat • 90 FPS: " .. (State.ecoCombat and "ON" or "OFF")
+        Fx.btnEcoCombat.BackgroundColor3 = State.ecoCombat and C.on or C.btn
     end
     Fx.btnDlss5Light.Text = "Ánh sáng GI: " .. (State.dlss5Lighting and "ON" or "OFF")
     Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.off
