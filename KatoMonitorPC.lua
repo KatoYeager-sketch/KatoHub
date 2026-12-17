@@ -347,9 +347,9 @@ local function applyGrayToAtmosphere(atm)
     end
     local hasTex = getGraySkyAsset() ~= ""
     pcall(function()
-        atm.Density = hasTex and 0.18 or 0.45
+        atm.Density = 0.72
         atm.Offset = 0
-        atm.Haze = hasTex and 0.8 or 2.2
+        atm.Haze = 2.6
         atm.Glare = 0
         atm.Color = Color3.fromRGB(108, 110, 114)
         atm.Decay = Color3.fromRGB(92, 94, 98)
@@ -403,9 +403,9 @@ enforceGraySkyObjects = function()
             if child == LowGfx.GrayCreatedAtm then
                 local hasTex = getGraySkyAsset() ~= ""
                 pcall(function()
-                    child.Density = hasTex and 0.18 or 0.45
+                    child.Density = 0.72
                     child.Offset = 0
-                    child.Haze = hasTex and 0.8 or 2.2
+                    child.Haze = 2.6
                     child.Glare = 0
                     child.Color = Color3.fromRGB(108, 110, 114)
                     child.Decay = Color3.fromRGB(92, 94, 98)
@@ -419,9 +419,9 @@ enforceGraySkyObjects = function()
         local a = Instance.new("Atmosphere")
         a.Name = "BFM_GraySky_Atm"
         local hasTex = getGraySkyAsset() ~= ""
-        a.Density = hasTex and 0.18 or 0.45
+        a.Density = 0.72
         a.Offset = 0
-        a.Haze = hasTex and 0.8 or 2.2
+        a.Haze = 2.6
         a.Glare = 0
         a.Color = Color3.fromRGB(108, 110, 114)
         a.Decay = Color3.fromRGB(92, 94, 98)
@@ -534,8 +534,8 @@ local function setGraySky(on)
         local gAmb = Color3.fromRGB(134, 136, 140)
         local gOutAmb = Color3.fromRGB(160, 162, 166)
         local tex = getGraySkyAsset()
-        local targetDens = (tex ~= "") and 0.18 or 0.45
-        local targetHaze = (tex ~= "") and 0.8 or 2.2
+        local targetDens = 0.72
+        local targetHaze = 2.6
         local skyFaces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
         local cachedAtms, cachedSkies, cachedClouds = {}, {}, {}
         local lastCacheScan = 0
