@@ -284,11 +284,93 @@ local function setRender3D(v)
     pcall(function() RunService:Set3dRenderingEnabled(State.render3d) end)
 end
 
-LowGfx.CustomSkyFolder = nil
-LowGfx.CustomSkyPanels = {}
-LowGfx.CustomSkyLastPos = nil
-LowGfx.CustomSkyCam = nil
-LowGfx.GraySkyColor = Color3.fromRGB(115, 118, 124)
+LowGfx.CustomSkyObj = nil
+LowGfx.CustomSkyHiddenSkies = {}
+LowGfx.CustomSkyHiddenClouds = {}
+LowGfx.CustomSkyAtmOrig = {}
+LowGfx.CustomSkyNightOrig = nil
+LowGfx.CustomSkyLastCt = nil
+LowGfx.CustomSkyKeyframes = {
+    { h = 0,  top = Color3.fromRGB(16, 18, 24),    bot = Color3.fromRGB(12, 14, 20),    n = 1.00 },
+    { h = 5,  top = Color3.fromRGB(28, 31, 38),    bot = Color3.fromRGB(20, 22, 28),    n = 0.88 },
+    { h = 7,  top = Color3.fromRGB(108, 112, 118), bot = Color3.fromRGB(88, 92, 98),    n = 0.18 },
+    { h = 12, top = Color3.fromRGB(146, 150, 156), bot = Color3.fromRGB(122, 126, 132), n = 0.00 },
+    { h = 17, top = Color3.fromRGB(102, 106, 112), bot = Color3.fromRGB(82, 86, 92),    n = 0.22 },
+    { h = 19, top = Color3.fromRGB(28, 30, 38),    bot = Color3.fromRGB(18, 20, 26),    n = 0.86 },
+    { h = 24, top = Color3.fromRGB(16, 18, 24),    bot = Color3.fromRGB(12, 14, 20),    n = 1.00 },
+}
+
+local function sampleCustomSkyAtTime(ct)
+    local h = (ct or 12) % 24
+    local kf = LowGfx.CustomSkyKeyframes
+    for i = 1, #kf - 1 do
+        local a, b = kf[i], kf[i + 1]
+        if h >= a.h and h <= b.h then
+            local t = (h - a.h) / (b.h - a.h)
+            return a.top:Lerp(b.top, t), a.bot:Lerp(b.bot, t), a.n + (b.n - a.n) * t
+        end
+    end
+    return kf[1].top, kf[1].bot, kf[1].n
+end
+
+local function restoreCustomNightBoost()
+    if LowGfx.CustomSkyNightOrig then
+        local orig = LowGfx.CustomSkyNightOrig
+        pcall(function()
+            Lighting.Ambient = orig.Ambient
+            Lighting.OutdoorAmbient = orig.OutdoorAmbient
+            Lighting.ExposureCompensation = orig.ExposureCompensation
+            Lighting.ColorShift_Top = orig.ColorShift_Top
+            Lighting.ColorShift_Bottom = orig.ColorShift_Bottom
+        end)
+        LowGfx.CustomSkyNightOrig = nil
+    end
+end
+
+local function updateCustomSkyDayNight(force)
+    local ok, ct = pcall(function() return Lighting.ClockTime end)
+    if not ok or type(ct) ~= "number" then return end
+    ct = ct % 24
+    if not force and LowGfx.CustomSkyLastCt and math.abs(ct - LowGfx.CustomSkyLastCt) < 0.005 then
+        return
+    end
+    LowGfx.CustomSkyLastCt = ct
+
+    local cTop, cBot, nightT = sampleCustomSkyAtTime(ct)
+    if not LowGfx.CustomSkyNightOrig then
+        pcall(function()
+            LowGfx.CustomSkyNightOrig = {
+                Ambient = Lighting.Ambient,
+                OutdoorAmbient = Lighting.OutdoorAmbient,
+                ExposureCompensation = Lighting.ExposureCompensation,
+                ColorShift_Top = Lighting.ColorShift_Top,
+                ColorShift_Bottom = Lighting.ColorShift_Bottom,
+            }
+        end)
+    end
+    local orig = LowGfx.CustomSkyNightOrig
+    pcall(function()
+        Lighting.ColorShift_Top = cTop
+        Lighting.ColorShift_Bottom = cBot
+        if orig and nightT > 0.05 then
+            Lighting.Ambient = Color3.new(
+                math.max(orig.Ambient.R, (125 / 255) * nightT),
+                math.max(orig.Ambient.G, (128 / 255) * nightT),
+                math.max(orig.Ambient.B, (136 / 255) * nightT)
+            )
+            Lighting.OutdoorAmbient = Color3.new(
+                math.max(orig.OutdoorAmbient.R, (150 / 255) * nightT),
+                math.max(orig.OutdoorAmbient.G, (154 / 255) * nightT),
+                math.max(orig.OutdoorAmbient.B, (162 / 255) * nightT)
+            )
+            Lighting.ExposureCompensation = math.clamp(math.max(orig.ExposureCompensation, 0.2 * nightT), orig.ExposureCompensation, 0.45)
+        elseif orig then
+            Lighting.Ambient = orig.Ambient
+            Lighting.OutdoorAmbient = orig.OutdoorAmbient
+            Lighting.ExposureCompensation = orig.ExposureCompensation
+        end
+    end)
+end
 
 local function clearGrayConns()
     pcall(function() RunService:UnbindFromRenderStep("KatoGraySkyLock") end)
@@ -301,106 +383,119 @@ end
 
 local function destroyCustomGraySky()
     clearGrayConns()
-    if LowGfx.CustomSkyFolder then
-        pcall(function() LowGfx.CustomSkyFolder:Destroy() end)
-        LowGfx.CustomSkyFolder = nil
+    restoreCustomNightBoost()
+    if LowGfx.CustomSkyObj then
+        pcall(function() LowGfx.CustomSkyObj:Destroy() end)
+        LowGfx.CustomSkyObj = nil
     end
-    LowGfx.CustomSkyPanels = {}
-    LowGfx.CustomSkyLastPos = nil
-    LowGfx.CustomSkyCam = nil
-    local cam = workspace.CurrentCamera
-    if cam then
-        local old = cam:FindFirstChild("KatoCustomGraySky")
-        if old then pcall(function() old:Destroy() end) end
+    for _, child in ipairs(Lighting:GetChildren()) do
+        if child.Name == "KatoOnlySky" then
+            pcall(function() child:Destroy() end)
+        end
     end
+    for sky, orig in pairs(LowGfx.CustomSkyHiddenSkies) do
+        if sky and sky.Parent then
+            for k, v in pairs(orig) do
+                pcall(function() sky[k] = v end)
+            end
+        end
+    end
+    LowGfx.CustomSkyHiddenSkies = {}
+    for atm, orig in pairs(LowGfx.CustomSkyAtmOrig) do
+        if atm and atm.Parent then
+            for k, v in pairs(orig) do
+                pcall(function() atm[k] = v end)
+            end
+        end
+    end
+    LowGfx.CustomSkyAtmOrig = {}
+    for cl, en in pairs(LowGfx.CustomSkyHiddenClouds) do
+        if cl and cl.Parent then
+            pcall(function() cl.Enabled = en end)
+        end
+    end
+    LowGfx.CustomSkyHiddenClouds = {}
+    LowGfx.CustomSkyLastCt = nil
 end
 
-local function updateCustomGraySkyPos(force)
-    local folder = LowGfx.CustomSkyFolder
-    if not folder or not folder.Parent then return end
-    local cam = workspace.CurrentCamera
-    if not cam then return end
-    if folder.Parent ~= cam then
-        pcall(function() folder.Parent = cam end)
-        LowGfx.CustomSkyCam = cam
-        force = true
+local function stripOnlySkyObjects()
+    local tex = getGraySkyAsset()
+    local faces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+    local hasOtherSky = false
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        if ch:IsA("Sky") and ch ~= LowGfx.CustomSkyObj then
+            hasOtherSky = true
+            if not LowGfx.CustomSkyHiddenSkies[ch] then
+                local orig = {}
+                for _, prop in ipairs({ "CelestialBodiesShown", "StarCount", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId" }) do
+                    local ok, val = pcall(function() return ch[prop] end)
+                    if ok then orig[prop] = val end
+                end
+                LowGfx.CustomSkyHiddenSkies[ch] = orig
+            end
+            pcall(function()
+                ch.CelestialBodiesShown = false
+                ch.StarCount = 0
+                ch.SunTextureId = ""
+                ch.MoonTextureId = ""
+                if tex ~= "" then
+                    for _, f in ipairs(faces) do ch[f] = tex end
+                end
+            end)
+        elseif ch:IsA("Atmosphere") then
+            if not LowGfx.CustomSkyAtmOrig[ch] then
+                local orig = {}
+                for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset" }) do
+                    local ok, val = pcall(function() return ch[prop] end)
+                    if ok then orig[prop] = val end
+                end
+                LowGfx.CustomSkyAtmOrig[ch] = orig
+            end
+            pcall(function()
+                ch.Density = 0
+                ch.Haze = 0
+                ch.Glare = 0
+                ch.Offset = 0
+            end)
+        end
     end
-    local pos = cam.CFrame.Position
-    if not force and LowGfx.CustomSkyLastPos and (pos - LowGfx.CustomSkyLastPos).Magnitude < 0.5 then
-        return
+    if not hasOtherSky and not LowGfx.CustomSkyObj then
+        local s = Instance.new("Sky")
+        s.Name = "KatoOnlySky"
+        s.CelestialBodiesShown = false
+        s.StarCount = 0
+        s.SunTextureId = ""
+        s.MoonTextureId = ""
+        if tex ~= "" then
+            for _, f in ipairs(faces) do pcall(function() s[f] = tex end) end
+        end
+        s.Parent = Lighting
+        LowGfx.CustomSkyObj = s
     end
-    LowGfx.CustomSkyLastPos = pos
-    for _, item in ipairs(LowGfx.CustomSkyPanels) do
-        local p = item.part
-        if p and p.Parent then
-            p.CFrame = CFrame.new(pos + item.offset) * item.rot
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        for _, c in ipairs(terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                if LowGfx.CustomSkyHiddenClouds[c] == nil then
+                    local ok, en = pcall(function() return c.Enabled end)
+                    if ok then LowGfx.CustomSkyHiddenClouds[c] = en end
+                end
+                pcall(function() c.Enabled = false end)
+            end
         end
     end
 end
 
 local function buildCustomGraySky()
     destroyCustomGraySky()
-    local cam = workspace.CurrentCamera
-    if not cam then return false end
-    local folder = Instance.new("Folder")
-    folder.Name = "KatoCustomGraySky"
-    local dist = 1020
-    local span = 2048
-    local skyColor = LowGfx.GraySkyColor
-    local faces = {
-        { offset = Vector3.new(0, 0, -dist), rot = CFrame.identity, normal = Enum.NormalId.Back },
-        { offset = Vector3.new(0, 0, dist), rot = CFrame.identity, normal = Enum.NormalId.Front },
-        { offset = Vector3.new(-dist, 0, 0), rot = CFrame.Angles(0, math.rad(90), 0), normal = Enum.NormalId.Back },
-        { offset = Vector3.new(dist, 0, 0), rot = CFrame.Angles(0, math.rad(-90), 0), normal = Enum.NormalId.Back },
-        { offset = Vector3.new(0, dist, 0), rot = CFrame.Angles(math.rad(-90), 0, 0), normal = Enum.NormalId.Back },
-        { offset = Vector3.new(0, -dist, 0), rot = CFrame.Angles(math.rad(90), 0, 0), normal = Enum.NormalId.Back },
-    }
-    local panels = {}
-    for i, f in ipairs(faces) do
-        local p = Instance.new("Part")
-        p.Name = "GrayFace" .. i
-        p.Size = Vector3.new(span, span, 1)
-        p.Anchored = true
-        p.CanCollide = false
-        p.CanQuery = false
-        p.CanTouch = false
-        p.CastShadow = false
-        p.Transparency = 1
-        p.Material = Enum.Material.SmoothPlastic
-        p.Parent = folder
-
-        local sg = Instance.new("SurfaceGui")
-        sg.Face = f.normal
-        sg.AlwaysOnTop = false
-        sg.LightInfluence = 0
-        sg.Brightness = 1
-        sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-        sg.CanvasSize = Vector2.new(64, 64)
-        sg.ClipsDescendants = false
-        sg.ResetOnSpawn = false
-        sg.Adornee = p
-        sg.Parent = p
-
-        local fr = Instance.new("Frame")
-        fr.Size = UDim2.fromScale(1, 1)
-        fr.BorderSizePixel = 0
-        fr.BackgroundColor3 = skyColor
-        fr.Parent = sg
-
-        panels[i] = { part = p, offset = f.offset, rot = f.rot }
-    end
-    folder.Parent = cam
-    LowGfx.CustomSkyFolder = folder
-    LowGfx.CustomSkyPanels = panels
-    LowGfx.CustomSkyCam = cam
-    updateCustomGraySkyPos(true)
-    RunService:BindToRenderStep("KatoCustomGraySkyStep", Enum.RenderPriority.Camera.Value + 1, function()
+    pcall(stripOnlySkyObjects)
+    updateCustomSkyDayNight(true)
+    RunService:BindToRenderStep("KatoCustomGraySkyStep", Enum.RenderPriority.Last.Value + 50, function()
         if not alive or not State.graySky then return end
-        updateCustomGraySkyPos(false)
+        updateCustomSkyDayNight(false)
     end)
     return true
 end
-
 local enforceGraySkyObjects
 
 local function restoreAllGraySky()
@@ -409,11 +504,8 @@ end
 
 enforceGraySkyObjects = function()
     if not State.graySky then return end
-    if not LowGfx.CustomSkyFolder or not LowGfx.CustomSkyFolder.Parent or LowGfx.CustomSkyFolder.Parent ~= workspace.CurrentCamera then
-        pcall(buildCustomGraySky)
-    else
-        pcall(updateCustomGraySkyPos, true)
-    end
+    pcall(stripOnlySkyObjects)
+    pcall(updateCustomSkyDayNight, true)
 end
 
 local function setGraySky(on)
@@ -1665,26 +1757,26 @@ local function processQueue()
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > 0.025) then
-        budgetTime = 0.0003
-        itemBudget = 6
-        sweepBudget = 4
+        budgetTime = 0.0002
+        itemBudget = 4
+        sweepBudget = 3
     elseif curFps >= 90 then
-        budgetTime = 0.0008
-        itemBudget = 28
-        sweepBudget = 16
+        budgetTime = 0.00045
+        itemBudget = 12
+        sweepBudget = 8
     elseif curFps >= 50 then
-        budgetTime = 0.0009
-        itemBudget = 28
-        sweepBudget = 16
+        budgetTime = 0.0005
+        itemBudget = 12
+        sweepBudget = 8
     else
-        budgetTime = 0.0007
-        itemBudget = 20
-        sweepBudget = 12
+        budgetTime = 0.0004
+        itemBudget = 10
+        sweepBudget = 6
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = (curFps > 0 and curFps < 30) and 0.0009 or 0.0016
-        itemBudget = 75
-        sweepBudget = 40
+        budgetTime = (curFps > 0 and curFps < 30) and 0.0004 or 0.0007
+        itemBudget = 20
+        sweepBudget = 10
     else
         if camMoving then
             sweepBudget = math.min(sweepBudget, 8)
@@ -1701,7 +1793,7 @@ local function processQueue()
     local fq, n = LowGfx.fastQueue, 0
     if fq then
         while n < itemBudget and LowGfx.fastHead <= LowGfx.fastTail do
-            if n % 4 == 0 and os.clock() >= deadline then break end
+            if os.clock() >= deadline then break end
             local inst = fq[LowGfx.fastHead]
             fq[LowGfx.fastHead] = nil
             LowGfx.fastHead = LowGfx.fastHead + 1
@@ -1714,7 +1806,7 @@ local function processQueue()
     end
     local q = LowGfx.queue
     while n < itemBudget and LowGfx.head <= LowGfx.tail do
-        if n % 4 == 0 and os.clock() >= deadline then break end
+        if os.clock() >= deadline then break end
         local inst = q[LowGfx.head]
         q[LowGfx.head] = nil
         LowGfx.head = LowGfx.head + 1
@@ -3503,8 +3595,8 @@ end
 LowGfx.loadSavedSettings()
 if State.autoLoad then pcall(queueAutoLoad) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
-task.delay(1.8, function() if alive then LowGfx.startModeScan() end end)
-LowGfx.loadDeepScanCache()
+task.delay(3.5, function() if alive then LowGfx.startModeScan() end end)
+task.delay(2.5, function() if alive then pcall(LowGfx.loadDeepScanCache) end end)
 setRender3D(State.render3d)
 setGraySky(State.graySky)
 applyEnabled(State.enabled)
