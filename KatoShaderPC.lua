@@ -3388,8 +3388,8 @@ do
     Fx.btnDlss5PbrReal = makeActionButton(cardDlss5, "", 10, 256, 384, 32, C.btn, Fx.actDlss5PbrReal, 12)
     Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 292, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
     Fx.btnEcoReal = makeActionButton(cardDlss5, "Eco Real • 75 FPS: OFF", 10, 328, 189, 32, C.btn, Fx.actEcoReal, 12)
-    Fx.btnSightsee = makeActionButton(cardDlss5, "Ngắm cảnh • Max FPS: OFF", 205, 328, 189, 32, C.btn, Fx.actSightsee, 12)
-    Fx.btnEcoCombat = makeActionButton(cardDlss5, "Eco Combat • 90 FPS: OFF", 10, 364, 384, 32, C.btn, Fx.actEcoCombat, 12)
+    Fx.btnEcoCombat = makeActionButton(cardDlss5, "Eco Combat • 90 FPS: OFF", 205, 328, 189, 32, C.btn, Fx.actEcoCombat, 12)
+    Fx.btnSightsee = makeActionButton(cardDlss5, "Ngắm cảnh • Max FPS: OFF", 10, 364, 384, 32, C.btn, Fx.actSightsee, 12)
     Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 402), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
 end
 
