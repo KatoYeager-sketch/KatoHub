@@ -634,8 +634,9 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     if baseDensity <= 0.005 then
         return 0, 0, fogColor, decayColor
     end
-    local density = math.clamp((baseDensity * 0.80 + nightFactor * 0.015 + duskFactor * 0.012 + sunsetFactor * 0.015) * altFactor, 0, 0.90)
-    local haze = math.clamp((0.20 + baseDensity * 1.95 + nightFactor * 0.10 + sunsetFactor * 0.16 * levelWeight) * altFactor, 0.06, 3.6)
+    local fogRaw = math.clamp(baseDensity / 1.5, 0, 1)
+    local density = math.clamp((0.12 + fogRaw * 0.68 + nightFactor * 0.02 + duskFactor * 0.015 + sunsetFactor * 0.02) * altFactor, 0, 0.85)
+    local haze = math.clamp((0.85 + fogRaw * 2.40 + nightFactor * 0.15 + sunsetFactor * 0.18 * levelWeight) * altFactor, 0.25, 3.6)
     if fpFactor and fpFactor > 0 then haze = haze * (1 + 0.08 * fpFactor) end
     return density, haze, fogColor, decayColor
 end
@@ -1136,8 +1137,7 @@ local function applyAll(fromUserAction)
             put(Lighting, "FogEnd", 160)
             if Fx.cc then Fx.cc.TintColor = Fx.cc.TintColor:Lerp(Color3.fromRGB(168, 226, 248), 0.42) end
         elseif f.atmo then
-            local fogFadeOff = math.clamp(1 - math.max(0, cfg.atmDensity - 0.25) / 0.85, 0.48, 1)
-            local atmOff = (dlss5Boost > 0 and (0.32 * fogFadeOff)) or (math.clamp(p.atmOffset + 0.16, 0.22, 0.34) * fogFadeOff)
+            local atmOff = math.clamp(0.18 - math.min(cfg.atmDensity, 1.0) * 0.14, 0.02, 0.18)
             if p.autoFog then
                 local dens, hz, fogCol, decayCol = computeAutoFog(p, cfg.atmDensity, fpFactor, sunsetFactor, sceneLevel)
                 if dlss5Boost > 0 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
@@ -1152,11 +1152,12 @@ local function applyAll(fromUserAction)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20) * altHazeMult, 0, 10.0))
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.12) * altHazeMult, 0, 3.8))
                 put(Fx.atm, "Glare", (sunsetFactor > 0.1) and (0.03 * sunsetFactor) or 0)
             else
-                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.80 + sunsetFactor * 0.015, 0, 0.90)
-                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(0.20 + cfg.atmDensity * 1.95 + sunsetFactor * 0.14, 0, 3.6)
+                local fogRaw = math.clamp(cfg.atmDensity / 1.5, 0, 1)
+                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(0.12 + fogRaw * 0.68 + sunsetFactor * 0.02, 0, 0.85)
+                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(0.85 + fogRaw * 2.40 + sunsetFactor * 0.18, 0, 3.6)
                 put(Fx.atm, "Density", cDens)
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Haze", cHaze)
@@ -3555,7 +3556,7 @@ new("TextLabel", {
     TextYAlignment = Enum.TextYAlignment.Top,
     Text = table.concat({
         '<b><font color="#fbbf24">- Script có thể áp dụng cho mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)</font></b>',
-        '- <b><font color="#34d399">Chỉnh sửa (Bản DLSS 5 AI Toàn Diện):</font></b> Nâng cấp giao diện hiện đại + tích hợp DLSS 5 (Default/Natural/Cinematic), Ray-Tracing GI (Color Bounce + Sun Occlusion), Phản chiếu toàn vật thể RTX, AI nhận diện loại game (Map Tối/Chuẩn/Sáng) & bối cảnh (Ngoài trời/Trong nhà/Mặt nước/Dưới nước/Tuyết/Cây cỏ/Độ cao), AI bù sáng zoom gần & chống lóa chiêu thức, AI bóng đổ đèn cục bộ, Lấy nét động 60 FPS, Hạt không khí 3D, Viền sáng 3D, nút Giữ để xem Gốc (Trước/Sau), mây ngày/đêm chân thực và mở rộng Sương mù (0–2.0).',
+        '- <b><font color="#34d399">Chỉnh sửa (Bản DLSS 5 AI Toàn Diện):</font></b> Nâng cấp giao diện hiện đại + tích hợp DLSS 5 (Default/Natural/Cinematic), Ray-Tracing GI (Color Bounce + Sun Occlusion), Phản chiếu toàn vật thể RTX, AI nhận diện loại game (Map Tối/Chuẩn/Sáng) & bối cảnh (Ngoài trời/Trong nhà/Mặt nước/Dưới nước/Tuyết/Cây cỏ/Độ cao), AI bù sáng zoom gần & chống lóa chiêu thức, AI bóng đổ đèn cục bộ, Lấy nét động 60 FPS, Hạt không khí 3D, Viền sáng 3D, nút Giữ để xem Gốc (Trước/Sau), mây ngày/đêm chân thực, thêm bộ 3 nút bật/tắt 2 chiều (Eco Real 75 FPS, Eco Combat 90 FPS, Ngắm cảnh • Max FPS 3D Photo-Mode tách sáng nóng–lạnh/nước/mây/DoF), khử chói bầu trời ban ngày (giảm Bloom/SunRays/mặt trời/Glare), sương mù tự nhiên xanh trời – đêm xanh coban (mở rộng 0–2.0, tự kết nối lại khi đổi map & tắt sạch khi OFF), tán đều đèn GI trong nhà & nhân đôi bán kính tầm nhìn rõ, tương thích Haki Quan Sát.',
         '- Combat: Tăng chất lượng hiệu ứng, độ chi tiết, độ sắc nét của chiêu thức, độ sáng của map, đổ bóng, ... (phù hợp cho các tựa game theo phong cách chiến đấu có nhiều chiêu thức, game nhập vai).',
         '- Scenery 4K: Tăng toàn diện tất cả vào độ đẹp của map.',
         '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 25%/ Scenery 4K - cấp 1 + 35%, cấp 2 + 42,5%, cấp 3 + 50%).',
