@@ -490,6 +490,11 @@ local function setGraySky(on)
         State.modeSettings[State.mode].graySky = State.graySky
     end
 
+    if State.gfxLevel == "AUTO" and LowGfx.active and LowGfx.rsRef then
+        pcall(function()
+            LowGfx.rsRef.QualityLevel = State.graySky and Enum.QualityLevel.Level04 or Enum.QualityLevel.Level01
+        end)
+    end
     if State.graySky then
         local hasSky = false
         for _, child in ipairs(Lighting:GetChildren()) do
@@ -1239,9 +1244,10 @@ applyLowEnv = function()
         if rs then
             task.spawn(function()
                 if not alive or not LowGfx.active or State.gfxLevel ~= "AUTO" then return end
+                local tgtQ = State.graySky and Enum.QualityLevel.Level04 or Enum.QualityLevel.Level01
                 local okQ, curQ = pcall(function() return rs.QualityLevel end)
-                if okQ and curQ ~= Enum.QualityLevel.Level01 then
-                    pcall(function() rs.QualityLevel = Enum.QualityLevel.Level01 end)
+                if okQ and curQ ~= tgtQ then
+                    pcall(function() rs.QualityLevel = tgtQ end)
                     task.wait()
                 end
                 if not alive or not LowGfx.active or State.gfxLevel ~= "AUTO" then return end
