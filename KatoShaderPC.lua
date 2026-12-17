@@ -28,7 +28,7 @@ local CONFIG = {
 
 local PRESETS = {
     Combat = {
-        bright = 1.86, exposure = -0.04, sat = 0.30, contrast = 0.18,
+        bright = 1.64, exposure = -0.08, sat = 0.20, contrast = 0.15,
         bloom = 0.14, bloomSize = 14, bloomThr = 1.62, rays = 0.09, raysSpread = 0.76,
         tint = Color3.fromRGB(255, 252, 246), warm = Color3.fromRGB(255, 228, 192), warmMix = 0.24,
         sunGold = Color3.fromRGB(255, 206, 122), sunMix = 0.24, glare = 0.07,
@@ -37,7 +37,7 @@ local PRESETS = {
         envDiff = 0.44, envSpec = 0.32, dof = false, autoFog = false,
     },
     [1] = {
-        bright = 1.78, exposure = -0.06, sat = 0.22, contrast = 0.22,
+        bright = 1.56, exposure = -0.10, sat = 0.16, contrast = 0.16,
         bloom = 0.13, bloomSize = 15, bloomThr = 1.72, rays = 0.11, raysSpread = 0.75,
         tint = Color3.fromRGB(253, 253, 255), warm = Color3.fromRGB(255, 234, 204), warmMix = 0.18,
         sunGold = Color3.fromRGB(255, 216, 142), sunMix = 0.20, glare = 0.12,
@@ -46,7 +46,7 @@ local PRESETS = {
         envDiff = 0.62, envSpec = 0.42, dof = false, autoFog = true,
     },
     [2] = {
-        bright = 1.88, exposure = -0.05, sat = 0.28, contrast = 0.26,
+        bright = 1.64, exposure = -0.09, sat = 0.20, contrast = 0.20,
         bloom = 0.16, bloomSize = 18, bloomThr = 1.60, rays = 0.16, raysSpread = 0.80,
         tint = Color3.fromRGB(254, 252, 248), warm = Color3.fromRGB(255, 226, 184), warmMix = 0.24,
         sunGold = Color3.fromRGB(255, 208, 126), sunMix = 0.26, glare = 0.20,
@@ -55,7 +55,7 @@ local PRESETS = {
         envDiff = 0.76, envSpec = 0.52, dof = true, autoFog = true,
     },
     [3] = {
-        bright = 1.94, exposure = -0.04, sat = 0.34, contrast = 0.30,
+        bright = 1.70, exposure = -0.08, sat = 0.24, contrast = 0.22,
         bloom = 0.20, bloomSize = 20, bloomThr = 1.50, rays = 0.21, raysSpread = 0.85,
         tint = Color3.fromRGB(255, 250, 244), warm = Color3.fromRGB(255, 220, 170), warmMix = 0.28,
         sunGold = Color3.fromRGB(255, 198, 108), sunMix = 0.30, glare = 0.28,
@@ -996,9 +996,9 @@ local function applyAll(fromUserAction)
     end
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.14) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.15 or 0.13) or 0.20)
-        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 13 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 16) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 20)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.65 or 2.80) or (combat and 1.78 or 1.72), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.75) or bloomThrVal)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.11) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.12 or 0.10) or 0.15)
+        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 12 or 10) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 18)
+        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.95 or 3.15) or (combat and 2.20 or 2.05), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.95) or bloomThrVal)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
@@ -1038,21 +1038,21 @@ local function applyAll(fromUserAction)
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = 0.008 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.03) * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.08 + aiFoliage * 0.03) * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(244, 249, 255) or Color3.fromRGB(255, 254, 250)
+                    Fx.dlss5CC.Brightness = -0.014 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.12 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.04 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(236, 242, 250) or Color3.fromRGB(246, 245, 240)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = 0.006 * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.13 + aiFoliage * 0.04 + aiWater * 0.03) * dlss5Boost
+                    Fx.dlss5CC.Brightness = -0.020 * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.07 + aiFoliage * 0.03 + aiWater * 0.02) * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.28 + aiFoliage * 0.03) * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 236, 212) or ((nightFactor > 0.4) and Color3.fromRGB(236, 246, 255) or Color3.fromRGB(255, 252, 244))
+                    Fx.dlss5CC.Contrast = (0.20 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(248, 232, 210) or ((nightFactor > 0.4) and Color3.fromRGB(228, 238, 250) or Color3.fromRGB(246, 244, 238))
                 else
-                    Fx.dlss5CC.Brightness = 0.007 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.03) * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.11 + aiFoliage * 0.04 + aiWater * 0.03) * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(240, 247, 255) or Color3.fromRGB(255, 253, 248)
+                    Fx.dlss5CC.Brightness = -0.016 * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.05 + aiFoliage * 0.02 + aiWater * 0.02) * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(232, 240, 250) or Color3.fromRGB(246, 245, 242)
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
