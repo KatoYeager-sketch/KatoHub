@@ -1247,12 +1247,10 @@ end
 
 function LowGfx.softenEffect(inst)
     if inst.ClassName == "ParticleEmitter" then
-        setProp(inst, "Enabled", true)
         if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
         setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
         setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.45, 8)))
     elseif inst.ClassName == "Beam" or inst.ClassName == "Trail" then
-        setProp(inst, "Enabled", true)
         if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
         setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
     else
@@ -1263,14 +1261,12 @@ end
 local function applyPlasticFxV2(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        setProp(inst, "Enabled", true)
         if inst.LightEmission >= 0.5 then
             setProp(inst, "LightEmission", 1)
         end
         setProp(inst, "Brightness", math.min(inst.Brightness, 0.25))
         setProp(inst, "Rate", math.max(1, math.min(inst.Rate * 0.35, 4)))
     elseif cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Enabled", true)
         if inst.LightEmission >= 0.5 then
             setProp(inst, "LightEmission", 1)
         end
@@ -1293,14 +1289,12 @@ end
 local function applyCombatFxV2(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        setProp(inst, "Enabled", true)
         if inst.LightEmission >= 0.5 then
             setProp(inst, "LightEmission", 1)
         end
         setProp(inst, "Brightness", math.min(inst.Brightness, 0.35))
         setProp(inst, "Rate", math.max(2, math.min(inst.Rate * 0.45, 8)))
     elseif cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Enabled", true)
         if inst.LightEmission >= 0.5 then
             setProp(inst, "LightEmission", 1)
         end
@@ -1393,13 +1387,13 @@ function LowGfx.lockPlastic(inst, forceLock)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
-    if #LowGfx.plasticConns >= 60 then
+    if #LowGfx.plasticConns >= 240 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 60 then return end
+        if #LowGfx.plasticConns >= 240 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
@@ -1434,7 +1428,7 @@ function LowGfx.plasticize(inst, mat, sc)
         if vv <= 0.15 and curMat == Enum.Material.Neon then
             return
         end
-    elseif State.plasticSkills and inst.Transparency >= 0.9 and not LowGfx.isTransformPart(inst) then
+    elseif State.plasticSkills and inst.Transparency >= 0.95 and not LowGfx.isTransformPart(inst) then
         return
     end
     local wasGlow = LowGfx.GLOW_MATERIALS[curMat]
