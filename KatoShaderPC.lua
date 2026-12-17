@@ -2935,9 +2935,9 @@ function Fx.actAiRimLight()
     end)
 end
 
-function Fx.actEcoReal()
-    if not State.ecoReal then
-        Fx.ecoBackup = {
+local function snapshotPresetState()
+    if not Fx.modePresetBackup then
+        Fx.modePresetBackup = {
             enabled = State.enabled,
             mode = State.mode,
             scenery = State.Scenery.scenery,
@@ -2955,6 +2955,55 @@ function Fx.actEcoReal()
             fpsCustomActive = State.fpsCustomActive,
             customFps = State.customFps,
         }
+    end
+end
+
+local function restorePresetState()
+    local b = Fx.modePresetBackup
+    Fx.modePresetBackup = nil
+    if b then
+        State.mode = b.mode
+        State.Scenery.scenery = b.scenery
+        State.future = b.future
+        State.dlss5 = b.dlss5
+        State.dlss5Preset = b.dlss5Preset
+        State.dlss5Strength = b.dlss5Strength
+        State.dlss5Material = b.dlss5Material
+        State.dlss5PbrReal = b.dlss5PbrReal
+        State.dlss5Lighting = b.dlss5Lighting
+        State.dlss5AiAuto = b.dlss5AiAuto
+        State.dlss5RayTrace = b.dlss5RayTrace
+        State.dlss5FullReflect = b.dlss5FullReflect
+        State.aiParticles = b.aiParticles
+        pcall(applyCustomFps, b.customFps, b.fpsCustomActive)
+        if b.enabled ~= State.enabled then setEnabled(b.enabled) end
+    end
+    Fx.dlss5SnapExposure = true
+    Fx.dlss5ProbedOnce = false
+    if refreshUI then pcall(refreshUI) end
+    task.defer(function()
+        if not alive then return end
+        if State.enabled then
+            pcall(restoreForModeSwitch)
+            if State.dlss5 and State.dlss5AiAuto then pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38) end
+            pcall(applyTech)
+            pcall(applyAll)
+            if State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then
+                pcall(Fx.applyDlss5Materials, 0.08)
+            else
+                pcall(Fx.restoreDlss5Materials)
+            end
+        else
+            pcall(Fx.restoreDlss5Materials)
+        end
+        if refreshUI then pcall(refreshUI) end
+    end)
+end
+
+function Fx.actEcoReal()
+    if not State.ecoReal then
+        snapshotPresetState()
+        State.sightsee = false
         State.ecoReal = true
         if not State.enabled then setEnabled(true) end
         State.mode = "Scenery"
@@ -2984,46 +3033,51 @@ function Fx.actEcoReal()
             if refreshUI then pcall(refreshUI) end
         end)
     else
-        local b = Fx.ecoBackup
-        Fx.ecoBackup = nil
         State.ecoReal = false
-        if b then
-            State.mode = b.mode
-            State.Scenery.scenery = b.scenery
-            State.future = b.future
-            State.dlss5 = b.dlss5
-            State.dlss5Preset = b.dlss5Preset
-            State.dlss5Strength = b.dlss5Strength
-            State.dlss5Material = b.dlss5Material
-            State.dlss5PbrReal = b.dlss5PbrReal
-            State.dlss5Lighting = b.dlss5Lighting
-            State.dlss5AiAuto = b.dlss5AiAuto
-            State.dlss5RayTrace = b.dlss5RayTrace
-            State.dlss5FullReflect = b.dlss5FullReflect
-            State.aiParticles = b.aiParticles
-            pcall(applyCustomFps, b.customFps, b.fpsCustomActive)
-            if b.enabled ~= State.enabled then setEnabled(b.enabled) end
-        end
+        restorePresetState()
+    end
+end
+
+function Fx.actSightsee()
+    if not State.sightsee then
+        snapshotPresetState()
+        State.ecoReal = false
+        State.sightsee = true
+        if not State.enabled then setEnabled(true) end
+        State.mode = "Scenery"
+        State.Scenery.scenery = 3
+        State.future = true
+        State.dlss5 = true
+        State.dlss5Preset = "Cinematic"
+        State.dlss5Strength = 1.00
+        State.dlss5Material = true
+        State.dlss5PbrReal = true
+        State.dlss5Lighting = true
+        State.dlss5AiAuto = true
+        State.dlss5RayTrace = true
+        State.dlss5FullReflect = true
+        State.aiParticles = true
         Fx.dlss5SnapExposure = true
         Fx.dlss5ProbedOnce = false
+        State.fpsCustomActive = false
+        if HAS_FPSCAP then
+            Fx.fpsTouched = true
+            Fx.lastFpsTarget = 999
+            pcall(setfpscap, 999)
+        end
         if refreshUI then pcall(refreshUI) end
         task.defer(function()
-            if not alive then return end
-            if State.enabled then
-                pcall(restoreForModeSwitch)
-                if State.dlss5 and State.dlss5AiAuto then pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38) end
-                pcall(applyTech)
-                pcall(applyAll)
-                if State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then
-                    pcall(Fx.applyDlss5Materials, 0.08)
-                else
-                    pcall(Fx.restoreDlss5Materials)
-                end
-            else
-                pcall(Fx.restoreDlss5Materials)
-            end
+            if not alive or not State.sightsee then return end
+            pcall(restoreForModeSwitch)
+            pcall(Fx.dlss5Probe, 38)
+            pcall(applyTech)
+            pcall(applyAll)
+            pcall(Fx.applyDlss5Materials, 0.08)
             if refreshUI then pcall(refreshUI) end
         end)
+    else
+        State.sightsee = false
+        restorePresetState()
     end
 end
 
@@ -3281,7 +3335,8 @@ do
     Fx.btnAiRim = makeActionButton(cardDlss5, "", 205, 220, 189, 32, C.btn, Fx.actAiRimLight, 12)
     Fx.btnDlss5PbrReal = makeActionButton(cardDlss5, "", 10, 256, 384, 32, C.btn, Fx.actDlss5PbrReal, 12)
     Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 292, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
-    Fx.btnEcoReal = makeActionButton(cardDlss5, "Eco Real (Đẹp & Mát • 75 FPS): OFF", 10, 328, 384, 32, C.btn, Fx.actEcoReal, 12)
+    Fx.btnEcoReal = makeActionButton(cardDlss5, "Eco Real • 75 FPS: OFF", 10, 328, 189, 32, C.btn, Fx.actEcoReal, 12)
+    Fx.btnSightsee = makeActionButton(cardDlss5, "Ngắm cảnh • Max FPS: OFF", 205, 328, 189, 32, C.btn, Fx.actSightsee, 12)
     Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 366), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
 end
 
@@ -3920,8 +3975,12 @@ refreshUI = function()
         Fx.btnDlss5AiAuto.BackgroundColor3 = State.dlss5AiAuto and C.on or C.off
     end
     if Fx.btnEcoReal then
-        Fx.btnEcoReal.Text = "Eco Real (Đẹp & Mát • 75 FPS): " .. (State.ecoReal and "ON" or "OFF")
+        Fx.btnEcoReal.Text = "Eco Real • 75 FPS: " .. (State.ecoReal and "ON" or "OFF")
         Fx.btnEcoReal.BackgroundColor3 = State.ecoReal and C.on or C.btn
+    end
+    if Fx.btnSightsee then
+        Fx.btnSightsee.Text = "Ngắm cảnh • Max FPS: " .. (State.sightsee and "ON" or "OFF")
+        Fx.btnSightsee.BackgroundColor3 = State.sightsee and C.sel or C.btn
     end
     Fx.btnDlss5Light.Text = "Ánh sáng GI: " .. (State.dlss5Lighting and "ON" or "OFF")
     Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.off
