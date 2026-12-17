@@ -631,19 +631,65 @@ local function setGraySky(on)
                 end
         end
         pcall(grayStep)
-        local lastGrayStep = 0
-        RunService:BindToRenderStep("KatoGraySkyLock", Enum.RenderPriority.Last.Value + 100, function()
-            if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
-            local nowC = os.clock()
-            if nowC - lastGrayStep < 0.35 then return end
-            lastGrayStep = nowC
-            if nowC - lastCacheScan >= 3.0 then
-                lastCacheScan = nowC
-                refreshGrayCache()
+        local boundAtms = setmetatable({}, { __mode = "k" })
+        local function bindAtmLock(ch)
+            if boundAtms[ch] then return end
+            boundAtms[ch] = true
+            for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset", "Color", "Decay" }) do
+                local okSig, sig = pcall(ch.GetPropertyChangedSignal, ch, prop)
+                if okSig and sig then
+                    LowGfx.GrayConns[#LowGfx.GrayConns + 1] = sig:Connect(function()
+                        if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
+                        if not ch or not ch.Parent then return end
+                        LowGfx.grayUpdating = true
+                        pcall(function()
+                            if prop == "Color" then ch.Color = gTop
+                            elseif prop == "Decay" then ch.Decay = gBot
+                            elseif prop == "Density" then ch.Density = targetDens
+                            elseif prop == "Haze" then ch.Haze = targetHaze
+                            elseif prop == "Glare" then ch.Glare = 0
+                            elseif prop == "Offset" then ch.Offset = 0 end
+                        end)
+                        LowGfx.grayUpdating = false
+                    end)
+                end
             end
-            LowGfx.grayUpdating = true
-            pcall(grayStep)
-            LowGfx.grayUpdating = false
+        end
+        for i = 1, #cachedAtms do bindAtmLock(cachedAtms[i]) end
+        LowGfx.GrayConns[#LowGfx.GrayConns + 1] = Lighting.ChildAdded:Connect(function(ch)
+            if alive and State.graySky and myGrayToken == LowGfx.grayLoopToken and ch:IsA("Atmosphere") then
+                bindAtmLock(ch)
+            end
+        end)
+        local function lockLightProp(prop, fn)
+            local okSig, sig = pcall(Lighting.GetPropertyChangedSignal, Lighting, prop)
+            if okSig and sig then
+                LowGfx.GrayConns[#LowGfx.GrayConns + 1] = sig:Connect(function()
+                    if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
+                    LowGfx.grayUpdating = true
+                    pcall(fn)
+                    LowGfx.grayUpdating = false
+                end)
+            end
+        end
+        lockLightProp("FogColor", function() if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end end)
+        lockLightProp("FogStart", function() if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end end)
+        lockLightProp("FogEnd", function() if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end end)
+        lockLightProp("ColorShift_Top", function() if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end end)
+        lockLightProp("ColorShift_Bottom", function() if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end end)
+        lockLightProp("OutdoorAmbient", function() if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end end)
+        lockLightProp("Ambient", function() if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end end)
+        lockLightProp("Brightness", function()
+            if LowGfx.GrayLightOrig then
+                local mb = math.clamp(LowGfx.GrayLightOrig.Brightness, 1.05, 1.35)
+                if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
+            end
+        end)
+        lockLightProp("ExposureCompensation", function()
+            if LowGfx.GrayLightOrig then
+                local me = math.clamp(LowGfx.GrayLightOrig.ExposureCompensation, 0.05, 0.25)
+                if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
+            end
         end)
     else
         restoreAllGraySky()
