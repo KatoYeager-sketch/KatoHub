@@ -2935,6 +2935,36 @@ function Fx.actAiRimLight()
     end)
 end
 
+function Fx.actEcoReal()
+    if not State.enabled then setEnabled(true) end
+    State.mode = "Scenery"
+    State.Scenery.scenery = 2
+    State.future = true
+    State.dlss5 = true
+    State.dlss5Preset = "Cinematic"
+    State.dlss5Strength = 0.80
+    State.dlss5Material = true
+    State.dlss5PbrReal = true
+    State.dlss5Lighting = true
+    State.dlss5AiAuto = true
+    State.dlss5RayTrace = true
+    State.dlss5FullReflect = false
+    State.aiParticles = false
+    Fx.dlss5SnapExposure = true
+    Fx.dlss5ProbedOnce = false
+    pcall(applyCustomFps, 75, true)
+    if refreshUI then pcall(refreshUI) end
+    task.defer(function()
+        if not alive then return end
+        pcall(restoreForModeSwitch)
+        pcall(Fx.dlss5Probe, 38)
+        pcall(applyTech)
+        pcall(applyAll)
+        pcall(Fx.applyDlss5Materials, 0.08)
+        if refreshUI then pcall(refreshUI) end
+    end)
+end
+
 function Fx.actDlss5Lighting()
     State.dlss5Lighting = not State.dlss5Lighting
     refreshUI()
@@ -3142,7 +3172,7 @@ local sceneryStepDefs = {
 }
 
 do
-    local cardDlss5 = makeCard(scroll, 3, 360)
+    local cardDlss5 = makeCard(scroll, 3, 396)
     Fx.cardDlss5Ref = cardDlss5
     new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "DLSS 5 • 3D NEURAL RENDERING", }, cardDlss5)
     Fx.btnDlss5 = makeActionButton(cardDlss5, "", 10, 34, 189, 34, C.btn, Fx.actDlss5, 13)
@@ -3189,7 +3219,8 @@ do
     Fx.btnAiRim = makeActionButton(cardDlss5, "", 205, 220, 189, 32, C.btn, Fx.actAiRimLight, 12)
     Fx.btnDlss5PbrReal = makeActionButton(cardDlss5, "", 10, 256, 384, 32, C.btn, Fx.actDlss5PbrReal, 12)
     Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 292, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
-    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 330), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
+    Fx.btnEcoReal = makeActionButton(cardDlss5, "Eco Real (Đẹp & Mát • 75 FPS)", 10, 328, 384, 32, Color3.fromRGB(18, 118, 92), Fx.actEcoReal, 12)
+    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 366), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
 end
 
 local cardAdjust = makeCard(scroll, 4, 402)
