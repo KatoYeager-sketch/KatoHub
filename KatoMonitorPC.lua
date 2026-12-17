@@ -324,15 +324,7 @@ local function applyGrayToSkyObj(sky)
     end
     pcall(function() sky.CelestialBodiesShown = false end)
     pcall(function() sky.StarCount = 0 end)
-    if firstCapture then
-        local tex = getGraySkyAsset()
-        if tex ~= "" then
-            for _, face in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }) do
-                pcall(function() sky[face] = tex end)
-            end
-        end
-        pcall(function() LowGfx.GraySkyAppliedTex[sky] = sky.SkyboxBk end)
-    end
+    pcall(function() LowGfx.GraySkyAppliedTex[sky] = true end)
 end
 
 local function applyGrayToAtmosphere(atm)
@@ -620,44 +612,13 @@ local function setGraySky(on)
                         else
                             if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                             if ch.StarCount ~= 0 then ch.StarCount = 0 end
-                            if tex ~= "" and not LowGfx.GraySkyAppliedTex[ch] then
-                                for _, face in ipairs(skyFaces) do
-                                    ch[face] = tex
-                                end
-                                LowGfx.GraySkyAppliedTex[ch] = true
-                            end
+                            LowGfx.GraySkyAppliedTex[ch] = true
                         end
                     end
                 end
         end
         pcall(grayStep)
         local boundAtms = setmetatable({}, { __mode = "k" })
-        local boundSkies = setmetatable({}, { __mode = "k" })
-        local function bindSkyLock(sk)
-            if boundSkies[sk] or sk == LowGfx.GrayCreatedSky then return end
-            boundSkies[sk] = true
-            local lastSkyFix = 0
-            local okSig, sig = pcall(sk.GetPropertyChangedSignal, sk, "SkyboxBk")
-            if okSig and sig then
-                LowGfx.GrayConns[#LowGfx.GrayConns + 1] = sig:Connect(function()
-                    if not alive or not State.graySky or myGrayToken ~= LowGfx.grayLoopToken or LowGfx.grayUpdating then return end
-                    if not sk or not sk.Parent then return end
-                    local t = os.clock()
-                    if t - lastSkyFix < 0.8 then return end
-                    local gTex = getGraySkyAsset()
-                    if gTex ~= "" and sk.SkyboxBk ~= gTex then
-                        lastSkyFix = t
-                        LowGfx.grayUpdating = true
-                        for _, face in ipairs(skyFaces) do
-                            pcall(function() sk[face] = gTex end)
-                        end
-                        LowGfx.grayUpdating = false
-                    end
-                end)
-            end
-        end
-        for i = 1, #cachedSkies do bindSkyLock(cachedSkies[i]) end
-
         local function bindAtmLock(ch)
             if boundAtms[ch] then return end
             boundAtms[ch] = true
@@ -693,7 +654,6 @@ local function setGraySky(on)
                     end
                     LowGfx.GraySkyAppliedTex[ch] = nil
                     pcall(applyGrayToSkyObj, ch)
-                    bindSkyLock(ch)
                 end
             end
         end)
