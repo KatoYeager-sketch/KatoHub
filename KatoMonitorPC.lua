@@ -657,8 +657,17 @@ local function setGraySky(on)
         end
         for i = 1, #cachedAtms do bindAtmLock(cachedAtms[i]) end
         LowGfx.GrayConns[#LowGfx.GrayConns + 1] = Lighting.ChildAdded:Connect(function(ch)
-            if alive and State.graySky and myGrayToken == LowGfx.grayLoopToken and ch:IsA("Atmosphere") then
-                bindAtmLock(ch)
+            if alive and State.graySky and myGrayToken == LowGfx.grayLoopToken then
+                if ch:IsA("Atmosphere") then
+                    bindAtmLock(ch)
+                elseif ch:IsA("Sky") and ch ~= LowGfx.GrayCreatedSky then
+                    if LowGfx.GrayCreatedSky then
+                        pcall(function() LowGfx.GrayCreatedSky:Destroy() end)
+                        LowGfx.GrayCreatedSky = nil
+                    end
+                    LowGfx.GraySkyAppliedTex[ch] = nil
+                    pcall(applyGrayToSkyObj, ch)
+                end
             end
         end)
         local function lockLightProp(prop, fn)
@@ -691,16 +700,7 @@ local function setGraySky(on)
                 if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
             end
         end)
-        lockLightProp("ClockTime", function()
-            if LowGfx.GrayLightOrig then
-                local mb = math.clamp(LowGfx.GrayLightOrig.Brightness, 1.05, 1.35)
-                local me = math.clamp(LowGfx.GrayLightOrig.ExposureCompensation, 0.05, 0.25)
-                if math.abs(Lighting.Brightness - mb) > 0.02 then Lighting.Brightness = mb end
-                if math.abs(Lighting.ExposureCompensation - me) > 0.02 then Lighting.ExposureCompensation = me end
-                if not colorClose(Lighting.Ambient, gAmb) then Lighting.Ambient = gAmb end
-                if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
-            end
-        end)
+
     else
         restoreAllGraySky()
     end
