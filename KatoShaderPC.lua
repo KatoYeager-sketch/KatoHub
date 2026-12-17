@@ -634,8 +634,8 @@ local function computeAutoFog(p, baseDensity, fpFactor, sunsetFactor, sceneLevel
     if baseDensity <= 0.005 then
         return 0, 0, fogColor, decayColor
     end
-    local density = math.clamp((baseDensity * 0.42 + nightFactor * 0.010 + duskFactor * 0.008 + sunsetFactor * 0.010) * altFactor, 0, 0.62)
-    local haze = math.clamp((p.atmHaze * (0.28 + baseDensity * 1.45) + nightFactor * 0.08 + sunsetFactor * 0.12 * levelWeight) * altFactor, 0.06, 2.6)
+    local density = math.clamp((baseDensity * 0.80 + nightFactor * 0.015 + duskFactor * 0.012 + sunsetFactor * 0.015) * altFactor, 0, 0.90)
+    local haze = math.clamp((0.20 + baseDensity * 1.95 + nightFactor * 0.10 + sunsetFactor * 0.16 * levelWeight) * altFactor, 0.06, 3.6)
     if fpFactor and fpFactor > 0 then haze = haze * (1 + 0.08 * fpFactor) end
     return density, haze, fogColor, decayColor
 end
@@ -1008,9 +1008,11 @@ local function applyAll(fromUserAction)
     end
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.11) or bloomInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.12 or 0.10) or 0.15)
-        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 12 or 10) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 18)
-        Fx.bloom.Threshold = math.max(dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 2.95 or 3.15) or (combat and 2.20 or 2.05), blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.95) or bloomThrVal)
+        local bloomCap = (dlss5Boost > 0) and ((nightFactor > 0.35) and 0.11 or 0.07) or ((nightFactor > 0.35) and 0.13 or 0.09)
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomInt, 0.11) or bloomInt, 0, bloomCap)
+        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 11 or 9) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 8, 16)
+        local thrFloor = (dlss5Boost > 0) and ((nightFactor > 0.35) and 2.85 or 3.60) or ((nightFactor > 0.35) and 2.15 or 2.80)
+        Fx.bloom.Threshold = math.max(thrFloor, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.95) or bloomThrVal)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
@@ -1080,8 +1082,9 @@ local function applyAll(fromUserAction)
             end
         end
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        Fx.rays.Intensity = math.clamp(raysInt, 0, dlss5Boost > 0 and ((dlss5Mode == "Cinematic") and 0.060 or 0.045) or (combat and 0.10 or 0.18))
-        Fx.rays.Spread = dlss5Boost > 0 and 0.42 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.1, 0.90)
+        local rayCap = (dlss5Boost > 0) and 0.032 or 0.045
+        Fx.rays.Intensity = math.clamp(raysInt, 0, rayCap)
+        Fx.rays.Spread = dlss5Boost > 0 and 0.32 or math.clamp((p.raysSpread or 0.62) + sunsetFactor * 0.05, 0.1, 0.68)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
@@ -1105,13 +1108,13 @@ local function applyAll(fromUserAction)
         local so = Orig[sky]
         local starTarget = combat and 2500 or ((State.Scenery.scenery == 3 and 4800) or (State.Scenery.scenery == 2 and 3400) or 2200)
         local starBase = (so and tonumber(so.StarCount)) or tonumber(sky.StarCount) or 1500
+        put(sky, "SunAngularSize", (sunsetFactor > 0.15) and 14 or (combat and 8 or 10))
+        put(sky, "MoonAngularSize", (blueMoonFactor > 0.03) and 12 or 10)
         if f.atmo and (nightFactor > 0.03 or combat) then
             local weight = combat and math.max(nightFactor, 0.35) or nightFactor
             local countVal = math.floor(math.max(starBase, starBase + (starTarget - starBase) * weight))
             put(sky, "StarCount", math.clamp(countVal, 0, 5000))
             put(sky, "CelestialBodiesShown", true)
-            put(sky, "SunAngularSize", combat and 13 or (sunsetFactor > 0.15 and 18 or 15))
-            put(sky, "MoonAngularSize", (blueMoonFactor > 0.03) and 12 or 10)
         elseif so then
             pcall(function()
                 if so.StarCount ~= nil then sky.StarCount = so.StarCount end
@@ -1119,6 +1122,7 @@ local function applyAll(fromUserAction)
             end)
         end
     end
+    ensureAtmosphere()
     if Fx.atm then
         if aiSubmerged > 0.5 then
             put(Fx.atm, "Density", 0.62)
@@ -1149,10 +1153,10 @@ local function applyAll(fromUserAction)
                 put(Fx.atm, "Decay", decayCol)
                 local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
                 put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.20) * altHazeMult, 0, 10.0))
-                put(Fx.atm, "Glare", (dlss5Boost > 0) and (sunsetFactor > 0.1 and (0.04 * sunsetFactor) or 0) or (f.rays and math.clamp(((p.glare or 0.05) * math.clamp(dayFactor + duskFactor * 0.5, 0.15, 1) + sunGlare) * futureMult, 0, 0.12) or 0.01))
+                put(Fx.atm, "Glare", (sunsetFactor > 0.1) and (0.03 * sunsetFactor) or 0)
             else
-                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.44 + sunsetFactor * 0.015, 0, 0.62)
-                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(p.atmHaze * (0.28 + cfg.atmDensity * 1.55) + sunsetFactor * 0.14, 0, 2.8)
+                local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(cfg.atmDensity * 0.80 + sunsetFactor * 0.015, 0, 0.90)
+                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(0.20 + cfg.atmDensity * 1.95 + sunsetFactor * 0.14, 0, 3.6)
                 put(Fx.atm, "Density", cDens)
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Haze", cHaze)
@@ -1169,7 +1173,7 @@ local function applyAll(fromUserAction)
                     put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
                 end
-                put(Fx.atm, "Glare", f.rays and ((p.glare or 0.02) + sunsetFactor * 0.08) or 0)
+                put(Fx.atm, "Glare", (sunsetFactor > 0.1) and (0.03 * sunsetFactor) or 0)
             end
             if o then
                 local softWhiteFog = (nightFactor > 0.4) and Color3.fromRGB(24, 42, 94) or Color3.fromRGB(224, 238, 252)
@@ -1184,22 +1188,12 @@ local function applyAll(fromUserAction)
                     put(Lighting, "FogStart", math.max(60, math.floor(fogEndVal * 0.28)))
                 end
             end
-        elseif Fx.atmOwn then
-            pcall(rawSet, Fx.atm, "Density", 0)
-            if o then
-                pcall(function()
-                    if o.FogStart ~= nil then Lighting.FogStart = o.FogStart end
-                    if o.FogEnd ~= nil then Lighting.FogEnd = o.FogEnd end
-                end)
-            end
         else
-            restoreObj(Fx.atm)
-            if o then
-                pcall(function()
-                    if o.FogStart ~= nil then Lighting.FogStart = o.FogStart end
-                    if o.FogEnd ~= nil then Lighting.FogEnd = o.FogEnd end
-                end)
-            end
+            pcall(rawSet, Fx.atm, "Density", 0)
+            pcall(rawSet, Fx.atm, "Haze", 0)
+            pcall(rawSet, Fx.atm, "Glare", 0)
+            pcall(rawSet, Lighting, "FogEnd", math.max((o and tonumber(o.FogEnd)) or 10000, 10000))
+            pcall(rawSet, Lighting, "FogStart", math.max((o and tonumber(o.FogStart)) or 500, 1200))
         end
     end
     if dlss5Boost > 0 and d5Indoor >= 0.35 then
@@ -3241,7 +3235,10 @@ local function setFieldValue(modeName, field, rawVal, lo, hi, decimals)
     local clamped = math.clamp(math.floor(num * factor + 0.5) / factor, lo, hi)
     if field == "bright" then cfg.brightAuto = false end
     cfg[field] = clamped
-    if field == "atmDensity" and clamped > 0.005 and cfg.features then cfg.features.atmo = true end
+    if field == "atmDensity" then
+        ensureAtmosphere()
+        if clamped > 0.005 and cfg.features then cfg.features.atmo = true end
+    end
     if field == "bright" and modeName == "Combat" then State.lockVals = nil end
     if modeName == "Combat" and (field == "skillLight" or field == "skillDetail" or field == "lightCap" or field == "lampCap" or field == "skillRadius") then
         restoreTamed()
