@@ -376,8 +376,8 @@ local function applyGrayLightingFloor()
         Lighting.Brightness = math.clamp(LowGfx.GrayLightOrig.Brightness, 1.05, 1.35)
         Lighting.ExposureCompensation = math.clamp(LowGfx.GrayLightOrig.ExposureCompensation, 0.05, 0.25)
         Lighting.FogColor = Color3.fromRGB(108, 110, 114)
-        Lighting.FogStart = 900
-        Lighting.FogEnd = 3000
+        Lighting.FogStart = 180
+        Lighting.FogEnd = 850
     end)
     LowGfx.grayUpdating = false
 end
@@ -577,8 +577,8 @@ local function setGraySky(on)
                     end
                 end
                 if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end
-                if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end
-                if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end
+                if math.abs(Lighting.FogStart - 180) > 1 then Lighting.FogStart = 180 end
+                if math.abs(Lighting.FogEnd - 850) > 1 then Lighting.FogEnd = 850 end
                 if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end
                 if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end
                 if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end
@@ -669,8 +669,8 @@ local function setGraySky(on)
             end
         end
         lockLightProp("FogColor", function() if not colorClose(Lighting.FogColor, gTop) then Lighting.FogColor = gTop end end)
-        lockLightProp("FogStart", function() if math.abs(Lighting.FogStart - 900) > 1 then Lighting.FogStart = 900 end end)
-        lockLightProp("FogEnd", function() if math.abs(Lighting.FogEnd - 3000) > 1 then Lighting.FogEnd = 3000 end end)
+        lockLightProp("FogStart", function() if math.abs(Lighting.FogStart - 180) > 1 then Lighting.FogStart = 180 end end)
+        lockLightProp("FogEnd", function() if math.abs(Lighting.FogEnd - 850) > 1 then Lighting.FogEnd = 850 end end)
         lockLightProp("ColorShift_Top", function() if not colorClose(Lighting.ColorShift_Top, gTop) then Lighting.ColorShift_Top = gTop end end)
         lockLightProp("ColorShift_Bottom", function() if not colorClose(Lighting.ColorShift_Bottom, gBot) then Lighting.ColorShift_Bottom = gBot end end)
         lockLightProp("OutdoorAmbient", function() if not colorClose(Lighting.OutdoorAmbient, gOutAmb) then Lighting.OutdoorAmbient = gOutAmb end end)
