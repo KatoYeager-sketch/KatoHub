@@ -357,25 +357,40 @@ local function stripOnlySkyObjects()
                 if ch.StarCount ~= 0 then ch.StarCount = 0 end
                 if ch.SunTextureId ~= "" then ch.SunTextureId = "" end
                 if ch.MoonTextureId ~= "" then ch.MoonTextureId = "" end
-                if tex ~= "" and LowGfx.CustomSkyAppliedTex[ch] ~= ch.SkyboxBk then
-                    for _, f in ipairs(faces) do ch[f] = tex end
-                    LowGfx.CustomSkyAppliedTex[ch] = ch.SkyboxBk
+                if tex ~= "" then
+                    if ch.SkyboxBk ~= tex or LowGfx.CustomSkyAppliedTex[ch] ~= ch.SkyboxBk then
+                        for _, f in ipairs(faces) do ch[f] = tex end
+                        LowGfx.CustomSkyAppliedTex[ch] = ch.SkyboxBk
+                    end
+                else
+                    for _, f in ipairs(faces) do
+                        if ch[f] ~= "" then ch[f] = "" end
+                    end
                 end
             end)
         elseif ch:IsA("Atmosphere") then
             if not LowGfx.CustomSkyAtmOrig[ch] then
                 local orig = {}
-                for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset" }) do
+                for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset", "Color", "Decay" }) do
                     local ok, val = pcall(function() return ch[prop] end)
                     if ok then orig[prop] = val end
                 end
                 LowGfx.CustomSkyAtmOrig[ch] = orig
             end
             pcall(function()
-                if ch.Density ~= 0 then ch.Density = 0 end
-                if ch.Haze ~= 0 then ch.Haze = 0 end
-                if ch.Glare ~= 0 then ch.Glare = 0 end
-                if ch.Offset ~= 0 then ch.Offset = 0 end
+                if tex ~= "" then
+                    if ch.Density ~= 0 then ch.Density = 0 end
+                    if ch.Haze ~= 0 then ch.Haze = 0 end
+                    if ch.Glare ~= 0 then ch.Glare = 0 end
+                    if ch.Offset ~= 0 then ch.Offset = 0 end
+                else
+                    if ch.Density ~= 0.65 then ch.Density = 0.65 end
+                    if ch.Haze ~= 3.0 then ch.Haze = 3.0 end
+                    if ch.Glare ~= 0 then ch.Glare = 0 end
+                    if ch.Offset ~= 0 then ch.Offset = 0 end
+                    ch.Color = LowGfx.CustomSkyColorTop
+                    ch.Decay = LowGfx.CustomSkyColorBot
+                end
             end)
         end
     end
@@ -458,7 +473,7 @@ local function updateCustomSkyDayNight(force)
         end
     end)
     local nowS = os.clock()
-    if force or nowS - (LowGfx.CustomSkyLastStrip or 0) >= 0.5 then
+    if force or nowS - (LowGfx.CustomSkyLastStrip or 0) >= 0.1 then
         LowGfx.CustomSkyLastStrip = nowS
         stripOnlySkyObjects()
     end
