@@ -258,20 +258,40 @@ local function targetFps()
     return CONFIG.FPS_MODES[State.fpsMode]
 end
 
+LowGfx.fpsRampToken = 0
+LowGfx.lastAppliedFps = nil
 local function applyFps()
-    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 1.0)
+    local nowC = os.clock()
+    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, nowC + 1.2)
+    LowGfx.pauseUntil = math.max(LowGfx.pauseUntil or 0, nowC + 1.0)
+    LowGfx.fpsRampToken = (LowGfx.fpsRampToken or 0) + 1
+    local myTok = LowGfx.fpsRampToken
+    local tgt = targetFps()
+    local numTgt = (type(tgt) == "number" and tgt > 0) and tgt or 60
+    LowGfx.dtEma = 1 / numTgt
     if State.fpsMode == "DEFAULT" or not State.enabled then
         if not LowGfx.fpsModified then return end
         LowGfx.fpsModified = false
-        if not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0 then
-            setFpsCap(0)
-        else
-            setFpsCap(ENV.BF_OrigFps)
-        end
+        local defFps = (not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0) and 0 or ENV.BF_OrigFps
+        LowGfx.lastAppliedFps = defFps
+        setFpsCap(defFps)
         return
     end
     LowGfx.fpsModified = true
-    setFpsCap(targetFps())
+    local prev = LowGfx.lastAppliedFps
+    if type(prev) == "number" and prev > 0 and type(tgt) == "number" and (tgt - prev) > 30 then
+        local mid = math.floor((prev + tgt) * 0.5)
+        LowGfx.lastAppliedFps = tgt
+        setFpsCap(mid)
+        task.delay(0.15, function()
+            if alive and LowGfx.fpsRampToken == myTok and State.enabled and State.fpsMode ~= "DEFAULT" then
+                setFpsCap(tgt)
+            end
+        end)
+    else
+        LowGfx.lastAppliedFps = tgt
+        setFpsCap(tgt)
+    end
 end
 
 local function setFpsMode(mode)
@@ -1942,27 +1962,23 @@ local function processQueue()
     local budgetTime = CONFIG.LOW.FRAME_TIME_BUDGET
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
-    if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > 0.025) then
-        budgetTime = 0.00018
+    local tgtFpsVal = targetFps()
+    local targetDt = (type(tgtFpsVal) == "number" and tgtFpsVal > 0) and (1 / tgtFpsVal) or (1 / 60)
+    budgetTime = math.clamp(targetDt * 0.015, 0.00012, 0.00035)
+    if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.4) then
         itemBudget = 4
         sweepBudget = 2
     elseif curFps >= 90 then
-        budgetTime = 0.00025
-        itemBudget = 8
-        sweepBudget = 4
-    elseif curFps >= 50 then
-        budgetTime = 0.00030
         itemBudget = 8
         sweepBudget = 4
     else
-        budgetTime = 0.00025
         itemBudget = 6
         sweepBudget = 3
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = (curFps > 0 and curFps < 30) and 0.0004 or 0.0007
-        itemBudget = 20
-        sweepBudget = 10
+        budgetTime = 0.008
+        itemBudget = 350
+        sweepBudget = 200
     else
         if camMoving then
             sweepBudget = math.min(sweepBudget, 8)
@@ -2833,14 +2849,12 @@ function LowGfx.applyDeepScanResults()
     task.spawn(function()
         local i = 1
         local tStart = os.clock()
-        local totalDur = 6.0
+        pcall(applyLowEnv)
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
-            local elapsed = os.clock() - tStart
-            local targetIdx = math.min(n, math.max(i + 8, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0002 or 0.00035)
+            local deadline = os.clock() + 0.008
             local stepN = 0
-            while i <= targetIdx do
-                if os.clock() >= deadline then break end
+            while i <= n and stepN < 400 do
+                if stepN % 16 == 0 and os.clock() >= deadline then break end
                 stepN = stepN + 1
                 local inst = targets[i]
                 i = i + 1
@@ -2852,7 +2866,7 @@ function LowGfx.applyDeepScanResults()
                     end
                 end
             end
-            task.wait(0.03)
+            if i <= n then task.wait() end
         end
         if alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken then
             pcall(applyLowEnv)
