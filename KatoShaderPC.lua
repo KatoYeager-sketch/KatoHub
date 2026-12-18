@@ -4,7 +4,7 @@ ENV.Kato_Shader = nil
 
 local CONFIG = {
     KEYS = {
-        Toggle  = Enum.KeyCode.LeftCtrl,
+        Toggle  = Enum.KeyCode.LeftControl,
         Mode    = Enum.KeyCode.P,
         Hide    = Enum.KeyCode.PageDown,
         Scenery = Enum.KeyCode.K,
@@ -1971,31 +1971,41 @@ local function restoreAll()
     State.lockVals = nil
 end
 
+local toggleToken = 0
 local function setEnabled(on)
+    on = (on == true)
     if on == State.enabled then return end
+    toggleToken = toggleToken + 1
+    local myToggleTok = toggleToken
+    Fx.dlss5RestoreToken = (Fx.dlss5RestoreToken or 0) + 1
+    State.desiredEnabled = on
     if on then
         State.exitReason = nil
         State.enabled = true
+        State.lockVals = nil
+        Fx.lastAppliedBright = nil
+        Fx.lastAppliedAmb = nil
+        Fx.lastAppliedClock = nil
         backup(Lighting, LIGHT_PROPS)
         Fx.muted = {}
         Fx.lastMute = 0
         if activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
             task.delay(1.5, function()
-                if alive and State.enabled and activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
+                if alive and State.enabled and toggleToken == myToggleTok and activeCfg().features.sunset and not SunsetScan.scanning and not SunsetScan.done then
                     startSunsetScan()
                 end
             end)
         end
         task.defer(function()
-            if alive and State.enabled then
-                pcall(applyAll)
+            if alive and State.enabled and toggleToken == myToggleTok then
+                pcall(applyAll, true)
                 if State.mode == "Scenery" then
                     task.spawn(function()
                         local n = 0
                         for _, child in ipairs(workspace:GetChildren()) do
-                            if not (alive and State.enabled and State.mode == "Scenery") then break end
+                            if not (alive and State.enabled and toggleToken == myToggleTok and State.mode == "Scenery") then break end
                             for _, inst in ipairs(child:GetDescendants()) do
-                                if not (alive and State.enabled and State.mode == "Scenery") then break end
+                                if not (alive and State.enabled and toggleToken == myToggleTok and State.mode == "Scenery") then break end
                                 if not Tamed[inst] and (inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight")) then
                                     local okB, br = pcall(rawGet, inst, "Brightness")
                                     if okB and type(br) == "number" and br > 2.2 then
@@ -2013,16 +2023,20 @@ local function setEnabled(on)
         end)
         if State.future or (State.dlss5 and State.dlss5Lighting) then
             task.defer(function()
-                if alive and State.enabled and (State.future or (State.dlss5 and State.dlss5Lighting)) then pcall(applyTech) end
+                if alive and State.enabled and toggleToken == myToggleTok and (State.future or (State.dlss5 and State.dlss5Lighting)) then pcall(applyTech) end
             end)
         end
         if State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then
             task.defer(function()
-                if alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then pcall(Fx.applyDlss5Materials) end
+                if alive and State.enabled and toggleToken == myToggleTok and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then pcall(Fx.applyDlss5Materials) end
             end)
         end
     else
         State.enabled = false
+        State.lockVals = nil
+        Fx.lastAppliedBright = nil
+        Fx.lastAppliedAmb = nil
+        Fx.lastAppliedClock = nil
         pcall(restoreAll)
     end
 end
@@ -2779,9 +2793,13 @@ local function setMode(m)
     end
 end
 
+local lastToggleAt = 0
 local function actToggle()
+    local now = os.clock()
+    if now - lastToggleAt < 0.15 then return end
+    lastToggleAt = now
     local nextOn = not State.enabled
-    setEnabled(nextOn)
+    pcall(setEnabled, nextOn)
     if refreshUI then pcall(refreshUI) end
 end
 local function actMode() setMode(State.mode == "Combat" and "Scenery" or "Combat") end
@@ -3948,7 +3966,8 @@ refreshUI = function()
     if State.hidden then return end
     local combat = State.mode == "Combat"
     local savedFlash = tick() < State.saveStatusUntil
-    btnPower.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT") .. " (" .. CONFIG.KEYS.Toggle.Name .. ")"
+    local toggleKeyLabel = (CONFIG.KEYS.Toggle == Enum.KeyCode.LeftControl) and "LeftCtrl" or CONFIG.KEYS.Toggle.Name
+    btnPower.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT") .. " (" .. toggleKeyLabel .. ")"
     btnPower.BackgroundColor3 = State.enabled and C.on or C.off
     btnMode.Text = "Chế độ: " .. (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
     btnMode.BackgroundColor3 = C.sel
