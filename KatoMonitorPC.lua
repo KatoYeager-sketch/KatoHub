@@ -2833,14 +2833,14 @@ function LowGfx.applyDeepScanResults()
     task.spawn(function()
         local i = 1
         local tStart = os.clock()
-        local totalDur = 2.2
+        local totalDur = 6.0
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
             local elapsed = os.clock() - tStart
-            local targetIdx = math.min(n, math.max(i + 24, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
-            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0010 or 0.0018)
+            local targetIdx = math.min(n, math.max(i + 8, math.floor(n * math.min(1, (elapsed + 0.03) / totalDur))))
+            local deadline = os.clock() + ((State.fps > 0 and State.fps < 30) and 0.0002 or 0.00035)
             local stepN = 0
             while i <= targetIdx do
-                if stepN % 8 == 0 and os.clock() >= deadline then break end
+                if os.clock() >= deadline then break end
                 stepN = stepN + 1
                 local inst = targets[i]
                 i = i + 1
@@ -2852,7 +2852,7 @@ function LowGfx.applyDeepScanResults()
                     end
                 end
             end
-            task.wait()
+            task.wait(0.03)
         end
         if alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken then
             pcall(applyLowEnv)
@@ -2901,7 +2901,7 @@ function LowGfx.startDeepScan()
             local dsScale = LowGfx.scale()
             local budgetDeadline = os.clock() + dsScale * ((State.fps > 0 and State.fps < 30) and 0.0002 or 0.0004)
             local processed = 0
-            local maxBatch = math.max(6, math.floor(25 * dsScale))
+            local maxBatch = math.max(4, math.floor(12 * dsScale))
             if os.clock() < (LowGfx.pauseUntil or 0) or LowGfx.sweeping or (State.pending or 0) > 0 then maxBatch = 0 end
             while head <= tail and processed < maxBatch do
                 if os.clock() >= budgetDeadline then break end
@@ -2947,11 +2947,11 @@ function LowGfx.startDeepScan()
                 break
             end
 
-            if dt - lastUiT >= 0.5 then
+            if dt - lastUiT >= 1.5 then
                 lastUiT = dt
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
             end
-            task.wait(0.05)
+            task.wait(0.15)
         end
     end)
 end
