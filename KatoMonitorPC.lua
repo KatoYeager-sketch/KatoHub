@@ -1036,15 +1036,13 @@ end
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
     if e:IsA("PostEffect") then
-        if e:IsA("ColorCorrectionEffect") and not isFruitScreenTint(e) then return end
+        if e:IsA("ColorCorrectionEffect") then return end
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
             track(e:GetPropertyChangedSignal("Enabled"):Connect(function()
-                if alive and LowGfx.active and e.Enabled then
-                    if not e:IsA("ColorCorrectionEffect") or isFruitScreenTint(e) then
-                        setProp(e, "Enabled", false)
-                    end
+                if alive and LowGfx.active and e.Enabled and not e:IsA("ColorCorrectionEffect") then
+                    setProp(e, "Enabled", false)
                 end
             end))
         end
@@ -1233,6 +1231,7 @@ local function hideEffect(inst)
     elseif cls == "Fire" or cls == "Sparkles" then
         if inst.Enabled then setProp(inst, "Enabled", false) end
     elseif cls == "Highlight" then
+        if isHakiEffect(inst) then return end
         if inst.Enabled then setProp(inst, "Enabled", false) end
         setProp(inst, "FillTransparency", 1)
         setProp(inst, "OutlineTransparency", 1)
@@ -1259,25 +1258,29 @@ LowGfx.FadedOnce = setmetatable({}, { __mode = "k" })
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
         if not LowGfx.FadedOnce[inst] then
             LowGfx.FadedOnce[inst] = true
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
         end
-        setProp(inst, "Rate", math.max(1, math.floor(inst.Rate * 0.30)))
-        if inst.Brightness > 0.30 then setProp(inst, "Brightness", 0.30) end
+        setProp(inst, "Rate", math.max(1, math.floor(inst.Rate * 0.20)))
+        if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
     elseif cls == "Beam" or cls == "Trail" then
+        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
         if not LowGfx.FadedOnce[inst] then
             LowGfx.FadedOnce[inst] = true
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
         end
-        if inst.Brightness > 0.30 then setProp(inst, "Brightness", 0.30) end
+        if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
     elseif cls == "Smoke" then
-        setProp(inst, "Opacity", inst.Opacity * 0.30)
+        setProp(inst, "Opacity", inst.Opacity * 0.20)
     elseif cls == "Fire" then
-        setProp(inst, "Size", math.max(0.5, inst.Size * 0.30))
-    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-        setProp(inst, "Brightness", inst.Brightness * 0.30)
-        setProp(inst, "Range", inst.Range * 0.50)
+        setProp(inst, "Heat", 0)
+        setProp(inst, "Size", math.max(0.4, inst.Size * 0.25))
+    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" then
+        setProp(inst, "Enabled", false)
+    elseif cls == "Highlight" then
+        if not isHakiEffect(inst) then setProp(inst, "Enabled", false) end
     elseif cls == "Explosion" then
         setProp(inst, "Visible", false)
     else
@@ -1286,24 +1289,41 @@ function LowGfx.softenEffect(inst)
 end
 
 function LowGfx.treatEffect(inst)
+    local cls = inst.ClassName
     if State.mode == "Scenery" then
+        if cls == "Highlight" and isHakiEffect(inst) then return end
         LowGfx.sc = true
-        pcall(hideEffect, inst)
+        if cls == "ParticleEmitter" then
+            setProp(inst, "Rate", 0)
+            setProp(inst, "Transparency", NumberSequence.new(1))
+            setProp(inst, "Enabled", false)
+            pcall(function() inst:Clear() end)
+        elseif cls == "Beam" or cls == "Trail" then
+            setProp(inst, "Transparency", NumberSequence.new(1))
+            setProp(inst, "Enabled", false)
+        elseif cls == "Explosion" then
+            setProp(inst, "Visible", false)
+        else
+            pcall(hideEffect, inst)
+        end
         LowGfx.sc = false
     elseif State.plasticSkills then
-        local cls = inst.ClassName
         if cls == "ParticleEmitter" then
             if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
-            setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.30), 5)))
-            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+            setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.25), 4)))
+            if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
         elseif cls == "Beam" or cls == "Trail" then
             if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
-            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+            if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.25)
+            setProp(inst, "Opacity", inst.Opacity * 0.20)
         elseif cls == "Fire" then
             setProp(inst, "Heat", 0)
-            setProp(inst, "Size", math.max(0.6, inst.Size * 0.30))
+            setProp(inst, "Size", math.max(0.5, inst.Size * 0.25))
+        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" then
+            setProp(inst, "Enabled", false)
+        elseif cls == "Highlight" then
+            if not isHakiEffect(inst) then setProp(inst, "Enabled", false) end
         elseif cls == "Explosion" then
             setProp(inst, "Visible", false)
         else
@@ -1358,13 +1378,13 @@ function LowGfx.lockPlastic(inst, forceLock)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
-    if #LowGfx.plasticConns >= 96 then
+    if #LowGfx.plasticConns >= 120 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 96 then return end
+        if #LowGfx.plasticConns >= 120 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
