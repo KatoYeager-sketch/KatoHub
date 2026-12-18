@@ -1254,19 +1254,32 @@ function LowGfx.maxSeq(seq)
     return m
 end
 
+LowGfx.FadedOnce = setmetatable({}, { __mode = "k" })
+
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
-        setProp(inst, "Rate", math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)))
-        if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+        if not LowGfx.FadedOnce[inst] then
+            LowGfx.FadedOnce[inst] = true
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+        end
+        setProp(inst, "Rate", math.max(1, math.floor(inst.Rate * 0.30)))
+        if inst.Brightness > 0.30 then setProp(inst, "Brightness", 0.30) end
     elseif cls == "Beam" or cls == "Trail" then
-        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
-        if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+        if not LowGfx.FadedOnce[inst] then
+            LowGfx.FadedOnce[inst] = true
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+        end
+        if inst.Brightness > 0.30 then setProp(inst, "Brightness", 0.30) end
     elseif cls == "Smoke" then
-        setProp(inst, "Opacity", inst.Opacity * 0.45)
+        setProp(inst, "Opacity", inst.Opacity * 0.30)
     elseif cls == "Fire" then
-        setProp(inst, "Size", math.max(1.4, inst.Size * 0.55))
+        setProp(inst, "Size", math.max(0.5, inst.Size * 0.30))
+    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+        setProp(inst, "Brightness", inst.Brightness * 0.30)
+        setProp(inst, "Range", inst.Range * 0.50)
+    elseif cls == "Explosion" then
+        setProp(inst, "Visible", false)
     else
         hideEffect(inst)
     end
@@ -1280,16 +1293,19 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         local cls = inst.ClassName
         if cls == "ParticleEmitter" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
-            setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+            if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+            setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.30), 5)))
+            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
         elseif cls == "Beam" or cls == "Trail" then
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
-            if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
+            if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
         elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.50)
+            setProp(inst, "Opacity", inst.Opacity * 0.25)
         elseif cls == "Fire" then
-            setProp(inst, "Size", math.max(1.5, inst.Size * 0.60))
+            setProp(inst, "Heat", 0)
+            setProp(inst, "Size", math.max(0.6, inst.Size * 0.30))
+        elseif cls == "Explosion" then
+            setProp(inst, "Visible", false)
         else
             hideEffect(inst)
         end
@@ -1342,13 +1358,13 @@ function LowGfx.lockPlastic(inst, forceLock)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
-    if #LowGfx.plasticConns >= 60 then
+    if #LowGfx.plasticConns >= 96 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 60 then return end
+        if #LowGfx.plasticConns >= 96 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
@@ -1396,7 +1412,11 @@ function LowGfx.plasticize(inst, mat, sc)
     end
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
     if wasGlow or State.plasticSkills then
-        if (not inst.CanCollide and not State.plasticSkills) or (State.plasticSkills and charModel(inst) ~= nil) then
+        if State.plasticSkills then
+            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0, sc) end
+            if inst.CastShadow then setProp(inst, "CastShadow", false, sc) end
+            LowGfx.lockPlastic(inst, true)
+        elseif not inst.CanCollide then
             LowGfx.lockPlastic(inst)
         end
     end
