@@ -2253,34 +2253,23 @@ end
 
 local function startLow()
     if LowGfx.active then return end
+    LowGfx.restoring = false
+    LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail = {}, 1, 0
+    LowGfx.Restoring = setmetatable({}, { __mode = "k" })
+    Done = setmetatable({}, { __mode = "k" })
+    Counted = setmetatable({}, { __mode = "k" })
     LowGfx.retreat = nil
     LowGfx.active = true
     LowGfx.settleUntil = 0
-    LowGfx.loadDeadline = os.clock() + 2.5
+    LowGfx.loadDeadline = os.clock() + 0.8
     pcall(applyLowEnv)
     if not alive or not LowGfx.active then return end
-        if DeepScan and DeepScan.done and DeepScan.savedCache and #DeepScan.savedCache.targets > 0 and LowGfx.applyDeepScanResults then
-            pcall(LowGfx.applyDeepScanResults)
-            LowGfx.sweeping = true
-            for _, folderName in ipairs({ "Enemies", "Characters" }) do
-                local f = workspace:FindFirstChild(folderName)
-                if f then push(f); pushScan(f) end
-            end
-            if LocalPlayer.Character then push(LocalPlayer.Character); pushScan(LocalPlayer.Character) end
-        elseif DeepScan and DeepScan.done and #DeepScan.targets > 0 and LowGfx.applyDeepScanResults then
-            pcall(LowGfx.applyDeepScanResults)
-            LowGfx.sweeping = true
-            for _, folderName in ipairs({ "Enemies", "Characters" }) do
-                local f = workspace:FindFirstChild(folderName)
-                if f then push(f); pushScan(f) end
-            end
-            if LocalPlayer.Character then push(LocalPlayer.Character); pushScan(LocalPlayer.Character) end
-        else
-            sweep()
-            if DeepScan and not DeepScan.scanning and LowGfx.startDeepScan then
-                pcall(LowGfx.startDeepScan)
-            end
-        end
+    sweep()
+    if DeepScan and DeepScan.done and ((DeepScan.savedCache and #DeepScan.savedCache.targets > 0) or #DeepScan.targets > 0) and LowGfx.applyDeepScanResults then
+        pcall(LowGfx.applyDeepScanResults)
+    elseif DeepScan and not DeepScan.scanning and LowGfx.startDeepScan then
+        pcall(LowGfx.startDeepScan)
+    end
 end
 
 local function stopLow(immediate)
@@ -3862,11 +3851,6 @@ function LowGfx.startMainLoop()
                 State.overSince = nil
                 Clean.autoHudBase = nil
                 Clean.autoHudFreed = 0
-            end
-
-            if State.graySky and nowT - (LowGfx.lastGrayEnforce or 0) >= 5 then
-                LowGfx.lastGrayEnforce = nowT
-                pcall(enforceGraySkyObjects)
             end
 
             if not State.uiHidden then
