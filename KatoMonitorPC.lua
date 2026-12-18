@@ -1263,7 +1263,7 @@ function LowGfx.softenEffect(inst)
             LowGfx.FadedOnce[inst] = true
             setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
         end
-        setProp(inst, "Rate", math.max(1, math.floor(inst.Rate * 0.20)))
+        setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.20), 4)))
         if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
     elseif cls == "Beam" or cls == "Trail" then
         if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
@@ -1310,11 +1310,11 @@ function LowGfx.treatEffect(inst)
     elseif State.plasticSkills then
         if cls == "ParticleEmitter" then
             if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
-            setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.25), 4)))
-            if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
+            setProp(inst, "Rate", math.max(4, math.min(math.floor(inst.Rate * 0.50), 10)))
+            if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
         elseif cls == "Beam" or cls == "Trail" then
             if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
-            if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
+            if inst.Brightness > 0.45 then setProp(inst, "Brightness", 0.45) end
         elseif cls == "Smoke" then
             setProp(inst, "Opacity", inst.Opacity * 0.20)
         elseif cls == "Fire" then
@@ -1378,13 +1378,14 @@ function LowGfx.lockPlastic(inst, forceLock)
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
-    if #LowGfx.plasticConns >= 120 then
+    if not State.plasticSkills then return end
+    if #LowGfx.plasticConns >= 24 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 120 then return end
+        if #LowGfx.plasticConns >= 24 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
@@ -1831,21 +1832,21 @@ local function processQueue()
     local itemBudget = CONFIG.LOW.BUDGET
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     if (curFps > 0 and curFps < 48) or (LowGfx.dtEma and LowGfx.dtEma > 0.025) then
-        budgetTime = 0.0002
+        budgetTime = 0.00018
         itemBudget = 4
-        sweepBudget = 3
+        sweepBudget = 2
     elseif curFps >= 90 then
-        budgetTime = 0.00045
-        itemBudget = 12
-        sweepBudget = 8
+        budgetTime = 0.00025
+        itemBudget = 8
+        sweepBudget = 4
     elseif curFps >= 50 then
-        budgetTime = 0.0005
-        itemBudget = 12
-        sweepBudget = 8
+        budgetTime = 0.00030
+        itemBudget = 8
+        sweepBudget = 4
     else
-        budgetTime = 0.0004
-        itemBudget = 10
-        sweepBudget = 6
+        budgetTime = 0.00025
+        itemBudget = 6
+        sweepBudget = 3
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
         budgetTime = (curFps > 0 and curFps < 30) and 0.0004 or 0.0007
@@ -1901,8 +1902,9 @@ LowGfx.addedBurstCount = 0
 LowGfx.deferList = {}
 LowGfx.deferScheduled = false
 function LowGfx.deferPlasticCheck(inst)
+    if State.mode == "Combat" and not State.plasticSkills then return end
     local dl = LowGfx.deferList
-    if #dl >= 200 then return end
+    if #dl >= 64 then return end
     dl[#dl + 1] = inst
     if LowGfx.deferScheduled then return end
     LowGfx.deferScheduled = true
