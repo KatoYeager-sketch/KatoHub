@@ -289,10 +289,15 @@ LowGfx.CustomSkyHiddenSkies = {}
 LowGfx.CustomSkyHiddenClouds = {}
 LowGfx.CustomSkyAtmOrig = {}
 LowGfx.CustomSkyAppliedTex = setmetatable({}, { __mode = "k" })
+LowGfx.CustomSkyLockConns = {}
+LowGfx.CustomSkyLockedObjs = setmetatable({}, { __mode = "k" })
 LowGfx.CustomSkyNightOrig = nil
 LowGfx.CustomSkyLastCt = nil
 LowGfx.CustomSkyChildConn = nil
+LowGfx.CustomSkyClockConn = nil
+LowGfx.CustomSkyTerrainConn = nil
 LowGfx.CustomSkyCachedTerrain = nil
+LowGfx.CustomSkyBusy = false
 LowGfx.CustomSkyColorTop = Color3.fromRGB(146, 150, 156)
 LowGfx.CustomSkyColorBot = Color3.fromRGB(122, 126, 132)
 LowGfx.CustomSkyNightT = 0
@@ -337,47 +342,28 @@ local function restoreCustomNightBoost()
     end
 end
 
-local function stripOnlySkyObjects()
-    local tex = getGraySkyAsset()
-    local faces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
-    local hasOtherSky = false
-    for _, ch in ipairs(Lighting:GetChildren()) do
-        if ch:IsA("Sky") and ch ~= LowGfx.CustomSkyObj then
-            hasOtherSky = true
-            if not LowGfx.CustomSkyHiddenSkies[ch] then
-                local orig = {}
-                for _, prop in ipairs({ "CelestialBodiesShown", "StarCount", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId" }) do
-                    local ok, val = pcall(function() return ch[prop] end)
-                    if ok then orig[prop] = val end
-                end
-                LowGfx.CustomSkyHiddenSkies[ch] = orig
-            end
-            pcall(function()
+local function lockSkyInstance(ch, tex, faces)
+    if not ch or not ch.Parent or LowGfx.CustomSkyLockedObjs[ch] then return end
+    LowGfx.CustomSkyLockedObjs[ch] = true
+    local function reapply()
+        if not alive or not State.graySky or LowGfx.CustomSkyBusy or not ch.Parent then return end
+        LowGfx.CustomSkyBusy = true
+        pcall(function()
+            if ch:IsA("Sky") then
                 if ch.CelestialBodiesShown then ch.CelestialBodiesShown = false end
                 if ch.StarCount ~= 0 then ch.StarCount = 0 end
                 if ch.SunTextureId ~= "" then ch.SunTextureId = "" end
                 if ch.MoonTextureId ~= "" then ch.MoonTextureId = "" end
                 if tex ~= "" then
-                    if ch.SkyboxBk ~= tex or LowGfx.CustomSkyAppliedTex[ch] ~= ch.SkyboxBk then
+                    if ch.SkyboxBk ~= tex then
                         for _, f in ipairs(faces) do ch[f] = tex end
-                        LowGfx.CustomSkyAppliedTex[ch] = ch.SkyboxBk
                     end
                 else
                     for _, f in ipairs(faces) do
                         if ch[f] ~= "" then ch[f] = "" end
                     end
                 end
-            end)
-        elseif ch:IsA("Atmosphere") then
-            if not LowGfx.CustomSkyAtmOrig[ch] then
-                local orig = {}
-                for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset", "Color", "Decay" }) do
-                    local ok, val = pcall(function() return ch[prop] end)
-                    if ok then orig[prop] = val end
-                end
-                LowGfx.CustomSkyAtmOrig[ch] = orig
-            end
-            pcall(function()
+            elseif ch:IsA("Atmosphere") then
                 if tex ~= "" then
                     if ch.Density ~= 0 then ch.Density = 0 end
                     if ch.Haze ~= 0 then ch.Haze = 0 end
@@ -391,7 +377,105 @@ local function stripOnlySkyObjects()
                     ch.Color = LowGfx.CustomSkyColorTop
                     ch.Decay = LowGfx.CustomSkyColorBot
                 end
-            end)
+            elseif ch:IsA("Clouds") then
+                if ch.Enabled then ch.Enabled = false end
+            end
+        end)
+        LowGfx.CustomSkyBusy = false
+    end
+    if ch:IsA("Sky") then
+        for _, prop in ipairs({ "SkyboxBk", "CelestialBodiesShown", "StarCount" }) do
+            local ok, sig = pcall(ch.GetPropertyChangedSignal, ch, prop)
+            if ok and sig then
+                LowGfx.CustomSkyLockConns[#LowGfx.CustomSkyLockConns + 1] = sig:Connect(reapply)
+            end
+        end
+    elseif ch:IsA("Atmosphere") then
+        for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset" }) do
+            local ok, sig = pcall(ch.GetPropertyChangedSignal, ch, prop)
+            if ok and sig then
+                LowGfx.CustomSkyLockConns[#LowGfx.CustomSkyLockConns + 1] = sig:Connect(reapply)
+            end
+        end
+    elseif ch:IsA("Clouds") then
+        local ok, sig = pcall(ch.GetPropertyChangedSignal, ch, "Enabled")
+        if ok and sig then
+            LowGfx.CustomSkyLockConns[#LowGfx.CustomSkyLockConns + 1] = sig:Connect(reapply)
+        end
+    end
+end
+
+local function applySingleSkyObj(ch, tex, faces)
+    if not ch or not ch.Parent then return end
+    LowGfx.CustomSkyBusy = true
+    if ch:IsA("Sky") and ch ~= LowGfx.CustomSkyObj then
+        if not LowGfx.CustomSkyHiddenSkies[ch] then
+            local orig = {}
+            for _, prop in ipairs({ "CelestialBodiesShown", "StarCount", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId" }) do
+                local ok, val = pcall(function() return ch[prop] end)
+                if ok then orig[prop] = val end
+            end
+            LowGfx.CustomSkyHiddenSkies[ch] = orig
+        end
+        pcall(function()
+            ch.CelestialBodiesShown = false
+            ch.StarCount = 0
+            ch.SunTextureId = ""
+            ch.MoonTextureId = ""
+            if tex ~= "" then
+                for _, f in ipairs(faces) do ch[f] = tex end
+                LowGfx.CustomSkyAppliedTex[ch] = ch.SkyboxBk
+            else
+                for _, f in ipairs(faces) do ch[f] = "" end
+            end
+        end)
+        lockSkyInstance(ch, tex, faces)
+    elseif ch:IsA("Atmosphere") then
+        if not LowGfx.CustomSkyAtmOrig[ch] then
+            local orig = {}
+            for _, prop in ipairs({ "Density", "Haze", "Glare", "Offset", "Color", "Decay" }) do
+                local ok, val = pcall(function() return ch[prop] end)
+                if ok then orig[prop] = val end
+            end
+            LowGfx.CustomSkyAtmOrig[ch] = orig
+        end
+        pcall(function()
+            if tex ~= "" then
+                ch.Density = 0
+                ch.Haze = 0
+                ch.Glare = 0
+                ch.Offset = 0
+            else
+                ch.Density = 0.65
+                ch.Haze = 3.0
+                ch.Glare = 0
+                ch.Offset = 0
+                ch.Color = LowGfx.CustomSkyColorTop
+                ch.Decay = LowGfx.CustomSkyColorBot
+            end
+        end)
+        lockSkyInstance(ch, tex, faces)
+    elseif ch:IsA("Clouds") then
+        if LowGfx.CustomSkyHiddenClouds[ch] == nil then
+            local ok, en = pcall(function() return ch.Enabled end)
+            if ok then LowGfx.CustomSkyHiddenClouds[ch] = en end
+        end
+        pcall(function() ch.Enabled = false end)
+        lockSkyInstance(ch, tex, faces)
+    end
+    LowGfx.CustomSkyBusy = false
+end
+
+local function stripOnlySkyObjects()
+    local tex = getGraySkyAsset()
+    local faces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+    local hasOtherSky = false
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        if ch:IsA("Sky") and ch ~= LowGfx.CustomSkyObj then
+            hasOtherSky = true
+            applySingleSkyObj(ch, tex, faces)
+        elseif ch:IsA("Atmosphere") then
+            applySingleSkyObj(ch, tex, faces)
         end
     end
     if not hasOtherSky and (not LowGfx.CustomSkyObj or not LowGfx.CustomSkyObj.Parent) then
@@ -414,27 +498,22 @@ local function stripOnlySkyObjects()
     end
     if terrain then
         for _, c in ipairs(terrain:GetChildren()) do
-            if c:IsA("Clouds") then
-                if LowGfx.CustomSkyHiddenClouds[c] == nil then
-                    local ok, en = pcall(function() return c.Enabled end)
-                    if ok then LowGfx.CustomSkyHiddenClouds[c] = en end
-                end
-                if c.Enabled then pcall(function() c.Enabled = false end) end
-            end
+            if c:IsA("Clouds") then applySingleSkyObj(c, tex, faces) end
         end
     end
 end
 
 local function updateCustomSkyDayNight(force)
+    if LowGfx.CustomSkyBusy then return end
     local ok, ct = pcall(function() return Lighting.ClockTime end)
     if ok and type(ct) == "number" then
         ct = ct % 24
-        if force or not LowGfx.CustomSkyLastCt or math.abs(ct - LowGfx.CustomSkyLastCt) >= 0.004 then
-            LowGfx.CustomSkyLastCt = ct
-            LowGfx.CustomSkyColorTop, LowGfx.CustomSkyColorBot, LowGfx.CustomSkyNightT = sampleCustomSkyAtTime(ct)
+        if not force and LowGfx.CustomSkyLastCt and math.abs(ct - LowGfx.CustomSkyLastCt) < 0.01 then
+            return
         end
+        LowGfx.CustomSkyLastCt = ct
+        LowGfx.CustomSkyColorTop, LowGfx.CustomSkyColorBot, LowGfx.CustomSkyNightT = sampleCustomSkyAtTime(ct)
     end
-
     if not LowGfx.CustomSkyNightOrig then
         pcall(function()
             LowGfx.CustomSkyNightOrig = {
@@ -448,6 +527,7 @@ local function updateCustomSkyDayNight(force)
     end
     local orig = LowGfx.CustomSkyNightOrig
     local cTop, cBot, nightT = LowGfx.CustomSkyColorTop, LowGfx.CustomSkyColorBot, LowGfx.CustomSkyNightT or 0
+    LowGfx.CustomSkyBusy = true
     pcall(function()
         if skyColDiff(Lighting.ColorShift_Top, cTop) then Lighting.ColorShift_Top = cTop end
         if skyColDiff(Lighting.ColorShift_Bottom, cBot) then Lighting.ColorShift_Bottom = cBot end
@@ -472,11 +552,7 @@ local function updateCustomSkyDayNight(force)
             Lighting.ExposureCompensation = orig.ExposureCompensation
         end
     end)
-    local nowS = os.clock()
-    if force or nowS - (LowGfx.CustomSkyLastStrip or 0) >= 0.1 then
-        LowGfx.CustomSkyLastStrip = nowS
-        stripOnlySkyObjects()
-    end
+    LowGfx.CustomSkyBusy = false
 end
 
 local function clearGrayConns()
@@ -486,6 +562,19 @@ local function clearGrayConns()
         pcall(function() LowGfx.CustomSkyChildConn:Disconnect() end)
         LowGfx.CustomSkyChildConn = nil
     end
+    if LowGfx.CustomSkyClockConn then
+        pcall(function() LowGfx.CustomSkyClockConn:Disconnect() end)
+        LowGfx.CustomSkyClockConn = nil
+    end
+    if LowGfx.CustomSkyTerrainConn then
+        pcall(function() LowGfx.CustomSkyTerrainConn:Disconnect() end)
+        LowGfx.CustomSkyTerrainConn = nil
+    end
+    for _, c in ipairs(LowGfx.CustomSkyLockConns or {}) do
+        pcall(function() c:Disconnect() end)
+    end
+    LowGfx.CustomSkyLockConns = {}
+    LowGfx.CustomSkyLockedObjs = setmetatable({}, { __mode = "k" })
     for _, c in ipairs(LowGfx.GrayConns or {}) do
         pcall(function() c:Disconnect() end)
     end
@@ -532,24 +621,31 @@ end
 
 local function buildCustomGraySky()
     destroyCustomGraySky()
+    local tex = getGraySkyAsset()
+    local faces = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+    pcall(stripOnlySkyObjects)
     pcall(updateCustomSkyDayNight, true)
     LowGfx.CustomSkyChildConn = Lighting.ChildAdded:Connect(function(ch)
         if not alive or not State.graySky then return end
         if ch:IsA("Sky") or ch:IsA("Atmosphere") then
-            pcall(stripOnlySkyObjects)
+            pcall(applySingleSkyObj, ch, tex, faces)
         end
     end)
-    local lastSkyTick = 0
-    RunService:BindToRenderStep("KatoCustomGraySkyStep", Enum.RenderPriority.Last.Value + 500, function()
+    local terrain = LowGfx.CustomSkyCachedTerrain or workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        LowGfx.CustomSkyTerrainConn = terrain.ChildAdded:Connect(function(ch)
+            if not alive or not State.graySky then return end
+            if ch:IsA("Clouds") then
+                pcall(applySingleSkyObj, ch, tex, faces)
+            end
+        end)
+    end
+    LowGfx.CustomSkyClockConn = Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
         if not alive or not State.graySky then return end
-        local nowC = os.clock()
-        if nowC - lastSkyTick < 0.1 then return end
-        lastSkyTick = nowC
         pcall(updateCustomSkyDayNight, false)
     end)
     return true
 end
-
 local enforceGraySkyObjects
 
 local function restoreAllGraySky()
