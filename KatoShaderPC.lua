@@ -4,7 +4,7 @@ ENV.Kato_Shader = nil
 
 local CONFIG = {
     KEYS = {
-        Toggle  = Enum.KeyCode.Insert,
+        Toggle  = Enum.KeyCode.LeftCtrl,
         Mode    = Enum.KeyCode.P,
         Hide    = Enum.KeyCode.PageDown,
         Scenery = Enum.KeyCode.K,
