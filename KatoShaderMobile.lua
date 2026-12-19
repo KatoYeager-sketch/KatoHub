@@ -1837,15 +1837,24 @@ function Fx.dlss5Probe(fpsMin)
             return true
         end
         local hrpPos = (ch and ch:FindFirstChild("HumanoidRootPart")) and ch.HumanoidRootPart.Position or camPos
-        local okU1, hitU1 = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 110, 0), Fx.dlss5RayParams) end)
-        local okU2, hitU2 = pcall(function() return workspace:Raycast(hrpPos + Vector3.new(0, 2, 0), Vector3.new(0, 110, 0), Fx.dlss5RayParams) end)
+        if not Fx._roofWallDirs then
+            Fx._roofWallDirs = { Vector3.new(75, 4, 0), Vector3.new(-75, 4, 0), Vector3.new(0, 4, 75), Vector3.new(0, 4, -75) }
+            Fx._waterSampleOffs = { Vector3.zero, Vector3.new(10, 0, 0), Vector3.new(-10, 0, 0), Vector3.new(0, 0, 10), Vector3.new(0, 0, -10) }
+            Fx._rtBounceDirs = { Vector3.new(0, -28, 0), Vector3.new(18, -6, 0), Vector3.new(-18, -6, 0), Vector3.new(0, -6, 18), Vector3.new(0, -6, -18) }
+            Fx._downProbeVec = Vector3.new(0, -55, 0)
+            Fx._upProbeVec = Vector3.new(0, 110, 0)
+        end
+        local hitU1 = workspace:Raycast(camPos, Fx._upProbeVec, Fx.dlss5RayParams)
+        local okU1 = true
+        local hitU2 = workspace:Raycast(hrpPos + Vector3.new(0, 2, 0), Fx._upProbeVec, Fx.dlss5RayParams)
+        local okU2 = true
         local hasRoof = (okU1 and hitU1 and isArchPart(hitU1.Instance)) or (okU2 and hitU2 and isArchPart(hitU2.Instance))
         if hasRoof then
             local probeOrg = (okU2 and hitU2) and (hrpPos + Vector3.new(0, 3, 0)) or camPos
             local walls = 0
-            for _, wDir in ipairs({ Vector3.new(75, 4, 0), Vector3.new(-75, 4, 0), Vector3.new(0, 4, 75), Vector3.new(0, 4, -75) }) do
-                local okW, hitW = pcall(function() return workspace:Raycast(probeOrg, wDir, Fx.dlss5RayParams) end)
-                if okW and hitW and isArchPart(hitW.Instance) then walls = walls + 1 end
+            for _, wDir in ipairs(Fx._roofWallDirs) do
+                local hitW = workspace:Raycast(probeOrg, wDir, Fx.dlss5RayParams)
+                if hitW and isArchPart(hitW.Instance) then walls = walls + 1 end
             end
             if walls >= 2 then
                 indoor = math.clamp(0.68 + walls * 0.08, 0.78, 1.0)
@@ -1857,17 +1866,12 @@ function Fx.dlss5Probe(fpsMin)
         end
         local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
         local basePos = (hrp and hrp.Position) or camPos
-        local samplePts = {
-            basePos,
-            basePos + Vector3.new(10, 0, 0),
-            basePos + Vector3.new(-10, 0, 0),
-            basePos + Vector3.new(0, 0, 10),
-            basePos + Vector3.new(0, 0, -10),
-        }
         local wHits, bHits, fHits = 0, 0, 0
-        for _, sPos in ipairs(samplePts) do
-            local okD, hitD = pcall(function() return workspace:Raycast(sPos, Vector3.new(0, -55, 0), Fx.aiWaterRayParams) end)
-            if okD and hitD then
+        local sampleOffs = Fx._waterSampleOffs
+        local downVec = Fx._downProbeVec
+        for _, off in ipairs(sampleOffs) do
+            local hitD = workspace:Raycast(basePos + off, downVec, Fx.aiWaterRayParams)
+            if hitD then
                 if hitD.Material == Enum.Material.Water then
                     wHits = wHits + 1
                 else
@@ -1877,9 +1881,10 @@ function Fx.dlss5Probe(fpsMin)
                 end
             end
         end
-        aiWater = math.max(aiWater, wHits / #samplePts)
-        aiBright = bHits / #samplePts
-        aiFoliage = fHits / #samplePts
+        local invSamples = 1 / #sampleOffs
+        aiWater = math.max(aiWater, wHits * invSamples)
+        aiBright = bHits * invSamples
+        aiFoliage = fHits * invSamples
         local okF, hitF = pcall(function() return workspace:Raycast(camPos, camCF.LookVector * 200, Fx.aiWaterRayParams) end)
         if okF and hitF then
             aiFocus = math.clamp(hitF.Distance, 10, 180)
@@ -1891,17 +1896,10 @@ function Fx.dlss5Probe(fpsMin)
                 local okSun, hitSun = pcall(function() return workspace:Raycast(camPos, sd * 140, Fx.dlss5RayParams) end)
                 if okSun and hitSun and hitSun.Instance then rtBlocked = 1 end
             end
-            local dirs = {
-                Vector3.new(0, -28, 0),
-                Vector3.new(18, -6, 0),
-                Vector3.new(-18, -6, 0),
-                Vector3.new(0, -6, 18),
-                Vector3.new(0, -6, -18),
-            }
             local sumR, sumG, sumB, hits = 0, 0, 0, 0
-            for _, dVec in ipairs(dirs) do
-                local okB, hitB = pcall(function() return workspace:Raycast(camPos, dVec, Fx.aiWaterRayParams) end)
-                if okB and hitB and hitB.Instance then
+            for _, dVec in ipairs(Fx._rtBounceDirs) do
+                local hitB = workspace:Raycast(camPos, dVec, Fx.aiWaterRayParams)
+                if hitB and hitB.Instance then
                     local c = hitB.Instance:IsA("Terrain") and sampleRtTerrainColor(hitB.Material) or hitB.Instance.Color
                     if c then
                         sumR = sumR + c.R
@@ -2584,15 +2582,17 @@ end)
 local hbFrames = 0
 local lastWatch = 0
 local lastLoopBeat = os.clock()
+local _cachedTerrain = nil
+local _lastProbePos = nil
 local startMainLoop
 track(RunService.Heartbeat:Connect(function()
     if not alive then return end
     hbFrames = hbFrames + 1
-    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
+    if hbFrames % 18 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
         local cam = workspace.CurrentCamera
         if cam then
             local camCF = cam.CFrame
-            local okF, hitF = pcall(function() return workspace:Raycast(camCF.Position, camCF.LookVector * 200, Fx.dlss5RayParams) end)
+            local okF, hitF = pcall(workspace.Raycast, workspace, camCF.Position, camCF.LookVector * 200, Fx.dlss5RayParams)
             local targetDist = (okF and hitF) and math.clamp(hitF.Distance, 10, 180) or 140
             Fx.aiFocusDist = targetDist
             local ch = LocalPlayer and LocalPlayer.Character
@@ -2607,17 +2607,20 @@ track(RunService.Heartbeat:Connect(function()
             Fx.dof.InFocusRadius = curR + (targetRad - curR) * 0.14
         end
     end
-    if hbFrames % 6 == 0 and Fx.aiAirPart and Fx.aiAirPart.Parent then
+    if hbFrames % 18 == 0 and State.enabled and Fx.aiAirPart and Fx.aiAirPart.Parent then
         local cam = workspace.CurrentCamera
         if cam then Fx.aiAirPart.CFrame = CFrame.new(cam.CFrame.Position + cam.CFrame.LookVector * 12) end
     end
-    if hbFrames % 6 == 0 and State.enabled and (not State.safeSky) and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
+    if hbFrames % 18 == 0 and State.enabled and (not State.safeSky) and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
         local curE = tonumber(Lighting.ExposureCompensation) or Fx.aiTargetExposure
         if math.abs(Fx.aiTargetExposure - curE) > 0.004 then pcall(rawSet, Lighting, "ExposureCompensation", curE + (Fx.aiTargetExposure - curE) * 0.08) end
     end
-    if hbFrames % 12 == 0 and State.enabled then
+    if hbFrames % 36 == 0 and State.enabled then
         local cam = workspace.CurrentCamera
-        local terr = workspace:FindFirstChildOfClass("Terrain")
+        if not (_cachedTerrain and _cachedTerrain.Parent) then
+            _cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
+        end
+        local terr = _cachedTerrain
         if cam and terr then
             local cp = cam.CFrame.Position
             local okV, mats = pcall(function()
@@ -6527,7 +6530,7 @@ startMainLoop = function()
         local tickCount = 0
         while alive and myToken == Fx.UI.loopToken do
             lastLoopBeat = os.clock()
-            task.wait(0.8)
+            task.wait(1.25)
             if not alive then break end
             tickCount = tickCount + 1
             if State.enabled and (not State.safeSky) and not (State.mode == "Combat" and State.Combat.lock) then
@@ -6547,12 +6550,18 @@ startMainLoop = function()
             end
             if State.enabled and State.dlss5 and State.dlss5Lighting then
                 if State.dlss5AiAuto then
-                    local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
-                    if okP and changed then pcall(applyAll, false) end
-                    if tickCount % 3 == 0 then pcall(Fx.updateLocalLightShadows) end
+                    local camNow = workspace.CurrentCamera
+                    local camPosNow = camNow and camNow.CFrame.Position
+                    local movedFar = (not _lastProbePos) or (camPosNow and (camPosNow - _lastProbePos).Magnitude >= 12)
+                    if movedFar or tickCount % 2 == 0 then
+                        _lastProbePos = camPosNow
+                        local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
+                        if okP and changed then pcall(applyAll, false) end
+                    end
+                    if tickCount % 6 == 0 then pcall(Fx.updateLocalLightShadows) end
                 end
             end
-            pcall(refreshStats)
+            if main and main.Visible then pcall(refreshStats) end
             lastLoopBeat = os.clock()
         end
     end)
