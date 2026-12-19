@@ -196,6 +196,7 @@ local State = {
     gameName = tostring(game.Name),
     saveStatusUntil = 0,
     autoLoad = false,
+    autoLoadGame = false,
     safeSky = false,
     autoTone = "Tự động",
     uiScaleMain = 1,
@@ -3296,6 +3297,7 @@ saveGraphicsSettings = function()
         fxCrispHDR = State.fxCrispHDR,
         dlss5Lighting = State.dlss5Lighting,
         autoLoad = State.autoLoad,
+        autoLoadGame = State.autoLoadGame,
         autoTone = State.autoTone,
         uiScaleMain = State.uiScaleMain,
         robloxGfxAuto = State.robloxGfxAuto,
@@ -3349,6 +3351,7 @@ local function loadGraphicsSettings()
     if type(data.fxCrispHDR) == "boolean" then State.fxCrispHDR = data.fxCrispHDR end
     if type(data.dlss5Lighting) == "boolean" then State.dlss5Lighting = data.dlss5Lighting end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if type(data.autoLoadGame) == "boolean" then State.autoLoadGame = data.autoLoadGame end
     if type(data.autoTone) == "string" then State.autoTone = data.autoTone end
     if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
     if type(data.robloxGfxAuto) == "boolean" then applyRobloxGraphics(data.robloxGfxAuto, tonumber(data.robloxGfxLevel) or State.robloxGfxLevel) end
@@ -3495,6 +3498,83 @@ end
 local function actAutoLoad()
     State.autoLoad = not State.autoLoad
     if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    if State.autoLoad then pcall(queueAutoLoad, true) end
+    refreshUI()
+end
+
+Fx.UI = Fx.UI or {}
+Fx.UI.syncAutoLoadGame = function()
+    local loaderPaths = { "autoexec/KatoShader_AutoLoad.lua", "../autoexec/KatoShader_AutoLoad.lua" }
+    if not State.autoLoadGame then
+        if type(delfile) == "function" then
+            for _, lp in ipairs(loaderPaths) do
+                pcall(delfile, lp)
+            end
+        elseif type(writefile) == "function" then
+            for _, lp in ipairs(loaderPaths) do
+                if type(isfile) == "function" then
+                    local okEx, ex = pcall(isfile, lp)
+                    if okEx and ex then pcall(writefile, lp, "-- KatoShader AutoLoad Game: OFF
+") end
+                end
+            end
+        end
+        return
+    end
+    local baseCode = nil
+    if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
+        baseCode = ENV.Kato_Shader_AutoLoadCode
+    elseif type(isfile) == "function" and type(readfile) == "function" then
+        for _, p in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, p)
+            if okEx and ex then
+                baseCode = ('local c=readfile(%q);if type(c)=="string" and #c>0 then local f=loadstring(c);if f then f() end end'):format(p)
+                break
+            end
+        end
+    end
+    if not baseCode then return end
+    ENV.Kato_Shader_AutoLoadCode = baseCode
+    local loaderCode = ([[
+-- KatoShader AutoLoad Game (tu dong chay khi vao game moi)
+task.spawn(function()
+    if not game:IsLoaded() then game.Loaded:Wait() end
+    local P = game:GetService("Players")
+    while not P.LocalPlayer do task.wait(0.2) end
+    task.wait(1.5)
+    local E = (getgenv and getgenv()) or shared
+    if E.Kato_Shader then return end
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local ok, ex = pcall(isfile, %q)
+        if ok and ex then
+            local okR, raw = pcall(readfile, %q)
+            if okR and type(raw) == "string" and raw:find('"autoLoadGame":false', 1, true) then
+                return
+            end
+        end
+    end
+    local code = %q
+    E.Kato_Shader_AutoLoadCode = code
+    for i = 1, 5 do
+        local f = loadstring(code)
+        if f and pcall(f) then return end
+        task.wait(2)
+    end
+end)
+]]):format(CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, baseCode)
+    if type(writefile) == "function" then
+        if type(isfolder) == "function" and type(makefolder) == "function" then
+            local okF, exF = pcall(isfolder, "autoexec")
+            if okF and not exF then pcall(makefolder, "autoexec") end
+        end
+        pcall(writefile, loaderPaths[1], loaderCode)
+    end
+end
+
+Fx.UI.actAutoLoadGame = function()
+    State.autoLoadGame = not State.autoLoadGame
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    pcall(Fx.UI.syncAutoLoadGame)
     refreshUI()
 end
 
@@ -5359,7 +5439,8 @@ local btnReset = makeActionButton(cardCtrl, "", 10, 170, 248, 32, C.reset, actRe
 local btnHideCtrl = makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
 
 -- Modern sliding switches for Auto Load & Safe Sky (completely decoupled from Save Graphics!)
-local btnAutoLoad = makeSwitchRow(cardCtrl, "Auto Load Server khi đổi map", 10, 210, 394, 32, actAutoLoad, 12)
+local btnAutoLoad = makeSwitchRow(cardCtrl, "Auto Load Server", 10, 210, 192, 32, actAutoLoad, 11)
+Fx.UI.btnAutoLoadGame = makeSwitchRow(cardCtrl, "Auto Load Game", 212, 210, 192, 32, Fx.UI.actAutoLoadGame, 11)
 local btnSafeSky = makeSwitchRow(cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
 
 local combatStepDefs = {
@@ -6400,6 +6481,7 @@ refreshUI = function()
     btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
     setSwitchVisual(btnAutoLoad, State.autoLoad, C.onSolid)
+    if Fx.UI and Fx.UI.btnAutoLoadGame then setSwitchVisual(Fx.UI.btnAutoLoadGame, State.autoLoadGame, C.selStroke) end
     setSwitchVisual(btnSafeSky, State.safeSky, C.resetStroke)
     if Fx.UI.lblAutoScan then Fx.UI.lblAutoScan.Text = AutoScan.summary end
     if Fx.UI.lblAutoScanBadge then
@@ -6594,5 +6676,6 @@ ENV.Kato_Shader = { Destroy = destroy, State = State }
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
 if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
+if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
 setEnabled(State.desiredEnabled)
 pcall(refreshUI)
