@@ -191,7 +191,11 @@ local State = {
 }
 task.spawn(function()
     local ok, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
-    if ok and type(info) == "table" and info.Name then State.gameName = info.Name end
+    if ok and type(info) == "table" then
+        if info.Name then State.gameName = info.Name end
+        if info.Description then State.gameDesc = info.Description end
+        if info.Genre then State.gameGenre = tostring(info.Genre) end
+    end
 end)
 
 local LIGHT_PROPS = {
@@ -2425,23 +2429,33 @@ task.spawn(function()
 end)
 
 local C = {
-    bg = Color3.fromRGB(9, 11, 16),
-    card = Color3.fromRGB(16, 19, 27),
-    bar = Color3.fromRGB(13, 16, 23),
-    btn = Color3.fromRGB(28, 33, 46),
-    input = Color3.fromRGB(10, 12, 18),
-    on = Color3.fromRGB(18, 148, 108),
-    off = Color3.fromRGB(156, 48, 62),
-    sel = Color3.fromRGB(52, 104, 214),
-    reset = Color3.fromRGB(178, 112, 34),
-    save = Color3.fromRGB(28, 118, 152),
-    stroke = Color3.fromRGB(74, 86, 112),
-    text = Color3.fromRGB(242, 245, 250),
-    sub = Color3.fromRGB(156, 168, 194),
+    bg = Color3.fromRGB(9, 11, 17),
+    surface = Color3.fromRGB(13, 16, 24),
+    card = Color3.fromRGB(17, 21, 31),
+    cardTop = Color3.fromRGB(21, 26, 38),
+    bar = Color3.fromRGB(12, 15, 22),
+    btn = Color3.fromRGB(25, 31, 45),
+    btnHover = Color3.fromRGB(35, 43, 62),
+    btnMuted = Color3.fromRGB(21, 25, 37),
+    input = Color3.fromRGB(10, 13, 20),
+    on = Color3.fromRGB(20, 148, 108),
+    onSoft = Color3.fromRGB(18, 62, 50),
+    off = Color3.fromRGB(142, 46, 62),
+    offSoft = Color3.fromRGB(48, 24, 32),
+    sel = Color3.fromRGB(46, 102, 216),
+    gold = Color3.fromRGB(224, 190, 118),
+    goldSoft = Color3.fromRGB(44, 37, 24),
+    reset = Color3.fromRGB(168, 106, 34),
+    save = Color3.fromRGB(26, 112, 152),
+    stroke = Color3.fromRGB(56, 68, 94),
+    strokeLight = Color3.fromRGB(92, 110, 146),
+    text = Color3.fromRGB(244, 246, 251),
+    sub = Color3.fromRGB(148, 160, 186),
+    dim = Color3.fromRGB(104, 116, 142),
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 704, 650
+local MAIN_W, MAIN_H = 824, 578
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -2607,65 +2621,231 @@ local function place(target, x, y)
     target.Position = UDim2.fromOffset(x, y)
 end
 
-local main = new("Frame", { Name = "Main", Size = UDim2.fromOffset(MAIN_W, MAIN_H), Position = UDim2.fromOffset(74, 42), BackgroundColor3 = Color3.fromRGB(8, 10, 14), BackgroundTransparency = 0.03, BorderSizePixel = 0, Active = true, }, gui)
+local main = new("Frame", {
+    Name = "Main",
+    Size = UDim2.fromOffset(MAIN_W, MAIN_H),
+    Position = UDim2.fromOffset(74, 42),
+    BackgroundColor3 = C.bg,
+    BackgroundTransparency = 0.05,
+    BorderSizePixel = 0,
+    Active = true,
+    ClipsDescendants = true,
+}, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 18) }, main)
-new("UIStroke", { Color = Color3.fromRGB(84, 98, 126), Thickness = 1.2, Transparency = 0.32 }, main)
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(15, 19, 28), Color3.fromRGB(7, 9, 14)), Rotation = 90 }, main)
+new("UIStroke", { Color = Color3.fromRGB(76, 90, 120), Thickness = 1.2, Transparency = 0.28 }, main)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(15, 19, 29), Color3.fromRGB(7, 9, 14)), Rotation = 135 }, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
-local titleBar = new("Frame", { Name = "TitleBar", Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = Color3.fromRGB(12, 15, 22), BackgroundTransparency = 0.05, BorderSizePixel = 0, }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 18) }, titleBar)
-new("Frame", { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 1, -18), BackgroundColor3 = Color3.fromRGB(12, 15, 22), BackgroundTransparency = 0.05, BorderSizePixel = 0, }, titleBar)
-local titleAccent = new("Frame", { Size = UDim2.new(1, -24, 0, 1), Position = UDim2.new(0, 12, 1, -1), BackgroundColor3 = Color3.fromRGB(120, 228, 192), BackgroundTransparency = 0.42, BorderSizePixel = 0, }, titleBar)
-new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 211, 153)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(96, 165, 250)), ColorSequenceKeypoint.new(1, Color3.fromRGB(234, 196, 120)) }) }, titleAccent)
-local titleDot = new("Frame", { Position = UDim2.fromOffset(16, 19), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0, }, titleBar)
+-- Subtle ambient corner glow for luxury Studio feel
+local topGlow = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.gold, BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 4 }, main)
+new("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 211, 153)),
+        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(96, 165, 250)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(224, 190, 118)),
+    }),
+}, topGlow)
+
+local titleBar = new("Frame", {
+    Name = "TitleBar",
+    Size = UDim2.new(1, 0, 0, 50),
+    BackgroundColor3 = Color3.fromRGB(11, 14, 21),
+    BackgroundTransparency = 0.08,
+    BorderSizePixel = 0,
+    ZIndex = 3,
+}, main)
+new("Frame", {
+    Size = UDim2.new(1, 0, 0, 1),
+    Position = UDim2.new(0, 0, 1, -1),
+    BackgroundColor3 = Color3.fromRGB(44, 54, 76),
+    BackgroundTransparency = 0.25,
+    BorderSizePixel = 0,
+}, titleBar)
+
+local titleDot = new("Frame", { Position = UDim2.fromOffset(18, 21), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
-new("TextLabel", { Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -132, 1, 0), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 16, TextColor3 = Color3.fromRGB(238, 246, 244), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "KATO SHADER • DLSS 5 AI", }, titleBar)
-local dragPill = new("TextLabel", { Position = UDim2.new(1, -94, 0, 12), Size = UDim2.fromOffset(78, 22), BackgroundColor3 = Color3.fromRGB(24, 30, 44), BackgroundTransparency = 0.25, BorderSizePixel = 0, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(168, 182, 210), Text = "Kéo để dời", }, titleBar)
-new("UICorner", { CornerRadius = UDim.new(0, 11) }, dragPill)
-new("UIStroke", { Color = Color3.fromRGB(72, 86, 114), Thickness = 1, Transparency = 0.55 }, dragPill)
+new("TextLabel", {
+    Position = UDim2.fromOffset(34, 0),
+    Size = UDim2.fromOffset(162, 50),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 15,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "KATO SHADER",
+}, titleBar)
+local studioBadge = new("TextLabel", {
+    Position = UDim2.fromOffset(154, 14),
+    Size = UDim2.fromOffset(92, 22),
+    BackgroundColor3 = C.goldSoft,
+    BorderSizePixel = 0,
+    Font = FONT_BOLD,
+    TextSize = 10,
+    TextColor3 = C.gold,
+    Text = "STUDIO • AI",
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 11) }, studioBadge)
+new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.62 }, studioBadge)
 
-local tabBar = new("Frame", { Name = "TabBar", Position = UDim2.fromOffset(10, 54), Size = UDim2.fromOffset(408, 34), BackgroundColor3 = Color3.fromRGB(12, 16, 24), BackgroundTransparency = 0.1, BorderSizePixel = 0, }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 12) }, tabBar)
-new("UIStroke", { Color = Color3.fromRGB(66, 80, 108), Thickness = 1, Transparency = 0.45 }, tabBar)
+local headerStatusPill = new("Frame", {
+    Position = UDim2.new(1, -264, 0, 13),
+    Size = UDim2.fromOffset(102, 24),
+    BackgroundColor3 = C.onSoft,
+    BorderSizePixel = 0,
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, headerStatusPill)
+new("UIStroke", { Color = Color3.fromRGB(52, 211, 153), Thickness = 1, Transparency = 0.55 }, headerStatusPill)
+local headerStatusDot = new("Frame", { Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, headerStatusPill)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, headerStatusDot)
+local headerStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(23, 0), Size = UDim2.new(1, -28, 1, 0), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐANG BẬT" }, headerStatusPill)
 
+local dragPill = new("TextLabel", {
+    Position = UDim2.new(1, -154, 0, 13),
+    Size = UDim2.fromOffset(82, 24),
+    BackgroundColor3 = Color3.fromRGB(22, 27, 40),
+    BackgroundTransparency = 0.15,
+    BorderSizePixel = 0,
+    Font = FONT,
+    TextSize = 11,
+    TextColor3 = C.sub,
+    Text = "Kéo để dời",
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, dragPill)
+new("UIStroke", { Color = Color3.fromRGB(64, 76, 104), Thickness = 1, Transparency = 0.5 }, dragPill)
+
+local btnHeaderHide = new("TextButton", {
+    Position = UDim2.new(1, -62, 0, 12),
+    Size = UDim2.fromOffset(48, 26),
+    BackgroundColor3 = Color3.fromRGB(26, 32, 46),
+    BorderSizePixel = 0,
+    Font = FONT_BOLD,
+    TextSize = 13,
+    TextColor3 = C.text,
+    Text = "Ẩn",
+    AutoButtonColor = true,
+    Active = true,
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, btnHeaderHide)
+new("UIStroke", { Color = Color3.fromRGB(80, 94, 124), Thickness = 1, Transparency = 0.45 }, btnHeaderHide)
+
+-- Left Sidebar Navigation
+local sidebar = new("Frame", {
+    Name = "Sidebar",
+    Position = UDim2.fromOffset(10, 60),
+    Size = UDim2.fromOffset(150, MAIN_H - 70),
+    BackgroundColor3 = C.surface,
+    BackgroundTransparency = 0.12,
+    BorderSizePixel = 0,
+}, main)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, sidebar)
+new("UIStroke", { Color = Color3.fromRGB(48, 58, 82), Thickness = 1, Transparency = 0.35 }, sidebar)
+
+new("TextLabel", {
+    Position = UDim2.fromOffset(14, 12),
+    Size = UDim2.fromOffset(122, 16),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 10,
+    TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "DANH MỤC",
+}, sidebar)
+
+local tabBar = new("Frame", {
+    Name = "TabBar",
+    Position = UDim2.fromOffset(8, 32),
+    Size = UDim2.fromOffset(134, 340),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+}, sidebar)
+
+local sideFooter = new("Frame", {
+    Position = UDim2.new(0, 10, 1, -78),
+    Size = UDim2.new(1, -20, 0, 68),
+    BackgroundColor3 = Color3.fromRGB(11, 14, 21),
+    BackgroundTransparency = 0.15,
+    BorderSizePixel = 0,
+}, sidebar)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, sideFooter)
+new("UIStroke", { Color = Color3.fromRGB(48, 58, 82), Thickness = 1, Transparency = 0.45 }, sideFooter)
+new("TextLabel", {
+    Position = UDim2.fromOffset(10, 8),
+    Size = UDim2.new(1, -20, 0, 14),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 10,
+    TextColor3 = C.gold,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "CHẾ ĐỘ HIỆN TẠI",
+}, sideFooter)
+local sideModeLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(10, 24),
+    Size = UDim2.new(1, -20, 0, 18),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 12,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+    Text = "Combat",
+}, sideFooter)
+local sideGameLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(10, 44),
+    Size = UDim2.new(1, -20, 0, 16),
+    BackgroundTransparency = 1,
+    Font = FONT,
+    TextSize = 10,
+    TextColor3 = C.sub,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+    Text = "Roblox",
+}, sideFooter)
+
+-- Center Main Content Scroll (exact 414px card width for crisp zero-clipping layout)
 local scroll = new("ScrollingFrame", {
     Name = "ContentScroll",
-    Position = UDim2.fromOffset(10, 94),
-    Size = UDim2.fromOffset(414, 548),
+    Position = UDim2.fromOffset(170, 60),
+    Size = UDim2.fromOffset(416, MAIN_H - 70),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
-    ScrollBarImageColor3 = Color3.fromRGB(52, 211, 153),
+    ScrollBarImageColor3 = Color3.fromRGB(96, 165, 250),
     CanvasSize = UDim2.fromOffset(0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
     ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 }, main)
-new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), }, scroll)
-new("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 14), }, scroll)
+new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, scroll)
+new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 1), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 14) }, scroll)
 
+-- Right Telemetry & System Rail
 local rightPanel = new("ScrollingFrame", {
     Name = "RightPerfPanel",
-    Position = UDim2.fromOffset(432, 52),
-    Size = UDim2.fromOffset(262, 590),
+    Position = UDim2.fromOffset(594, 60),
+    Size = UDim2.fromOffset(220, MAIN_H - 70),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
-    ScrollBarImageColor3 = Color3.fromRGB(52, 211, 153),
+    ScrollBarImageColor3 = Color3.fromRGB(224, 190, 118),
     CanvasSize = UDim2.fromOffset(0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
     ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 }, main)
-new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), }, rightPanel)
-new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 1), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 14), }, rightPanel)
+new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, rightPanel)
+new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 1), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 14) }, rightPanel)
 
 local function makeCard(parent, order, height)
-    local f = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, height), BackgroundColor3 = Color3.fromRGB(15, 19, 28), BackgroundTransparency = 0.06, BorderSizePixel = 0, }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 16) }, f)
-    new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(220, 228, 246)), Rotation = 90 }, f)
-    new("UIStroke", { Color = Color3.fromRGB(72, 86, 114), Thickness = 1, Transparency = 0.48 }, f)
+    local f = new("Frame", {
+        LayoutOrder = order,
+        Size = UDim2.new(1, 0, 0, height),
+        BackgroundColor3 = C.card,
+        BackgroundTransparency = 0.04,
+        BorderSizePixel = 0,
+    }, parent)
+    new("UICorner", { CornerRadius = UDim.new(0, 14) }, f)
+    new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(214, 224, 244)), Rotation = 90 }, f)
+    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, f)
     return f
 end
 
@@ -2675,7 +2855,7 @@ local function makeRichLabel(parent, x, y, w, h, size)
         Size = UDim2.fromOffset(w, h),
         BackgroundTransparency = 1,
         Font = FONT,
-        TextSize = size or 16,
+        TextSize = size or 14,
         TextScaled = false,
         RichText = true,
         TextWrapped = true,
@@ -2687,12 +2867,35 @@ local function makeRichLabel(parent, x, y, w, h, size)
 end
 
 local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSize)
-    local b = new("TextButton", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = bgCol or C.btn, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = textSize or 16, TextScaled = false, TextWrapped = true, TextColor3 = C.text, Text = text, Active = true, AutoButtonColor = true, }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
-    new("UIStroke", { Color = Color3.fromRGB(132, 146, 178), Thickness = 1, Transparency = 0.62 }, b)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = bgCol or C.btn,
+        BorderSizePixel = 0,
+        Font = FONT_BOLD,
+        TextSize = textSize or 13,
+        TextScaled = false,
+        TextWrapped = true,
+        TextColor3 = C.text,
+        Text = text,
+        Active = true,
+        AutoButtonColor = true,
+    }, parent)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
+    local st = new("UIStroke", { Color = Color3.fromRGB(130, 148, 182), Thickness = 1, Transparency = 0.68 }, b)
+    track(b.MouseEnter:Connect(function()
+        if not alive then return end
+        st.Transparency = 0.32
+    end))
+    track(b.MouseLeave:Connect(function()
+        if not alive then return end
+        st.Transparency = 0.68
+    end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b
 end
+
+track(btnHeaderHide.MouseButton1Click:Connect(function() pcall(actHide) end))
 
 local refreshUI
 local refreshStats
@@ -3520,6 +3723,345 @@ local function captureAutoScanBackup()
     }
 end
 
+local AI_KEYWORDS = {
+    sceneryMeta = {
+        "showcase", "vibe", "hangout", "chill", "scenery", "aesthetic", "relax", "peaceful",
+        "nature", "forest", "woods", "meadow", "mountain", "valley", "island", "beach", "ocean",
+        "sea", "lake", "river", "waterfall", "sunset", "sunrise", "rain", "snow", "sakura",
+        "garden", "park", "cafe", "coffee", "photography", "photo", "freecam", "walk", "walking",
+        "explore", "exploration", "ambient", "atmosphere", "calm", "dream", "liminal", "cozy",
+        "city", "town", "village", "temple", "shrine", "street", "nightwalk", "driving", "drive",
+        "car", "drift", "cruise", "rp", "roleplay", "home", "house", "room", "apartments",
+        "ngam canh", "phong canh", "thu gian", "hoang hon", "chup anh", "thanh pho", "bien", "rung",
+    },
+    fpsMeta = {
+        "fps", "shooter", "shoot", "gun", "guns", "rifle", "pistol", "sniper", "shotgun", "smg",
+        "arsenal", "phantom", "csgo", "valorant", "counter", "warfare", "tactical", "military",
+        "swat", "army", "combat arms", "paintball", "laser tag", "ban sung",
+    },
+    skillMeta = {
+        "fruit", "fruits", "blox", "anime", "chakra", "magic", "spell", "spells", "wizard", "mage",
+        "rpg", "mmorpg", "skill", "skills", "ability", "abilities", "aura", "mana", "ki", "jujutsu",
+        "demon slayer", "one piece", "naruto", "dragon ball", "arcane", "elemental", "chieu thuc",
+    },
+    actionMeta = {
+        "combat", "fight", "fighting", "brawl", "battle", "battlegrounds", "pvp", "duel", "arena",
+        "sword", "swords", "katana", "blade", "samurai", "ninja", "assassin", "boxing", "karate",
+        "kung fu", "martial", "melee", "war", "clash", "showdown", "slay", "doi khang", "danh nhau",
+    },
+    survivalMeta = {
+        "survival", "survive", "zombie", "zombies", "horror", "apocalypse", "mutant", "monster",
+        "monsters", "craft", "crafting", "scavenge", "camp", "campfire", "shelter", "outbreak",
+        "infected", "escape", "backrooms", "entity", "sinh ton", "kinh di",
+    },
+    gunNames = {
+        "gun", "rifle", "pistol", "sniper", "shotgun", "smg", "glock", "revolver", "ak47", "m4a1",
+        "m16", "awp", "deagle", "carbine", "blaster", "crossbow", "turret", "minigun", "bazooka",
+        "rpglauncher", "rocketlauncher", "ammo", "magazine", "bullet", "cartridge", "muzzle", "scope",
+        "crosshair", "weapon",
+    },
+    meleeNames = {
+        "sword", "blade", "katana", "dagger", "knife", "axe", "spear", "scythe", "hammer", "mace",
+        "halberd", "claymore", "rapier", "saber", "sabre", "baton", "crowbar", "gauntlet", "fist",
+        "fists", "boxing", "machete", "kunai", "shuriken", "pike", "staff", "lance",
+    },
+    skillNames = {
+        "skill", "ability", "aura", "magic", "spell", "fruit", "chakra", "ultimate", "ult", "mana",
+        "ki", "jutsu", "domain", "bankai", "kamehameha", "fireball", "iceball", "meteor", "combo",
+        "moveset", "specialmove", "wand", "grimoire", "talisman", "rune", "enchant",
+    },
+    actionNames = {
+        "boss", "bandit", "enemy", "enemies", "fighter", "duel", "pvp", "hit", "hitbox", "hurtbox",
+        "parry", "block", "dodge", "dash", "knockback", "ragdoll", "damage", "dmg", "combat",
+        "arena", "dojo", "dummy", "sparring", "targetdummy", "killfeed",
+    },
+    survivalNames = {
+        "zombie", "monster", "mutant", "infected", "creature", "killer", "campfire", "tent",
+        "shelter", "craft", "crafting", "hunger", "thirst", "stamina", "bandage", "medkit",
+        "firstaid", "flashlight", "ration", "supply", "loot", "scavenge", "bedroll",
+    },
+    ambientVfx = {
+        "rain", "snow", "flake", "dust", "mote", "mist", "fog", "cloud", "smoke", "steam", "vapor",
+        "waterfall", "splash", "spray", "foam", "bubble", "bubbles", "firefly", "fireflies", "petal",
+        "petals", "sakura", "blossom", "leaf", "leaves", "falling", "wind", "breeze", "pollen",
+        "sparkle", "sparkles", "glitter", "shimmer", "ash", "ember", "embers", "campfire", "bonfire",
+        "fireplace", "candle", "lantern", "lamp", "light", "streetlight", "torch", "fountain",
+        "ripple", "ripples", "ambient", "weather", "sunray", "sunbeam", "godray", "ray", "rays",
+        "shaft", "beamlight", "aurora", "star", "stars", "shootingstar", "bird", "butterfly",
+        "butterflies", "fish", "sand", "snowfall", "drizzle", "storm", "cloudpuff", "chimney",
+        "incense", "steamvent", "drip", "droplet", "waterdrop", "flare_ambient", "lens", "glow",
+    },
+    combatVfx = {
+        "slash", "slashing", "cleave", "swing", "impact", "hit", "hiteffect", "blood", "gore",
+        "muzzle", "gunshot", "tracer", "shell", "bullet", "explosion", "explode", "blast", "boom",
+        "shockwave", "nova", "energy", "ki", "chakra", "mana", "aura", "spell", "magic", "jutsu",
+        "lightning", "thunder", "bolt", "punch", "kick", "combo", "ult", "ultimate", "skill",
+        "ability", "projectile", "fireball", "icebolt", "tornado", "vortex", "summon", "beamattack",
+        "laser", "plasma", "poison", "acid", "burn", "freeze", "stun", "crit", "critical",
+    },
+    combatUi = {
+        "crosshair", "reticle", "ammo", "ammunition", "mag", "reload", "killfeed", "kill", "kills",
+        "deaths", "scoreboard", "leaderboard_combat", "bossbar", "bosshealth", "cooldown", "hotbar_skill",
+        "moveset", "abilitybar", "skillbar", "wave", "roundtimer", "hitmarker", "damageindicator",
+        "healthbar", "shieldbar", "combocounter", "combo", "staminabar",
+    },
+    sceneryUi = {
+        "photo", "photomode", "camera", "freecam", "filter", "shader", "graphics", "settings_gfx",
+        "timeofday", "weather", "music", "radio", "playlist", "emote", "emotes", "pose", "poses",
+        "sit", "dance", "carry", "compass", "minimap_explore", "hidegui", "hideui", "cinematic",
+    },
+    combatRemotes = {
+        "shoot", "fire", "gun", "reload", "bullet", "attack", "swing", "slash", "damage", "hit",
+        "combat", "skill", "ability", "cast", "spell", "parry", "block", "dodge", "ult", "ultimate",
+        "equipweapon", "dropweapon", "kill", "respawn_combat", "hitbox", "projectile", "dash",
+        "punch", "kick", "combo", "m1", "m2", "usemove", "usefruit",
+    },
+    foliageNames = {
+        "leaf", "leaves", "tree", "trees", "bush", "bushes", "pine", "oak", "birch", "maple",
+        "sakura", "palm", "fern", "grass", "plant", "plants", "foliage", "flower", "flowers",
+        "hedge", "vine", "vines", "moss", "canopy", "shrub", "willow", "bamboo", "forest",
+    },
+    waterNames = {
+        "water", "lake", "river", "ocean", "sea", "pool", "pond", "waterfall", "stream", "creek",
+        "lagoon", "fountain", "wave", "shore", "bay", "harbor", "canal",
+    },
+}
+
+local function aiTokenize(str)
+    local out = {}
+    if type(str) ~= "string" or str == "" then return out end
+    local s = str:lower()
+    -- Chuyển camelCase/snake_case/dấu câu thành khoảng trắng để tách từ chính xác
+    s = s:gsub("[^%w]+", " ")
+    for tok in s:gmatch("%w+") do
+        out[tok] = true
+    end
+    return out
+end
+
+local function aiCountMetaHits(textLower, tokens, keywords)
+    local hits = 0
+    for _, kw in ipairs(keywords) do
+        if kw:find(" ", 1, true) then
+            if textLower:find(kw, 1, true) then hits = hits + 1.5 end
+        else
+            if tokens[kw] then hits = hits + 1 end
+        end
+    end
+    return hits
+end
+
+local function aiHasToken(nameLower, keywords)
+    if not nameLower or nameLower == "" then return false end
+    local cleaned = nameLower:gsub("(%l)(%u)", "%1 %2"):lower():gsub("[^%w]+", " ")
+    local toks = {}
+    for tok in cleaned:gmatch("%w+") do
+        toks[tok] = true
+    end
+    for _, kw in ipairs(keywords) do
+        if toks[kw] then return true end
+    end
+    return false
+end
+
+local function aiHasTokenFromRaw(rawName, keywords)
+    if type(rawName) ~= "string" or rawName == "" then return false end
+    local cleaned = rawName:gsub("(%l)(%u)", "%1 %2"):gsub("(%d)([%a])", "%1 %2"):gsub("([%a])(%d)", "%1 %2"):lower():gsub("[^%w]+", " ")
+    for tok in cleaned:gmatch("%w+") do
+        for _, kw in ipairs(keywords) do
+            if tok == kw then return true end
+        end
+    end
+    return false
+end
+
+local function aiIsInContainer(inst, names)
+    local cur = inst.Parent
+    local depth = 0
+    while cur and depth < 6 do
+        local cname = cur.Name
+        if cur:IsA("Tool") then return true, cur end
+        if aiHasTokenFromRaw(cname, names) then return true, cur end
+        cur = cur.Parent
+        depth = depth + 1
+    end
+    return false, nil
+end
+
+local function aiClassifyGame(m)
+    local isNight = (m.clock < 6.0 or m.clock >= 18.5)
+    local total = math.max(m.scanned or 1, 1)
+    local kScale = math.max(total / 1000, 1)
+
+    -- Mật độ chuẩn hóa theo quy mô map (tránh map lớn 200k obj bị vài chục object nhiễu lấn át)
+    local log1p = function(x) return math.log(1 + math.max(x or 0, 0)) end
+
+    local realGuns = m.realGuns or 0
+    local realMelee = m.realMelee or 0
+    local realSkillTools = m.realSkillTools or 0
+    local realSurvTools = m.realSurvTools or 0
+    local combatRemotes = m.combatRemotes or 0
+    local combatUi = m.combatUi or 0
+    local sceneryUi = m.sceneryUi or 0
+    local enemyNpcs = m.enemyNpcs or 0
+    local combatVfx = m.combatVfx or 0
+    local sceneryVfx = m.sceneryVfx or 0
+
+    local guns = m.guns or 0
+    local skills = m.skills or 0
+    local action = m.action or 0
+    local survival = m.survival or 0
+    local foliage = m.foliage or 0
+    local water = m.water or 0
+    local neon = m.neon or 0
+    local lights = m.lights or 0
+    local metalGlass = m.metalGlass or 0
+
+    local metaScenery = m.metaScenery or 0
+    local metaFps = m.metaFps or 0
+    local metaSkill = m.metaSkill or 0
+    local metaAction = m.metaAction or 0
+    local metaSurvival = m.metaSurvival or 0
+
+    local realWeaponTotal = realGuns + realMelee + realSkillTools
+    local combatDensity = (realWeaponTotal * 4 + combatRemotes * 2 + combatUi * 3 + enemyNpcs * 2 + combatVfx * 0.5) / kScale
+    local sceneryDensity = (foliage * 0.25 + water * 0.5 + sceneryVfx * 1.5 + lights * 0.35 + metalGlass * 0.12 + sceneryUi * 4) / kScale
+
+    -- AI Multi-Class Weighted Logit Scoring (Softmax)
+    local scores = {
+        fps = -1.6
+            + realGuns * 2.4
+            + metaFps * 3.8
+            + log1p(guns) * 0.55
+            + log1p(combatRemotes) * 0.85
+            + log1p(combatUi) * 0.90
+            + (m.hasCrosshairUi and 2.8 or 0)
+            - metaScenery * 1.8
+            - log1p(sceneryUi) * 1.0
+            - ((realGuns == 0 and metaFps == 0) and 2.2 or 0),
+
+        skill_rpg = -1.7
+            + realSkillTools * 2.2
+            + metaSkill * 3.4
+            + log1p(skills) * 0.45
+            + log1p(combatVfx) * 0.75
+            + log1p(combatRemotes) * 0.90
+            + log1p(enemyNpcs) * 0.85
+            + log1p(combatUi) * 0.70
+            - metaScenery * 1.8
+            - log1p(sceneryVfx) * 0.35
+            - log1p(sceneryUi) * 0.90
+            - ((realSkillTools == 0 and combatRemotes == 0 and metaSkill == 0) and 2.0 or 0),
+
+        action = -1.6
+            + realMelee * 2.2
+            + metaAction * 3.4
+            + log1p(action) * 0.50
+            + log1p(enemyNpcs) * 1.05
+            + log1p(combatRemotes) * 0.85
+            + log1p(combatUi) * 0.75
+            - metaScenery * 1.8
+            - log1p(sceneryUi) * 0.90
+            - ((realMelee == 0 and enemyNpcs == 0 and metaAction == 0) and 2.0 or 0),
+
+        survival = -1.2
+            + realSurvTools * 1.8
+            + metaSurvival * 3.4
+            + log1p(survival) * 0.70
+            + log1p(enemyNpcs) * 0.65
+            + (isNight and 0.6 or 0)
+            - metaScenery * 0.6,
+
+        neon_city = -0.8
+            + log1p(neon) * 0.95
+            + (isNight and (log1p(lights) * 0.85 + 1.1) or (log1p(lights) * 0.30))
+            + log1p(metalGlass) * 0.35
+            + (metaScenery > 0 and 0.8 or 0)
+            - realWeaponTotal * 0.8
+            - (neon < 10 and 2.5 or 0),
+
+        indoor = -1.0
+            + (m.indoor and 3.4 or -3.0)
+            + log1p(lights) * 0.45
+            + (foliage < 15 and 0.5 or -0.8)
+            - (water > 30 and 1.0 or 0),
+
+        water_scenery = -0.5
+            + log1p(water) * 1.15
+            + log1p(sceneryVfx) * 0.55
+            + log1p(sceneryUi) * 0.80
+            + metaScenery * 1.4
+            + (water >= 6 and water * 3 > foliage and 1.5 or -0.8)
+            - combatDensity * 0.25,
+
+        forest_scenery = -0.5
+            + log1p(foliage) * 1.05
+            + log1p(sceneryVfx) * 0.60
+            + log1p(sceneryUi) * 0.80
+            + metaScenery * 1.4
+            + (foliage >= 20 and 1.2 or -0.8)
+            - combatDensity * 0.25,
+
+        city_scenery = -0.6
+            + log1p(metalGlass) * 0.95
+            + log1p(lights) * 0.45
+            + log1p(sceneryUi) * 0.65
+            + metaScenery * 1.1
+            + (metalGlass >= 20 and 1.0 or -0.8)
+            - combatDensity * 0.25,
+
+        balanced_scenery = 0.8
+            + metaScenery * 1.8
+            + log1p(sceneryUi) * 1.0
+            + log1p(sceneryVfx) * 0.55
+            + (sceneryDensity > combatDensity and 1.2 or 0)
+            - combatDensity * 0.40
+            - realWeaponTotal * 1.1,
+    }
+
+    -- Chống nhận nhầm: nếu là game ngắm cảnh rõ rệt và không có vũ khí/remote combat thật
+    if (metaScenery >= 1 or sceneryUi >= 1) and realWeaponTotal == 0 and combatRemotes < 3 and enemyNpcs < 3 then
+        scores.fps = scores.fps - 3.5
+        scores.skill_rpg = scores.skill_rpg - 3.5
+        scores.action = scores.action - 3.5
+        scores.balanced_scenery = scores.balanced_scenery + 1.5
+    end
+
+    -- Nếu hoàn toàn không có vũ khí thật, không có UI/Remote combat và mật độ cảnh quan cao hơn hẳn
+    if realWeaponTotal == 0 and combatUi == 0 and combatRemotes == 0 and metaFps == 0 and metaSkill == 0 and metaAction == 0 then
+        if sceneryDensity > 0.2 then
+            scores.fps = scores.fps - 2.5
+            scores.skill_rpg = scores.skill_rpg - 2.5
+            scores.action = scores.action - 2.5
+        end
+    end
+
+    -- Softmax để tính xác suất tin cậy (%)
+    local maxScore = -math.huge
+    for _, v in pairs(scores) do
+        if v > maxScore then maxScore = v end
+    end
+    local sumExp = 0
+    local probs = {}
+    for k, v in pairs(scores) do
+        local e = math.exp(math.clamp(v - maxScore, -20, 0))
+        probs[k] = e
+        sumExp = sumExp + e
+    end
+    local bestKey = "balanced_scenery"
+    local bestProb = 0
+    for k, e in pairs(probs) do
+        local p = e / math.max(sumExp, 1e-6)
+        probs[k] = p
+        if p > bestProb then
+            bestProb = p
+            bestKey = k
+        end
+    end
+
+    return bestKey, math.floor(bestProb * 100 + 0.5), probs
+end
+
 local function applyAutoScanProfile(m, saveSnap)
     if not m then return end
     if saveSnap then captureAutoScanBackup() end
@@ -3537,6 +4079,10 @@ local function applyAutoScanProfile(m, saveSnap)
     end
 
     local isNight = (m.clock < 6.0 or m.clock >= 18.5)
+    local bestKey, confidence = aiClassifyGame(m)
+    m.aiKey = bestKey
+    m.aiConfidence = confidence
+
     local profile = "Ngắm cảnh • Cân bằng"
     local useSafeSky = isNight and (m.postFx >= 3) and (m.neon >= 12 or m.lights >= 18)
     local c = State.Combat
@@ -3549,7 +4095,7 @@ local function applyAutoScanProfile(m, saveSnap)
     local action = m.action or 0
     local survival = m.survival or 0
 
-    if guns >= 5 then
+    if bestKey == "fps" then
         profile = "Bắn súng • FPS"
         bestMode = "Combat"
         preset = "Balance"
@@ -3569,7 +4115,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.08
         s.dofFar = 0.02
         s.atmDensity = 0.08
-    elseif skills >= 18 then
+    elseif bestKey == "skill_rpg" then
         profile = "Chiêu thức • Skill/RPG"
         bestMode = "Combat"
         preset = "Cinematic"
@@ -3591,7 +4137,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.07
         s.dofFar = 0.05
         s.atmDensity = 0.13
-    elseif action >= 6 then
+    elseif bestKey == "action" then
         profile = "Hành động • Đối kháng"
         bestMode = "Combat"
         preset = "Balance"
@@ -3613,7 +4159,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.07
         s.dofFar = 0.04
         s.atmDensity = 0.12
-    elseif survival >= 5 then
+    elseif bestKey == "survival" then
         profile = "Sinh tồn • Phiêu lưu"
         bestMode = "Scenery"
         preset = "Balance"
@@ -3633,7 +4179,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.09
         s.dofFar = 0.05
         s.atmDensity = 0.16
-    elseif m.neon >= 12 or (isNight and m.lights >= 16) then
+    elseif bestKey == "neon_city" then
         profile = "Neon • Đô thị đêm"
         bestMode = "Scenery"
         preset = "Cinematic"
@@ -3655,7 +4201,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.07
         s.dofFar = 0.06
         s.atmDensity = 0.14
-    elseif m.indoor then
+    elseif bestKey == "indoor" then
         profile = "Trong nhà • Gara"
         bestMode = "Scenery"
         preset = "Balance"
@@ -3675,7 +4221,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.09
         s.dofFar = 0.05
         s.atmDensity = 0.07
-    elseif m.water >= 6 and m.foliage < m.water * 3 then
+    elseif bestKey == "water_scenery" then
         profile = "Biển • Ngắm cảnh"
         bestMode = "Scenery"
         preset = "Cinematic"
@@ -3697,7 +4243,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.07
         s.dofFar = 0.07
         s.atmDensity = 0.16
-    elseif m.foliage >= 18 then
+    elseif bestKey == "forest_scenery" then
         profile = "Rừng • Ngắm cảnh"
         bestMode = "Scenery"
         preset = isNight and "Cinematic" or "Balance"
@@ -3717,7 +4263,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.08
         s.dofFar = 0.06
         s.atmDensity = 0.17
-    elseif m.metalGlass >= 18 then
+    elseif bestKey == "city_scenery" then
         profile = "Thành phố • Hiện đại"
         bestMode = "Scenery"
         preset = "Cinematic"
@@ -3800,8 +4346,10 @@ local function applyAutoScanProfile(m, saveSnap)
     end
     AutoScan.applied = true
     AutoScan.profileName = profile
-    AutoScan.summary = ("Quét %d obj → %s • %s • DLSS5:%s\nSkill:%d Súng:%d Đánh:%d ST:%d | Cây:%d Nước:%d Đèn:%d"):format(
-        m.scanned or 0, profile, bestMode, preset, skills, guns, action, survival, m.foliage, m.water, m.lights
+    AutoScan.summary = ("AI %d%% → %s • %s • DLSS5:%s\nQuét %d obj | Súng:%d Skill:%d Đánh:%d ST:%d | Cây:%d Nước:%d Đèn:%d"):format(
+        confidence, profile, bestMode, preset, m.scanned or 0,
+        (m.realGuns or 0) + guns, (m.realSkillTools or 0) + skills, (m.realMelee or 0) + action, (m.realSurvTools or 0) + survival,
+        m.foliage, m.water, m.lights
     )
     if State.enabled then
         pcall(applyAll, true)
@@ -3813,7 +4361,7 @@ end
 local function actRunAutoScan()
     if AutoScan.scanning then return end
     AutoScan.scanning = true
-    AutoScan.summary = "Đang quét môi trường game..."
+    AutoScan.summary = "AI đang thu thập dữ liệu toàn map..."
     if refreshUI then pcall(refreshUI) end
     task.spawn(function()
         local clock = Lighting.ClockTime or 12
@@ -3823,19 +4371,72 @@ local function actRunAutoScan()
                 postFx = postFx + 1
             end
         end
+
+        -- Lấy metadata game (tên + mô tả + thể loại) nếu chưa có
+        if (not State.gameDesc) and game.PlaceId and game.PlaceId > 0 then
+            local okInfo, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
+            if okInfo and type(info) == "table" then
+                if info.Name then State.gameName = info.Name end
+                if info.Description then State.gameDesc = info.Description end
+                if info.Genre then State.gameGenre = tostring(info.Genre) end
+            end
+        end
+
+        local metaText = ((State.gameName or "") .. " " .. (State.gameDesc or "") .. " " .. (State.gameGenre or "")):lower()
+        local metaTokens = aiTokenize(metaText)
+        local metaScenery = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.sceneryMeta)
+        local metaFps = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.fpsMeta)
+        local metaSkill = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.skillMeta)
+        local metaAction = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.actionMeta)
+        local metaSurvival = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.survivalMeta)
+
         local neon, lights, foliage, water, metalGlass = 0, 0, 0, 0, 0
         local skills, guns, action, survival = 0, 0, 0, 0
+        local realGuns, realMelee, realSkillTools, realSurvTools = 0, 0, 0, 0
+        local combatVfx, sceneryVfx = 0, 0
+        local combatUi, sceneryUi, hasCrosshairUi = 0, 0, false
+        local combatRemotes, enemyNpcs = 0, 0
         local scanned = 0
+        local lastYield = os.clock()
+
+        local function maybeYield(totalTarget)
+            if os.clock() - lastYield >= 0.012 then
+                AutoScan.summary = ("AI đang quét toàn map (không giới hạn)... %d / %d obj"):format(scanned, totalTarget)
+                if refreshUI then pcall(refreshUI) end
+                task.wait()
+                lastYield = os.clock()
+            end
+        end
+
+        local function classifyTool(toolObj, isRealContainer)
+            local rawName = toolObj.Name
+            if aiHasTokenFromRaw(rawName, AI_KEYWORDS.gunNames) then
+                if isRealContainer then realGuns = realGuns + 1 else guns = guns + 1 end
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.meleeNames) then
+                if isRealContainer then realMelee = realMelee + 1 else action = action + 1 end
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.skillNames) then
+                if isRealContainer then realSkillTools = realSkillTools + 1 else skills = skills + 1 end
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.survivalNames) then
+                if isRealContainer then realSurvTools = realSurvTools + 1 else survival = survival + 1 end
+            end
+        end
+
+        -- 1. Quét toàn bộ workspace (KHÔNG giới hạn số lượng object)
+        local playerChars = {}
+        local PlayersSvc = game:GetService("Players")
+        for _, plr in ipairs(PlayersSvc:GetPlayers()) do
+            if plr.Character then playerChars[plr.Character] = true end
+        end
+
         local allDesc = workspace:GetDescendants()
         local totalDesc = #allDesc
-        local limit = math.min(totalDesc, 60000)
-        for i = 1, limit do
+        for i = 1, totalDesc do
             if not alive then break end
             local inst = allDesc[i]
             scanned = scanned + 1
             if inst:IsA("BasePart") then
                 local mat = inst.Material
-                local lname = inst.Name:lower()
+                local rawName = inst.Name
                 if mat == Enum.Material.Neon then
                     neon = neon + 1
                 elseif mat == Enum.Material.Grass or mat == Enum.Material.LeafyGrass then
@@ -3844,9 +4445,9 @@ local function actRunAutoScan()
                     water = water + 1
                 elseif mat == Enum.Material.Metal or mat == Enum.Material.Glass or mat == Enum.Material.Ice or mat == Enum.Material.Marble then
                     metalGlass = metalGlass + 1
-                elseif lname:find("water") or lname:find("lake") or lname:find("river") or lname:find("ocean") or lname:find("sea") or lname:find("pool") or lname:find("pond") or lname:find("waterfall") then
+                elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.waterNames) then
                     if inst.Transparency > 0.05 then water = water + 1 end
-                elseif lname:find("leaf") or lname:find("leaves") or lname:find("tree") or lname:find("bush") or lname:find("pine") or lname:find("palm") or lname:find("fern") or lname:find("grass") or lname:find("plant") or lname:find("foliage") or lname:find("flower") then
+                elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.foliageNames) then
                     foliage = foliage + 1
                 else
                     local col = inst.Color
@@ -3855,44 +4456,139 @@ local function actRunAutoScan()
                     end
                 end
             elseif inst:IsA("Model") then
-                local mname = inst.Name:lower()
-                if mname:find("tree") or mname:find("bush") or mname:find("palm") or mname:find("pine") or mname:find("plant") or mname:find("foliage") then
+                local rawName = inst.Name
+                if aiHasTokenFromRaw(rawName, AI_KEYWORDS.foliageNames) then
                     foliage = foliage + 1
+                end
+            elseif inst:IsA("Humanoid") then
+                local mdl = inst.Parent
+                if mdl and not playerChars[mdl] then
+                    if aiHasTokenFromRaw(mdl.Name, AI_KEYWORDS.actionNames) or aiHasTokenFromRaw(mdl.Name, AI_KEYWORDS.survivalNames) then
+                        enemyNpcs = enemyNpcs + 1
+                    end
                 end
             elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
                 if inst.Name ~= "Kato_DLSS5_GI" and inst.Enabled then
                     lights = lights + 1
                 end
-            elseif inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Explosion") or inst:IsA("ForceField") then
-                skills = skills + 1
-            elseif inst:IsA("Tool") then
-                local tname = inst.Name:lower()
-                if tname:find("gun") or tname:find("rifle") or tname:find("pistol") or tname:find("sniper") or tname:find("shotgun") or tname:find("smg") or tname:find("glock") or tname:find("revolver") then
-                    guns = guns + 1
-                elseif tname:find("sword") or tname:find("blade") or tname:find("katana") or tname:find("dagger") or tname:find("knife") or tname:find("axe") or tname:find("spear") or tname:find("scythe") then
-                    action = action + 1
-                elseif tname:find("fruit") or tname:find("magic") or tname:find("spell") or tname:find("wand") or tname:find("staff") or tname:find("skill") then
+            elseif inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Explosion") then
+                -- Phân biệt VFX môi trường (ngắm cảnh) và VFX chiến đấu (skill/combat)
+                local pName = (inst.Parent and inst.Parent.Name) or ""
+                local gpName = (inst.Parent and inst.Parent.Parent and inst.Parent.Parent.Name) or ""
+                local combined = inst.Name .. " " .. pName .. " " .. gpName
+                local isAmb = aiHasTokenFromRaw(combined, AI_KEYWORDS.ambientVfx)
+                local isCbt = aiHasTokenFromRaw(combined, AI_KEYWORDS.combatVfx)
+                local inTool = aiIsInContainer(inst, AI_KEYWORDS.skillNames) or aiIsInContainer(inst, AI_KEYWORDS.gunNames) or aiIsInContainer(inst, AI_KEYWORDS.meleeNames)
+                if inst:IsA("Explosion") then
+                    combatVfx = combatVfx + 1
                     skills = skills + 1
-                elseif tname:find("bandage") or tname:find("medkit") or tname:find("flashlight") or tname:find("food") or tname:find("water") then
-                    survival = survival + 1
+                elseif inTool or (isCbt and not isAmb) then
+                    combatVfx = combatVfx + 1
+                    skills = skills + 1
+                elseif isAmb then
+                    sceneryVfx = sceneryVfx + 1
+                else
+                    -- VFX trung tính không gán nhầm là skill combat
+                    sceneryVfx = sceneryVfx + 0.25
                 end
+            elseif inst:IsA("Tool") then
+                local isInPlayer = (LocalPlayer and LocalPlayer.Character and inst:IsDescendantOf(LocalPlayer.Character))
+                classifyTool(inst, isInPlayer)
             end
-            local genName = inst.Name:lower()
-            if genName:find("skill") or genName:find("ability") or genName:find("aura") or genName:find("magic") or genName:find("spell") or genName:find("fruit") or genName:find("chakra") or genName:find("ultimate") then
-                skills = skills + 1
-            elseif genName:find("ammo") or genName:find("bullet") or genName:find("turret") or genName:find("crosshair") or genName:find("sniper") or genName:find("shotgun") then
+
+            -- Tên object dùng tách từ chính xác, tránh nhận nhầm chuỗi con
+            local rawName = inst.Name
+            if aiHasTokenFromRaw(rawName, AI_KEYWORDS.gunNames) then
                 guns = guns + 1
-            elseif genName:find("boss") or genName:find("arena") or genName:find("dojo") or genName:find("combat") then
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.skillNames) then
+                skills = skills + 1
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.actionNames) then
                 action = action + 1
-            elseif genName:find("zombie") or genName:find("monster") or genName:find("campfire") or genName:find("shelter") or genName:find("craft") or genName:find("hunger") or genName:find("thirst") then
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.survivalNames) then
                 survival = survival + 1
             end
-            if scanned % 1500 == 0 then
-                AutoScan.summary = ("Đang quét toàn map... (%d / %d obj)"):format(scanned, limit)
-                if refreshUI then pcall(refreshUI) end
-                task.wait()
+
+            if scanned % 256 == 0 then
+                maybeYield(totalDesc)
             end
         end
+
+        -- 2. Quét container người chơi (vũ khí thật trong StarterPack, Backpack, Character)
+        pcall(function()
+            local seenTools = {}
+            local containers = {}
+            local sp = game:GetService("StarterPack")
+            if sp then table.insert(containers, sp) end
+            if LocalPlayer then
+                local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+                if bp then table.insert(containers, bp) end
+                if LocalPlayer.Character then table.insert(containers, LocalPlayer.Character) end
+            end
+            for _, cont in ipairs(containers) do
+                for _, item in ipairs(cont:GetDescendants()) do
+                    if item:IsA("Tool") and not seenTools[item] then
+                        seenTools[item] = true
+                        classifyTool(item, true)
+                    end
+                end
+            end
+        end)
+
+        -- 3. Quét ReplicatedStorage (RemoteEvent/Function & kho vũ khí thật)
+        pcall(function()
+            local rs = game:GetService("ReplicatedStorage")
+            if rs then
+                local rsDesc = rs:GetDescendants()
+                local rsTotal = #rsDesc
+                for i = 1, rsTotal do
+                    if not alive then break end
+                    local item = rsDesc[i]
+                    scanned = scanned + 1
+                    if item:IsA("Tool") then
+                        classifyTool(item, true)
+                    elseif item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
+                        if aiHasTokenFromRaw(item.Name, AI_KEYWORDS.combatRemotes) then
+                            combatRemotes = combatRemotes + 1
+                        end
+                    end
+                    if i % 512 == 0 then
+                        maybeYield(totalDesc + rsTotal)
+                    end
+                end
+            end
+        end)
+
+        -- 4. Quét giao diện (StarterGui / PlayerGui) tìm manh mối Combat UI vs Scenery/Photo UI
+        pcall(function()
+            local uiRoots = {}
+            local sg = game:GetService("StarterGui")
+            if sg then table.insert(uiRoots, sg) end
+            if LocalPlayer then
+                local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if pg then table.insert(uiRoots, pg) end
+            end
+            local seenUi = {}
+            for _, root in ipairs(uiRoots) do
+                for _, item in ipairs(root:GetDescendants()) do
+                    if item:IsA("GuiObject") and item.Name:sub(1, 5) ~= "KATO_" then
+                        local key = item.Name:lower()
+                        if not seenUi[key] then
+                            seenUi[key] = true
+                            if aiHasTokenFromRaw(item.Name, AI_KEYWORDS.combatUi) then
+                                combatUi = combatUi + 1
+                                if key:find("crosshair") or key:find("reticle") then
+                                    hasCrosshairUi = true
+                                end
+                            elseif aiHasTokenFromRaw(item.Name, AI_KEYWORDS.sceneryUi) then
+                                sceneryUi = sceneryUi + 1
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+
+        -- 5. Quét địa hình Terrain quanh camera
         local cam = workspace.CurrentCamera
         pcall(function()
             local terr = workspace:FindFirstChildOfClass("Terrain")
@@ -3927,6 +4623,7 @@ local function actRunAutoScan()
                 end
             end
         end)
+
         local indoor = false
         if cam then
             local okR, hit = pcall(function()
@@ -3938,6 +4635,7 @@ local function actRunAutoScan()
             end)
             if okR and hit and hit.Instance then indoor = true end
         end
+
         local m = {
             clock = clock,
             postFx = postFx,
@@ -3950,6 +4648,22 @@ local function actRunAutoScan()
             guns = guns,
             action = action,
             survival = survival,
+            realGuns = realGuns,
+            realMelee = realMelee,
+            realSkillTools = realSkillTools,
+            realSurvTools = realSurvTools,
+            combatVfx = combatVfx,
+            sceneryVfx = math.floor(sceneryVfx + 0.5),
+            combatUi = combatUi,
+            sceneryUi = sceneryUi,
+            hasCrosshairUi = hasCrosshairUi,
+            combatRemotes = combatRemotes,
+            enemyNpcs = enemyNpcs,
+            metaScenery = metaScenery,
+            metaFps = metaFps,
+            metaSkill = metaSkill,
+            metaAction = metaAction,
+            metaSurvival = metaSurvival,
             indoor = indoor,
             scanned = scanned,
         }
@@ -4009,8 +4723,9 @@ local function actRevertAutoScan()
     if refreshUI then pcall(refreshUI) end
 end
 
-local cardInfo = makeCard(scroll, 1, 144)
-local lblInfo = makeRichLabel(cardInfo, 12, 10, 380, 124, 16)
+local cardInfo = makeCard(scroll, 1, 128)
+new("Frame", { Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(3, 14), BackgroundColor3 = C.gold, BorderSizePixel = 0 }, cardInfo)
+local lblInfo = makeRichLabel(cardInfo, 22, 9, 372, 110, 13)
 
 local cardCtrl = makeCard(scroll, 3, 276)
 local btnPower = makeActionButton(cardCtrl, "", 10, 10, 186, 36, C.on, actToggle, 15)
@@ -4124,7 +4839,7 @@ do
     if s then s.Color = Color3.fromRGB(82, 144, 228); s.Transparency = 0.28 end
 end
 new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 16), BackgroundColor3 = Color3.fromRGB(96, 165, 250), BorderSizePixel = 0 }, cardAutoScan)
-new("TextLabel", { Position = UDim2.fromOffset(19, 8), Size = UDim2.fromOffset(240, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 14, TextColor3 = Color3.fromRGB(224, 236, 255), TextXAlignment = Enum.TextXAlignment.Left, Text = "QUÉT GAME & TÔNG MÀU" }, cardAutoScan)
+new("TextLabel", { Position = UDim2.fromOffset(19, 8), Size = UDim2.fromOffset(240, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = Color3.fromRGB(224, 236, 255), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI QUÉT GAME • KHÔNG GIỚI HẠN" }, cardAutoScan)
 local lblAutoScanBadge = new("TextLabel", { Position = UDim2.fromOffset(262, 9), Size = UDim2.fromOffset(132, 20), BackgroundColor3 = Color3.fromRGB(26, 36, 56), BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextTruncate = Enum.TextTruncate.AtEnd, Text = "Sẵn sàng" }, cardAutoScan)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, lblAutoScanBadge)
 local autoScanSummaryBox = new("Frame", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(384, 52), BackgroundColor3 = Color3.fromRGB(11, 14, 21), BackgroundTransparency = 0.15, BorderSizePixel = 0 }, cardAutoScan)
@@ -4139,37 +4854,64 @@ end
 local btnAutoScanRun = makeActionButton(cardAutoScan, "Quét & Tự chỉnh Game", 10, 130, 236, 36, C.on, actRunAutoScan, 13)
 local btnAutoScanRevert = makeActionButton(cardAutoScan, "Hoàn tác quét", 254, 130, 140, 36, C.off, actRevertAutoScan, 13)
 
+local tabApplyFn
 do
-    local activeTab = "All"
+    local activeTab = "Home"
     local tabDefs = {
-        { id = "All", label = "Tất cả", x = 4, w = 86 },
-        { id = "Ctrl", label = "Điều khiển", x = 94, w = 102 },
-        { id = "DLSS5", label = "DLSS 5 AI", x = 200, w = 102 },
-        { id = "Adjust", label = "Tinh chỉnh", x = 306, w = 98 },
+        { id = "Home", label = "Tổng quan", accent = C.gold },
+        { id = "Ctrl", label = "Điều khiển", accent = Color3.fromRGB(52, 211, 153) },
+        { id = "DLSS5", label = "DLSS 5 AI", accent = Color3.fromRGB(96, 165, 250) },
+        { id = "Adjust", label = "Tinh chỉnh", accent = Color3.fromRGB(125, 211, 252) },
+        { id = "Fx", label = "Hiệu ứng", accent = Color3.fromRGB(167, 139, 250) },
+        { id = "All", label = "Tất cả", accent = Color3.fromRGB(148, 163, 184) },
+        { id = "Notes", label = "Ghi chú", accent = Color3.fromRGB(251, 191, 36) },
     }
     local tabBtns = {}
+    local tabDots = {}
     local function applyTab(tabId)
         activeTab = tabId
-        cardInfo.Visible = (tabId == "All" or tabId == "Ctrl")
-        cardCtrl.Visible = (tabId == "All" or tabId == "Ctrl")
-        cardAutoScan.Visible = (tabId == "All" or tabId == "Ctrl")
-        if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "All" or tabId == "DLSS5") end
-        cardAdjust.Visible = (tabId == "All" or tabId == "Adjust")
-        cardFx.Visible = (tabId == "All" or tabId == "Adjust")
+        cardInfo.Visible = (tabId == "Home" or tabId == "All")
+        cardAutoScan.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
+        cardCtrl.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
+        if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "DLSS5" or tabId == "All") end
+        cardAdjust.Visible = (tabId == "Adjust" or tabId == "All")
+        cardFx.Visible = (tabId == "Fx" or tabId == "All")
+        if Fx.cardNotesRef then Fx.cardNotesRef.Visible = (tabId == "Notes" or tabId == "All") end
         scroll.CanvasPosition = Vector2.new(0, 0)
         for id, b in pairs(tabBtns) do
             local on = (id == activeTab)
-            b.BackgroundColor3 = on and C.sel or Color3.fromRGB(22, 27, 40)
-            b.TextColor3 = on and Color3.fromRGB(255, 255, 255) or C.sub
+            b.BackgroundColor3 = on and Color3.fromRGB(30, 42, 68) or Color3.fromRGB(16, 20, 30)
+            b.TextColor3 = on and C.text or C.sub
+            local st = b:FindFirstChildOfClass("UIStroke")
+            if st then
+                st.Color = on and C.sel or Color3.fromRGB(56, 68, 94)
+                st.Transparency = on and 0.25 or 0.78
+            end
+            if tabDots[id] then
+                tabDots[id].Visible = on
+            end
         end
     end
-    for _, td in ipairs(tabDefs) do
-        local b = makeActionButton(tabBar, td.label, td.x, 4, td.w, 26, Color3.fromRGB(22, 27, 40), function()
+    tabApplyFn = applyTab
+    for idx, td in ipairs(tabDefs) do
+        local y = (idx - 1) * 40
+        local b = makeActionButton(tabBar, "  " .. td.label, 0, y, 134, 34, Color3.fromRGB(16, 20, 30), function()
             applyTab(td.id)
         end, 12)
+        b.TextXAlignment = Enum.TextXAlignment.Left
+        local pad = new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, b)
+        local indicator = new("Frame", {
+            Position = UDim2.fromOffset(0, 8),
+            Size = UDim2.fromOffset(3, 18),
+            BackgroundColor3 = td.accent,
+            BorderSizePixel = 0,
+            Visible = false,
+        }, b)
+        new("UICorner", { CornerRadius = UDim.new(0, 2) }, indicator)
         tabBtns[td.id] = b
+        tabDots[td.id] = indicator
     end
-    applyTab("All")
+    applyTab("Home")
 end
 new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 16, TextColor3 = Color3.fromRGB(110, 231, 183), TextXAlignment = Enum.TextXAlignment.Left, Text = "HỆ THỐNG HIỆU ỨNG", }, cardFx)
 
@@ -4210,53 +4952,56 @@ local btnBlueMoonFixed = makeActionButton(cardFx, "", 205, 224, 189, 32, C.btn, 
 btnWarmSunFixed.Visible = true
 btnBlueMoonFixed.Visible = true
 
-local cardStats = makeCard(rightPanel, 1, 220)
-local lblPerfSum = makeRichLabel(cardStats, 12, 10, 230, 115, 15)
+local cardStats = makeCard(rightPanel, 1, 206)
+new("Frame", { Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, cardStats)
+local lblPerfSum = makeRichLabel(cardStats, 18, 9, 188, 118, 12)
 
 local fpsDropdownOpen = false
-local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(12, 132), Size = UDim2.fromOffset(192, 32), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 14, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh", }, cardStats)
-new("UICorner", { CornerRadius = UDim.new(0, 7) }, fpsCustomBox)
-new("UIStroke", { Color = Color3.fromRGB(72, 82, 112), Thickness = 1 }, fpsCustomBox)
+local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 134), Size = UDim2.fromOffset(154, 30), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, cardStats)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsCustomBox)
+new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, fpsCustomBox)
 
-local btnFpsArrow = makeActionButton(cardStats, "▼", 208, 132, 34, 32, C.btn, function()
+local btnFpsArrow = makeActionButton(cardStats, "▼", 168, 134, 34, 30, C.btn, function()
     fpsDropdownOpen = not fpsDropdownOpen
     refreshUI()
-end, 14)
+end, 12)
 
 local fpsPresetButtons = {}
 for idx, val in ipairs(CONFIG.FPS_PRESETS) do
-    local b = makeActionButton(cardStats, val .. " FPS", 12, 168 + (idx - 1) * 30, 230, 26, C.btn, function()
+    local b = makeActionButton(cardStats, val .. " FPS", 10, 169 + (idx - 1) * 28, 192, 24, C.btn, function()
         applyCustomFps(val, true)
         fpsDropdownOpen = false
         refreshUI()
-    end, 13)
+    end, 12)
     b.Visible = false
     fpsPresetButtons[idx] = b
 end
 
-local cardRobloxGfx = makeCard(rightPanel, 2, 106)
-new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(230, 20), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = Color3.fromRGB(125, 211, 252), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐỒ HỌA ROBLOX (GRAPHIC MODE)", }, cardRobloxGfx)
+local cardRobloxGfx = makeCard(rightPanel, 2, 104)
+new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = Color3.fromRGB(96, 165, 250), BorderSizePixel = 0 }, cardRobloxGfx)
+new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐỒ HỌA ROBLOX" }, cardRobloxGfx)
 
-local btnGfxMode = makeActionButton(cardRobloxGfx, "", 12, 32, 230, 30, C.sel, function()
+local btnGfxMode = makeActionButton(cardRobloxGfx, "", 10, 32, 192, 28, C.sel, function()
     applyRobloxGraphics(not State.robloxGfxAuto, State.robloxGfxLevel)
     if refreshUI then pcall(refreshUI) end
-end, 13)
-new("TextLabel", { Position = UDim2.fromOffset(12, 68), Size = UDim2.fromOffset(92, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Chất lượng:", }, cardRobloxGfx)
-makeActionButton(cardRobloxGfx, "-", 106, 68, 34, 28, C.btn, function()
+end, 11)
+new("TextLabel", { Position = UDim2.fromOffset(10, 66), Size = UDim2.fromOffset(66, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Mức:" }, cardRobloxGfx)
+makeActionButton(cardRobloxGfx, "-", 78, 66, 32, 28, C.btn, function()
     local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.max(1, State.robloxGfxLevel - 1)
     applyRobloxGraphics(false, nextLv)
     if refreshUI then pcall(refreshUI) end
-end, 16)
-local gfxLevelLbl = new("TextLabel", { Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(60, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13, TextColor3 = C.text, Text = "5 / 10", }, cardRobloxGfx)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, gfxLevelLbl)
-makeActionButton(cardRobloxGfx, "+", 208, 68, 34, 28, C.btn, function()
+end, 15)
+local gfxLevelLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 66), Size = UDim2.fromOffset(52, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "5 / 10" }, cardRobloxGfx)
+new("UICorner", { CornerRadius = UDim.new(0, 7) }, gfxLevelLbl)
+makeActionButton(cardRobloxGfx, "+", 170, 66, 32, 28, C.btn, function()
     local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.min(10, State.robloxGfxLevel + 1)
     applyRobloxGraphics(false, nextLv)
     if refreshUI then pcall(refreshUI) end
-end, 16)
+end, 15)
 
-local cardUiSize = makeCard(rightPanel, 3, 68)
-new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(230, 20), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = Color3.fromRGB(125, 211, 252), TextXAlignment = Enum.TextXAlignment.Left, Text = "KÍCH THƯỚC UI (50% - 140%)", }, cardUiSize)
+local cardUiSize = makeCard(rightPanel, 3, 72)
+new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = C.gold, BorderSizePixel = 0 }, cardUiSize)
+new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, Text = "KÍCH THƯỚC GIAO DIỆN" }, cardUiSize)
 
 local mainSizeLbl
 
@@ -4265,13 +5010,16 @@ local function adjustShaderScale(delta)
     if fit then pcall(fit) end
     if refreshUI then pcall(refreshUI) end
 end
-new("TextLabel", { Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(92, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Bảng chính:", }, cardUiSize)
-makeActionButton(cardUiSize, "-", 106, 34, 34, 26, C.btn, function() adjustShaderScale(-0.05) end, 16)
-mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(144, 34), Size = UDim2.fromOffset(60, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 13, TextColor3 = C.text, Text = "100%", }, cardUiSize)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, mainSizeLbl)
-makeActionButton(cardUiSize, "+", 208, 34, 34, 26, C.btn, function() adjustShaderScale(0.05) end, 16)
+new("TextLabel", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(66, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Tỷ lệ:" }, cardUiSize)
+makeActionButton(cardUiSize, "-", 78, 34, 32, 26, C.btn, function() adjustShaderScale(-0.05) end, 15)
+mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 34), Size = UDim2.fromOffset(52, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "100%" }, cardUiSize)
+new("UICorner", { CornerRadius = UDim.new(0, 7) }, mainSizeLbl)
+makeActionButton(cardUiSize, "+", 170, 34, 32, 26, C.btn, function() adjustShaderScale(0.05) end, 15)
 
-local cardNotes = makeCard(rightPanel, 4, 0)
+-- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
+local cardNotes = makeCard(scroll, 7, 0)
+Fx.cardNotesRef = cardNotes
+cardNotes.Visible = false
 cardNotes.AutomaticSize = Enum.AutomaticSize.Y
 cardNotes.ClipsDescendants = true
 new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), }, cardNotes)
@@ -4739,7 +5487,7 @@ refreshUI = function()
         if combat then
             local on = State.Combat.features[d.key]
             d.button.Text = d.name .. ": " .. (on and "ON" or "OFF")
-            d.button.BackgroundColor3 = on and C.on or C.off
+            d.button.BackgroundColor3 = on and C.on or C.btnMuted
         end
     end
     for _, d in ipairs(sceneryToggles) do
@@ -4747,47 +5495,47 @@ refreshUI = function()
         if not combat then
             local on = State.Scenery.features[d.key]
             d.button.Text = d.name .. ": " .. (on and "ON" or "OFF")
-            d.button.BackgroundColor3 = on and C.on or C.off
+            d.button.BackgroundColor3 = on and C.on or C.btnMuted
         end
     end
     local curF = activeCfg().features
     btnWarmSunFixed.Visible = true
     btnBlueMoonFixed.Visible = true
     btnWarmSunFixed.Text = "Ánh nắng ấm: " .. (curF.warmSunFixed and "ON" or "OFF")
-    btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.off
+    btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.btnMuted
     btnBlueMoonFixed.Text = "Trăng xanh tỏa: " .. (curF.blueMoonFixed and "ON" or "OFF")
-    btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.off
+    btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.btnMuted
     btnFuture.Text = "Future Lighting: " .. (State.future and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Future.Name .. ")"
-    btnFuture.BackgroundColor3 = State.future and C.on or C.off
+    btnFuture.BackgroundColor3 = State.future and C.on or C.btnMuted
     Fx.btnDlss5.Text = "DLSS 5 Neural: " .. (State.dlss5 and "ON" or "OFF")
-    Fx.btnDlss5.BackgroundColor3 = State.dlss5 and C.on or C.off
+    Fx.btnDlss5.BackgroundColor3 = State.dlss5 and C.on or C.btnMuted
     Fx.btnDlss5Preset.Text = "Preset: " .. (State.dlss5Preset or "Default")
     Fx.btnDlss5Preset.BackgroundColor3 = State.dlss5 and C.sel or C.btn
     Fx.btnDlss5Mat.Text = "Vật liệu 3D: " .. (State.dlss5Material and "ON" or "OFF")
-    Fx.btnDlss5Mat.BackgroundColor3 = State.dlss5Material and C.on or C.off
+    Fx.btnDlss5Mat.BackgroundColor3 = State.dlss5Material and C.on or C.btnMuted
     if Fx.btnDlss5PbrReal then
         Fx.btnDlss5PbrReal.Text = "Khử nhựa / PBR Thực: " .. (State.dlss5PbrReal and "ON" or "OFF")
         Fx.btnDlss5PbrReal.BackgroundColor3 = State.dlss5PbrReal and C.on or C.btn
     end
     if Fx.btnDlss5FullRef then
         Fx.btnDlss5FullRef.Text = "RTX Phản chiếu: " .. (State.dlss5FullReflect and "ON" or "OFF")
-        Fx.btnDlss5FullRef.BackgroundColor3 = State.dlss5FullReflect and C.on or C.off
+        Fx.btnDlss5FullRef.BackgroundColor3 = State.dlss5FullReflect and C.on or C.btnMuted
     end
     if Fx.btnDlss5RT then
         Fx.btnDlss5RT.Text = "Ray-Tracing GI: " .. (State.dlss5RayTrace and "ON" or "OFF")
-        Fx.btnDlss5RT.BackgroundColor3 = State.dlss5RayTrace and C.on or C.off
+        Fx.btnDlss5RT.BackgroundColor3 = State.dlss5RayTrace and C.on or C.btnMuted
     end
     if Fx.btnAiParticles then
         Fx.btnAiParticles.Text = "Hạt không khí 3D: " .. (State.aiParticles and "ON" or "OFF")
-        Fx.btnAiParticles.BackgroundColor3 = State.aiParticles and C.on or C.off
+        Fx.btnAiParticles.BackgroundColor3 = State.aiParticles and C.on or C.btnMuted
     end
     if Fx.btnAiRim then
         Fx.btnAiRim.Text = "Viền sáng 3D: " .. (State.aiRimLight and "ON" or "OFF")
-        Fx.btnAiRim.BackgroundColor3 = State.aiRimLight and C.on or C.off
+        Fx.btnAiRim.BackgroundColor3 = State.aiRimLight and C.on or C.btnMuted
     end
     if Fx.btnDlss5AiAuto then
         Fx.btnDlss5AiAuto.Text = "AI Thích ứng (Auto Bối cảnh): " .. (State.dlss5AiAuto and "ON" or "OFF")
-        Fx.btnDlss5AiAuto.BackgroundColor3 = State.dlss5AiAuto and C.on or C.off
+        Fx.btnDlss5AiAuto.BackgroundColor3 = State.dlss5AiAuto and C.on or C.btnMuted
     end
     if Fx.btnEcoReal then
         Fx.btnEcoReal.Text = "Eco Real • 75 FPS: " .. (State.ecoReal and "ON" or "OFF")
@@ -4802,7 +5550,7 @@ refreshUI = function()
         Fx.btnEcoCombat.BackgroundColor3 = State.ecoCombat and C.on or C.btn
     end
     Fx.btnDlss5Light.Text = "Ánh sáng GI: " .. (State.dlss5Lighting and "ON" or "OFF")
-    Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.off
+    Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.btnMuted
     if not Fx.dlss5Box:IsFocused() then Fx.dlss5Box.Text = ("%.2f"):format(State.dlss5Strength or 0.75) end
     if not fpsCustomBox:IsFocused() then
         if State.fpsCustomActive and State.customFps then
@@ -4816,8 +5564,22 @@ refreshUI = function()
         local val = CONFIG.FPS_PRESETS[idx]
         b.BackgroundColor3 = (State.fpsCustomActive and State.customFps == val) and C.sel or C.btn
     end
-    local targetStatsSize = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 30) or 172)
+    local targetStatsSize = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 28) or 172)
     if cardStats.Size ~= targetStatsSize then cardStats.Size = targetStatsSize end
+    if headerStatusPill and headerStatusDot and headerStatusLbl then
+        headerStatusPill.BackgroundColor3 = State.enabled and C.onSoft or C.offSoft
+        headerStatusDot.BackgroundColor3 = State.enabled and Color3.fromRGB(52, 211, 153) or Color3.fromRGB(248, 113, 113)
+        headerStatusLbl.Text = State.enabled and "ĐANG BẬT" or "ĐANG TẮT"
+        headerStatusLbl.TextColor3 = State.enabled and Color3.fromRGB(167, 243, 208) or Color3.fromRGB(254, 202, 202)
+        local hst = headerStatusPill:FindFirstChildOfClass("UIStroke")
+        if hst then hst.Color = State.enabled and Color3.fromRGB(52, 211, 153) or Color3.fromRGB(248, 113, 113) end
+    end
+    if sideModeLbl then
+        sideModeLbl.Text = combat and "Combat" or ("Scenery 4K • Cấp " .. tostring(State.Scenery.scenery))
+    end
+    if sideGameLbl then
+        sideGameLbl.Text = tostring(State.gameName or "Roblox")
+    end
     btnGfxMode.Text = "Graphics Mode: " .. (State.robloxGfxAuto and "Automatic" or "Manual")
     btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
     gfxLevelLbl.Text = State.robloxGfxAuto and "Auto" or (tostring(State.robloxGfxLevel) .. " / 10")
