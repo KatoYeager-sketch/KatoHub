@@ -3301,6 +3301,15 @@ saveGraphicsSettings = function()
         robloxGfxLevel = State.robloxGfxLevel,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
+        keybinds = {
+            Toggle = CONFIG.KEYS.Toggle.Name,
+            Mode = CONFIG.KEYS.Mode.Name,
+            Hide = CONFIG.KEYS.Hide.Name,
+            Scenery = CONFIG.KEYS.Scenery.Name,
+            Lock = CONFIG.KEYS.Lock.Name,
+            Future = CONFIG.KEYS.Future.Name,
+            Reset = CONFIG.KEYS.Reset.Name,
+        },
         Combat = serializeMode(State.Combat),
         Scenery = serializeMode(State.Scenery),
     }
@@ -3352,6 +3361,16 @@ local function loadGraphicsSettings()
     if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
     if type(data.robloxGfxAuto) == "boolean" then applyRobloxGraphics(data.robloxGfxAuto, tonumber(data.robloxGfxLevel) or State.robloxGfxLevel) end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then applyCustomFps(tonumber(data.customFps), data.fpsCustomActive) end
+    if type(data.keybinds) == "table" then
+        for kName, enumName in pairs(data.keybinds) do
+            if CONFIG.KEYS[kName] ~= nil and type(enumName) == "string" then
+                local okE, kc = pcall(function() return Enum.KeyCode[enumName] end)
+                if okE and typeof(kc) == "EnumItem" and kc ~= Enum.KeyCode.Unknown then
+                    CONFIG.KEYS[kName] = kc
+                end
+            end
+        end
+    end
     applyLoadedMode(State.Combat, data.Combat)
     applyLoadedMode(State.Scenery, data.Scenery)
     if fit then pcall(fit) end
@@ -5191,7 +5210,7 @@ local btnRescanSunset = makeActionButton(cardCtrl, "Quét hoàng hôn", 10, 128,
 local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 212, 128, 192, 34, C.save, saveGraphicsSettings, 12)
 
 local btnReset = makeActionButton(cardCtrl, "", 10, 170, 248, 32, C.reset, actReset, 12)
-makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
+local btnHideCtrl = makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
 
 -- Modern sliding switches for Auto Load & Safe Sky (completely decoupled from Save Graphics!)
 local btnAutoLoad = makeSwitchRow(cardCtrl, "Auto Load Server khi đổi map", 10, 210, 394, 32, actAutoLoad, 12)
@@ -5537,23 +5556,63 @@ mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 34), Size = UD
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, mainSizeLbl)
 makeActionButton(cardUiSize, "+", 168, 34, 32, 26, C.btn, function() adjustShaderScale(0.05) end, 15)
 
-local cardHotkeys = makeCard(rightPanel, 4, 158)
-makeCardHeader(cardHotkeys, "PHÍM TẮT NHANH", Color3.fromRGB(167, 139, 250))
-local hkLines = {
-    { "Bật / Tắt", CONFIG.KEYS.Toggle.Name == "LeftControl" and "LCtrl" or CONFIG.KEYS.Toggle.Name },
-    { "Đổi chế độ", CONFIG.KEYS.Mode.Name },
-    { "Cấp Scenery", CONFIG.KEYS.Scenery.Name },
-    { "Khóa sáng", CONFIG.KEYS.Lock.Name },
-    { "Future Light", CONFIG.KEYS.Future.Name },
-    { "Ẩn / Hiện UI", CONFIG.KEYS.Hide.Name },
-    { "Reset cài đặt", CONFIG.KEYS.Reset.Name },
+local DEFAULT_KEYS = {
+    Toggle  = Enum.KeyCode.LeftControl,
+    Mode    = Enum.KeyCode.P,
+    Hide    = Enum.KeyCode.PageDown,
+    Scenery = Enum.KeyCode.K,
+    Lock    = Enum.KeyCode.L,
+    Future  = Enum.KeyCode.M,
+    Reset   = Enum.KeyCode.U,
 }
-for idx, hk in ipairs(hkLines) do
-    local hy = 36 + (idx - 1) * 17
-    new("TextLabel", { Position = UDim2.fromOffset(12, hy), Size = UDim2.fromOffset(112, 16), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Text = hk[1] }, cardHotkeys)
-    local pill = new("TextLabel", { Position = UDim2.fromOffset(132, hy), Size = UDim2.fromOffset(66, 15), BackgroundColor3 = C.row, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.gold, Text = hk[2] }, cardHotkeys)
-    new("UICorner", { CornerRadius = UDim.new(0, 4) }, pill)
+local function shortKeyName(kc)
+    if not kc then return "?" end
+    local n = kc.Name
+    if n == "LeftControl" then return "LCtrl" end
+    if n == "RightControl" then return "RCtrl" end
+    if n == "LeftShift" then return "LShift" end
+    if n == "RightShift" then return "RShift" end
+    if n == "LeftAlt" then return "LAlt" end
+    if n == "RightAlt" then return "RAlt" end
+    if n == "PageDown" then return "PgDn" end
+    if n == "PageUp" then return "PgUp" end
+    return n
 end
+
+local rebindingKey = nil
+local hkBtns = {}
+local cardHotkeys = makeCard(rightPanel, 4, 212)
+makeCardHeader(cardHotkeys, "ĐỔI PHÍM TẮT", Color3.fromRGB(167, 139, 250))
+local hkDefs = {
+    { key = "Toggle", label = "Bật / Tắt" },
+    { key = "Mode", label = "Đổi chế độ" },
+    { key = "Scenery", label = "Cấp Scenery" },
+    { key = "Lock", label = "Khóa sáng" },
+    { key = "Future", label = "Future Light" },
+    { key = "Hide", label = "Ẩn / Hiện UI" },
+    { key = "Reset", label = "Reset cài đặt" },
+}
+for idx, hk in ipairs(hkDefs) do
+    local hy = 34 + (idx - 1) * 20
+    new("TextLabel", { Position = UDim2.fromOffset(10, hy), Size = UDim2.fromOffset(102, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Text = hk.label }, cardHotkeys)
+    local b = new("TextButton", { Position = UDim2.fromOffset(118, hy), Size = UDim2.fromOffset(82, 18), BackgroundColor3 = C.row, BorderSizePixel = 0, AutoButtonColor = true, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.gold, Text = shortKeyName(CONFIG.KEYS[hk.key]) }, cardHotkeys)
+    new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.5 }, b)
+    track(b.MouseButton1Click:Connect(function()
+        if rebindingKey == hk.key then
+            rebindingKey = nil
+        else
+            rebindingKey = hk.key
+        end
+        if refreshUI then pcall(refreshUI) end
+    end))
+    hkBtns[hk.key] = b
+end
+makeActionButton(cardHotkeys, "Đặt lại mặc định", 10, 178, 190, 24, C.btnMuted, function()
+    rebindingKey = nil
+    for k, v in pairs(DEFAULT_KEYS) do CONFIG.KEYS[k] = v end
+    if refreshUI then pcall(refreshUI) end
+end, 10)
 
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
 local cardNotes = makeCard(scroll, 7, 0)
@@ -5820,6 +5879,14 @@ track(UserInputService.InputBegan:Connect(function(input)
     if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
     if UserInputService:GetFocusedTextBox() then return end
     local k = input.KeyCode
+    if rebindingKey then
+        if k ~= Enum.KeyCode.Escape and k ~= Enum.KeyCode.Unknown then
+            CONFIG.KEYS[rebindingKey] = k
+        end
+        rebindingKey = nil
+        if refreshUI then pcall(refreshUI) end
+        return
+    end
     if k == CONFIG.KEYS.Toggle then
         actToggle()
     elseif k == CONFIG.KEYS.Mode then
@@ -5993,7 +6060,18 @@ refreshUI = function()
         b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btnMuted
         b.TextColor3 = (not combat and State.Scenery.scenery == i) and C.selText or C.sub
     end
-    btnReset.Text = "RESET đã sửa (" .. CONFIG.KEYS.Reset.Name .. ")"
+    btnReset.Text = "RESET đã sửa (" .. shortKeyName(CONFIG.KEYS.Reset) .. ")"
+    if btnHideCtrl then btnHideCtrl.Text = "Ẩn bảng (" .. shortKeyName(CONFIG.KEYS.Hide) .. ")" end
+    if btnFuture then
+        local fl = btnFuture:FindFirstChildOfClass("TextLabel")
+        if fl then fl.Text = "Future Lighting (" .. shortKeyName(CONFIG.KEYS.Future) .. ")" end
+    end
+    for kName, kb in pairs(hkBtns) do
+        local isWait = (rebindingKey == kName)
+        kb.Text = isWait and "Nhấn phím..." or shortKeyName(CONFIG.KEYS[kName])
+        kb.BackgroundColor3 = isWait and Color3.fromRGB(118, 72, 20) or C.row
+        kb.TextColor3 = isWait and Color3.fromRGB(255, 224, 150) or C.gold
+    end
     btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
     setSwitchVisual(btnAutoLoad, State.autoLoad, C.onSolid)
