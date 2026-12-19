@@ -6080,11 +6080,72 @@ end
 track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 fit()
 
+-- Tự động mở khóa chuột khi mở bảng UI (hỗ trợ game khóa góc nhìn thứ nhất / kẹt ShiftLock)
+Fx.UI.modalUnlockBtn = new("TextButton", {
+    Name = "KatoModalUnlock",
+    Position = UDim2.fromOffset(0, 0),
+    Size = UDim2.fromOffset(0, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Text = "",
+    Active = false,
+    Selectable = false,
+    Modal = true,
+    Visible = main and main.Visible or false,
+    ZIndex = 0,
+}, main)
+Fx.UI.savedMouseBehavior = nil
+Fx.UI.savedMouseIcon = nil
+
 Fx.UI.syncShiftLockPassthrough = function()
+    local panelOpen = (main ~= nil and main.Visible == true)
+    if Fx.UI.modalUnlockBtn then
+        Fx.UI.modalUnlockBtn.Visible = panelOpen
+    end
+    if panelOpen then
+        if Fx.UI.savedMouseBehavior == nil then
+            Fx.UI.savedMouseBehavior = UserInputService.MouseBehavior
+            Fx.UI.savedMouseIcon = UserInputService.MouseIconEnabled
+        end
+        if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+            pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+        end
+        if not UserInputService.MouseIconEnabled then
+            pcall(function() UserInputService.MouseIconEnabled = true end)
+        end
+        if main then main.Active = true end
+        if titleBar then titleBar.Active = true end
+        if Fx.UI.mini then Fx.UI.mini.Active = true end
+        if scroll then
+            scroll.Active = true
+            scroll.ScrollingEnabled = true
+        end
+        if rightPanel then
+            rightPanel.Active = true
+            rightPanel.ScrollingEnabled = true
+        end
+        if gui then
+            for _, inst in ipairs(gui:GetDescendants()) do
+                if inst ~= Fx.UI.modalUnlockBtn and (inst:IsA("TextButton") or inst:IsA("TextBox")) then
+                    inst.Active = true
+                end
+            end
+        end
+        return
+    end
+    -- Khi đóng bảng: trả lại trạng thái chuột / ShiftLock / First Person ban đầu cho game
+    if Fx.UI.savedMouseBehavior ~= nil then
+        local prevBeh = Fx.UI.savedMouseBehavior
+        local prevIcon = Fx.UI.savedMouseIcon
+        Fx.UI.savedMouseBehavior = nil
+        Fx.UI.savedMouseIcon = nil
+        pcall(function()
+            if prevBeh ~= nil then UserInputService.MouseBehavior = prevBeh end
+            if prevIcon ~= nil then UserInputService.MouseIconEnabled = prevIcon end
+        end)
+    end
     local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
     local allow = not locked
-    if main then main.Active = allow end
-    if titleBar then titleBar.Active = allow end
     if Fx.UI.mini then Fx.UI.mini.Active = allow end
     if scroll then
         scroll.Active = allow
@@ -6094,18 +6155,18 @@ Fx.UI.syncShiftLockPassthrough = function()
         rightPanel.Active = allow
         rightPanel.ScrollingEnabled = allow
     end
-    if gui then
-        for _, inst in ipairs(gui:GetDescendants()) do
-            if inst:IsA("TextButton") or inst:IsA("TextBox") then
-                inst.Active = allow
-                if locked and inst:IsA("TextBox") and inst:IsFocused() then
-                    pcall(function() inst:ReleaseFocus() end)
-                end
-            end
-        end
-    end
 end
+track(main:GetPropertyChangedSignal("Visible"):Connect(Fx.UI.syncShiftLockPassthrough))
 track(UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(Fx.UI.syncShiftLockPassthrough))
+track(RunService.RenderStepped:Connect(function()
+    if not alive or not main or not main.Visible then return end
+    if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+        pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+    end
+    if not UserInputService.MouseIconEnabled then
+        pcall(function() UserInputService.MouseIconEnabled = true end)
+    end
+end))
 Fx.UI.syncShiftLockPassthrough()
 track(UserInputService.InputBegan:Connect(function(input)
     if not alive then return end
