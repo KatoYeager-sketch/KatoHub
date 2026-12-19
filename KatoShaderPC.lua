@@ -848,20 +848,20 @@ local function applyAll(fromUserAction)
             local nightAmbLift = Color3.fromRGB(40, 56, 102)
             local nightOutLift = Color3.fromRGB(56, 82, 146)
             if dlss5Mode == "Cinematic" then
-                local cAmb = Color3.fromRGB(36, 48, 78):Lerp(nightAmbLift, nightFactor * 0.55)
-                local cOut = Color3.fromRGB(104, 124, 162):Lerp(nightOutLift, nightFactor * 0.50)
-                targetAmb = targetAmb:Lerp(cAmb, 0.52 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(cOut, 0.40 * dlss5Boost)
+                local cAmb = Color3.fromRGB(48, 60, 86):Lerp(nightAmbLift, nightFactor * 0.50)
+                local cOut = Color3.fromRGB(118, 134, 162):Lerp(nightOutLift, nightFactor * 0.45)
+                targetAmb = targetAmb:Lerp(cAmb, 0.40 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(cOut, 0.30 * dlss5Boost)
             elseif dlss5Mode == "Natural" then
-                local nAmb = Color3.fromRGB(52, 64, 92):Lerp(nightAmbLift, nightFactor * 0.48)
-                local nOut = Color3.fromRGB(124, 140, 168):Lerp(nightOutLift, nightFactor * 0.38)
-                targetAmb = targetAmb:Lerp(nAmb, 0.36 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(nOut, 0.28 * dlss5Boost)
+                local nAmb = Color3.fromRGB(62, 74, 98):Lerp(nightAmbLift, nightFactor * 0.45)
+                local nOut = Color3.fromRGB(136, 148, 170):Lerp(nightOutLift, nightFactor * 0.35)
+                targetAmb = targetAmb:Lerp(nAmb, 0.28 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(nOut, 0.22 * dlss5Boost)
             else
-                local dAmb = Color3.fromRGB(44, 56, 84):Lerp(nightAmbLift, nightFactor * 0.52)
-                local dOut = Color3.fromRGB(114, 132, 164):Lerp(nightOutLift, nightFactor * 0.44)
-                targetAmb = targetAmb:Lerp(dAmb, 0.44 * dlss5Boost)
-                targetOutAmb = targetOutAmb:Lerp(dOut, 0.34 * dlss5Boost)
+                local dAmb = Color3.fromRGB(54, 66, 92):Lerp(nightAmbLift, nightFactor * 0.48)
+                local dOut = Color3.fromRGB(126, 140, 166):Lerp(nightOutLift, nightFactor * 0.40)
+                targetAmb = targetAmb:Lerp(dAmb, 0.34 * dlss5Boost)
+                targetOutAmb = targetOutAmb:Lerp(dOut, 0.26 * dlss5Boost)
             end
             if d5Indoor > 0 then
                 local inLift = Color3.fromRGB(142, 148, 164)
@@ -905,8 +905,8 @@ local function applyAll(fromUserAction)
             if dlss5Boost > 0 and sunsetFactor <= 0.03 then
                 local keyCol = (nightFactor > 0.35)
                     and (State.sightsee and Color3.fromRGB(132, 174, 248) or Color3.fromRGB(142, 178, 245))
-                    or (State.sightsee and Color3.fromRGB(255, 208, 138) or Color3.fromRGB(255, 216, 154))
-                topCol = topCol:Lerp(keyCol, (State.sightsee and 0.72 or 0.62) * dlss5Boost)
+                    or (State.sightsee and Color3.fromRGB(255, 238, 212) or Color3.fromRGB(255, 242, 220))
+                topCol = topCol:Lerp(keyCol, (State.sightsee and 0.42 or 0.34) * dlss5Boost)
             end
             put(Lighting, "ColorShift_Top", topCol)
         end
@@ -950,8 +950,8 @@ local function applyAll(fromUserAction)
             local baseSpec = cfg.envReflect * 0.42 + p.envSpec * 0.56 + nightFactor * 0.04
             local nvBoost = f.nightVision and (nightFactor * 0.05) or 0
             local fullRefBoost = (State.dlss5 and State.dlss5FullReflect) and 0.38 or 0
-            put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.06) + nvBoost + 0.24 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0, 1))
-            put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.3 + (0.48 + aiWater * 0.18) * dlss5Boost + fullRefBoost) * futureMult * d5m, 0, 1))
+            put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.06) + nvBoost + 0.16 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0, 1))
+            put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.3 + (0.32 + aiWater * 0.14) * dlss5Boost + fullRefBoost) * futureMult * d5m, 0, 1))
         elseif o then
             pcall(function()
                 if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
@@ -1015,18 +1015,18 @@ local function applyAll(fromUserAction)
     end
     pcall(function()
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03)
-        local bloomCap = (dlss5Boost > 0) and ((nightFactor > 0.35) and 0.28 or 0.24) or ((nightFactor > 0.35) and 0.24 or 0.20)
-        local bloomTarget = (dlss5Boost > 0) and math.max(bloomInt, (nightFactor > 0.35) and 0.24 or 0.20) or bloomInt
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomTarget, 0.24) or bloomTarget, 0, bloomCap)
-        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 26 or 18) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 20) or p.bloomSize) + fpFactor) * d5FpsScale), 14, 28)
-        local thrFloor = (dlss5Boost > 0) and ((nightFactor > 0.35) and 1.48 or 1.75) or ((nightFactor > 0.35) and 1.65 or 1.90)
-        Fx.bloom.Threshold = math.max(thrFloor, blueMoonFactor > 0.03 and math.min(bloomThrVal, 1.45) or bloomThrVal)
+        local bloomCap = (dlss5Boost > 0) and ((nightFactor > 0.35) and 0.12 or 0.10) or ((nightFactor > 0.35) and 0.12 or 0.09)
+        local bloomTarget = (dlss5Boost > 0) and math.min(bloomInt, (nightFactor > 0.35) and 0.11 or 0.09) or bloomInt
+        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomTarget, 0.10) or bloomTarget, 0, bloomCap)
+        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
+        local thrFloor = (dlss5Boost > 0) and ((nightFactor > 0.35) and 2.10 or 2.40) or ((nightFactor > 0.35) and 2.15 or 2.50)
+        Fx.bloom.Threshold = math.max(thrFloor, blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03)
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005))
         Fx.cc.Contrast = math.clamp(contrastVal, -0.95, 0.85)
         Fx.cc.Saturation = math.clamp(satVal, -1, 1)
         local tintCol = p.tint
-        if not combat and f.rays and p.sunGold then tintCol = tintCol:Lerp(p.sunGold, 0.22 * math.clamp(dayFactor + duskFactor * 0.8, 0, 1)) end
+        if not combat and f.rays and p.sunGold then tintCol = tintCol:Lerp(p.sunGold, 0.07 * math.clamp(dayFactor + duskFactor * 0.6, 0, 1)) end
         if not combat then
             tintCol = tintCol:Lerp(Color3.fromRGB(204, 220, 250), effNight * 0.24)
             if sunsetFactor > 0.03 then
@@ -1063,20 +1063,20 @@ local function applyAll(fromUserAction)
                 local nightBrightBias = math.clamp(nightFactor * 0.024, 0, 0.024)
                 if dlss5Mode == "Natural" then
                     Fx.dlss5CC.Brightness = (-0.005 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.22 + aiFoliage * 0.04) * nightConScale * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.18 + aiFoliage * 0.06 + aiWater * 0.04) * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(236, 244, 254) or Color3.fromRGB(255, 246, 234)
+                    Fx.dlss5CC.Contrast = (0.08 + aiFoliage * 0.02) * nightConScale * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.05 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(240, 244, 250) or Color3.fromRGB(250, 250, 248)
                 elseif dlss5Mode == "Cinematic" then
                     Fx.dlss5CC.Brightness = (-0.008 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.28 + aiFoliage * 0.08 + aiWater * 0.06) * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.11 + aiFoliage * 0.02 + aiWater * 0.02) * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.36 + aiFoliage * 0.05) * nightConScale * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(255, 224, 188) or ((nightFactor > 0.4) and Color3.fromRGB(224, 238, 255) or Color3.fromRGB(255, 238, 214))
+                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.02) * nightConScale * dlss5Boost
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(252, 238, 218) or ((nightFactor > 0.4) and Color3.fromRGB(232, 240, 250) or Color3.fromRGB(252, 246, 238))
                 else
                     Fx.dlss5CC.Brightness = (-0.006 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.28 + aiFoliage * 0.04) * nightConScale * dlss5Boost
-                    Fx.dlss5CC.Saturation = (0.22 + aiFoliage * 0.06 + aiWater * 0.05) * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(230, 242, 254) or Color3.fromRGB(255, 244, 226)
+                    Fx.dlss5CC.Contrast = (0.12 + aiFoliage * 0.02) * nightConScale * dlss5Boost
+                    Fx.dlss5CC.Saturation = (0.08 + aiFoliage * 0.02 + aiWater * 0.01) * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(236, 242, 250) or Color3.fromRGB(252, 248, 242)
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
@@ -1092,10 +1092,10 @@ local function applyAll(fromUserAction)
             end
         end
         Fx.rays.Enabled = (f.rays or warmSunFixed or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25) and (raysInt >= 0.03 or warmSunFixed or blueMoonFactor > 0.03)
-        local rayCap = (dlss5Boost > 0) and 0.25 or 0.16
-        local rayTarget = (dlss5Boost > 0) and math.max(raysInt, 0.18 * (1 - nightFactor * 0.85)) or raysInt
+        local rayCap = (dlss5Boost > 0) and 0.06 or 0.05
+        local rayTarget = (dlss5Boost > 0) and math.min(raysInt, 0.045 * (1 - nightFactor * 0.90)) or raysInt
         Fx.rays.Intensity = math.clamp(rayTarget, 0, rayCap)
-        Fx.rays.Spread = dlss5Boost > 0 and 0.85 or math.clamp((p.raysSpread or 0.72) + sunsetFactor * 0.08, 0.25, 0.92)
+        Fx.rays.Spread = dlss5Boost > 0 and 0.42 or math.clamp((p.raysSpread or 0.48) + sunsetFactor * 0.05, 0.15, 0.60)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
@@ -2323,8 +2323,31 @@ track(RunService.Heartbeat:Connect(function()
             end)
             local sub = (okV and type(mats) == "table" and mats[1] and mats[1][1] and mats[1][1][1] == Enum.Material.Water) and 1 or 0
             if sub ~= (Fx.lastSubmergedState or 0) then
+                local prevSub = Fx.lastSubmergedState or 0
                 Fx.lastSubmergedState = sub
                 Fx.aiSubmerged = sub
+                if prevSub == 1 and sub == 0 then
+                    local keepAtmo = Fx.userTouchedAtmo or (activeCfg().features and (activeCfg().features.warmSunFixed or activeCfg().features.blueMoonFixed))
+                    if not keepAtmo then
+                        pcall(function()
+                            local lo = Orig[Lighting]
+                            if lo then
+                                if lo.FogColor ~= nil then Lighting.FogColor = lo.FogColor end
+                                if lo.FogStart ~= nil then Lighting.FogStart = lo.FogStart end
+                                if lo.FogEnd ~= nil then Lighting.FogEnd = lo.FogEnd end
+                            end
+                            if Fx.atm then
+                                if Fx.atmOwn then
+                                    pcall(function() Fx.atm:Destroy() end)
+                                else
+                                    restoreObj(Fx.atm)
+                                end
+                                Fx.atm = nil
+                                Fx.atmOwn = false
+                            end
+                        end)
+                    end
+                end
                 pcall(applyAll, false)
             end
         end
@@ -3399,6 +3422,312 @@ local function buildNumberRow(parent, modeName, def, y)
     def.btnPlus = btnPlus
 end
 
+local AutoScan = {
+    scanning = false,
+    applied = false,
+    backup = nil,
+    profileName = "Chưa quét",
+    summary = "Nhấn 'Quét & Tự chỉnh' để phân tích game hiện tại.",
+    toneIdx = 1,
+    tones = { "Tự động", "Ấm áp", "Lạnh sâu", "Trong trẻo" },
+    lastMetrics = nil,
+}
+
+local function deepCopyTable(tbl)
+    if type(tbl) ~= "table" then return tbl end
+    local out = {}
+    for k, v in pairs(tbl) do
+        out[k] = (type(v) == "table") and deepCopyTable(v) or v
+    end
+    return out
+end
+
+local function captureAutoScanBackup()
+    if AutoScan.backup then return end
+    AutoScan.backup = {
+        Combat = deepCopyTable(State.Combat),
+        Scenery = deepCopyTable(State.Scenery),
+        dlss5 = State.dlss5,
+        dlss5Preset = State.dlss5Preset,
+        dlss5Strength = State.dlss5Strength,
+        dlss5Material = State.dlss5Material,
+        dlss5Lighting = State.dlss5Lighting,
+        dlss5PbrReal = State.dlss5PbrReal,
+        dlss5FullReflect = State.dlss5FullReflect,
+        safeSky = State.safeSky,
+        future = State.future,
+    }
+end
+
+local function applyAutoScanProfile(m, saveSnap)
+    if not m then return end
+    if saveSnap then captureAutoScanBackup() end
+    local tone = AutoScan.tones[AutoScan.toneIdx] or "Tự động"
+    local tBright, tCon, tVib = 0, 0, 0
+    if tone == "Ấm áp" then
+        tBright, tCon, tVib = 0.03, 0.02, 0.05
+    elseif tone == "Lạnh sâu" then
+        tBright, tCon, tVib = -0.03, 0.06, -0.02
+    elseif tone == "Trong trẻo" then
+        tBright, tCon, tVib = 0.05, -0.02, 0.02
+    end
+
+    local isNight = (m.clock < 6.0 or m.clock >= 18.5)
+    local profile = "Cân bằng • Ban ngày"
+    local useSafeSky = (m.postFx >= 2) or (isNight and (m.neon >= 10 or m.lights >= 14))
+    local c = State.Combat
+    local s = State.Scenery
+    local preset = "Balanced"
+    local d5Str = 0.72
+
+    if m.neon >= 12 or (isNight and m.lights >= 16) then
+        profile = "Neon • Đô thị đêm"
+        preset = "Cinematic"
+        d5Str = 0.78
+        c.bright = math.clamp(0.10 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.06 + tCon, -0.4, 0.4)
+        c.vibrance = math.clamp(0.08 + tVib, -0.4, 0.4)
+        c.shadowSoft = 0.14
+        c.lampCap = 2.4
+        c.lightCap = 0.62
+        c.skillLight = 1.12
+        c.skillDetail = 1.22
+        s.bright = math.clamp(0.06 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.08 + tCon, -0.4, 0.4)
+        s.vibrance = math.clamp(0.09 + tVib, -0.4, 0.4)
+        s.scenery = 3
+        s.envReflect = 0.72
+        s.shadowSoft = 0.10
+        s.dofFar = 0.06
+        s.atmDensity = 0.08
+    elseif m.indoor then
+        profile = "Trong nhà • Gara"
+        preset = "Natural"
+        d5Str = 0.65
+        c.bright = math.clamp(0.18 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.03 + tCon, -0.4, 0.4)
+        c.vibrance = math.clamp(0.04 + tVib, -0.4, 0.4)
+        c.shadowSoft = 0.18
+        c.lampCap = 2.8
+        c.lightCap = 0.68
+        s.bright = math.clamp(0.14 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.04 + tCon, -0.4, 0.4)
+        s.vibrance = math.clamp(0.05 + tVib, -0.4, 0.4)
+        s.scenery = 2
+        s.envReflect = 0.58
+        s.shadowSoft = 0.14
+        s.dofFar = 0.04
+        s.atmDensity = 0.05
+    elseif m.water >= 6 and m.foliage < m.water * 3 then
+        profile = "Biển • Đảo nhiệt đới"
+        preset = "Cinematic"
+        d5Str = 0.80
+        c.bright = math.clamp(0.04 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.07 + tCon, -0.4, 0.4)
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.4)
+        c.shadowSoft = 0.10
+        c.lampCap = 2.6
+        c.lightCap = 0.64
+        c.skillLight = 1.18
+        c.skillDetail = 1.24
+        s.bright = math.clamp(0.02 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.08 + tCon, -0.4, 0.4)
+        s.vibrance = math.clamp(0.12 + tVib, -0.4, 0.4)
+        s.scenery = 3
+        s.envReflect = 0.78
+        s.shadowSoft = 0.09
+        s.dofFar = 0.08
+        s.atmDensity = 0.10
+    elseif m.foliage >= 18 then
+        profile = "Rừng • Thiên nhiên"
+        preset = isNight and "Balanced" or "Natural"
+        d5Str = 0.70
+        c.bright = math.clamp((isNight and 0.14 or 0.02) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.05 + tCon, -0.4, 0.4)
+        c.vibrance = math.clamp(0.06 + tVib, -0.4, 0.4)
+        c.shadowSoft = 0.12
+        c.lampCap = 2.6
+        c.lightCap = 0.65
+        s.bright = math.clamp((isNight and 0.10 or 0.00) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.06 + tCon, -0.4, 0.4)
+        s.vibrance = math.clamp(0.07 + tVib, -0.4, 0.4)
+        s.scenery = 2
+        s.envReflect = 0.48
+        s.shadowSoft = 0.11
+        s.dofFar = 0.06
+        s.atmDensity = 0.08
+    elseif m.metalGlass >= 18 then
+        profile = "Thành phố • Hiện đại"
+        preset = "Balanced"
+        d5Str = 0.76
+        c.bright = math.clamp((isNight and 0.12 or 0.00) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.07 + tCon, -0.4, 0.4)
+        c.vibrance = math.clamp(0.06 + tVib, -0.4, 0.4)
+        c.shadowSoft = 0.10
+        c.lampCap = 2.5
+        c.lightCap = 0.63
+        s.bright = math.clamp((isNight and 0.08 or -0.02) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.09 + tCon, -0.4, 0.4)
+        s.vibrance = math.clamp(0.08 + tVib, -0.4, 0.4)
+        s.scenery = 3
+        s.envReflect = 0.80
+        s.shadowSoft = 0.08
+        s.dofFar = 0.05
+        s.atmDensity = 0.06
+    else
+        profile = isNight and "Cân bằng • Ban đêm" or "Cân bằng • Ban ngày"
+        preset = "Balanced"
+        d5Str = 0.72
+        c.bright = math.clamp((isNight and 0.12 or -0.02) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.05 + tCon, -0.4, 0.4)
+        c.vibrance = math.clamp(0.07 + tVib, -0.4, 0.4)
+        c.shadowSoft = 0.12
+        s.bright = math.clamp((isNight and 0.08 or -0.04) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.06 + tCon, -0.4, 0.4)
+        s.vibrance = math.clamp(0.08 + tVib, -0.4, 0.4)
+        s.scenery = 2
+        s.envReflect = 0.56
+        s.shadowSoft = 0.10
+        s.dofFar = 0.06
+        s.atmDensity = 0.07
+    end
+
+    c.brightAuto = false
+    s.brightAuto = false
+    State.dlss5 = true
+    State.dlss5Preset = preset
+    State.dlss5Strength = d5Str
+    State.safeSky = useSafeSky
+    if useSafeSky then
+        pcall(function()
+            restoreObj(Lighting)
+            restoreTech()
+            local terr = workspace:FindFirstChildOfClass("Terrain")
+            if terr then
+                restoreObj(terr)
+                local cl = terr:FindFirstChildOfClass("Clouds")
+                if cl then restoreObj(cl) end
+            end
+            local sk = Lighting:FindFirstChildOfClass("Sky")
+            if sk then restoreObj(sk) end
+            for _, e in ipairs(Fx.muted) do restoreObj(e) end
+            Fx.muted = {}
+        end)
+    end
+    AutoScan.applied = true
+    AutoScan.profileName = profile
+    AutoScan.summary = ("Hồ sơ: %s | Tông: %s\nGiờ: %.1fh | Neon: %d | Đèn: %d | Cây: %d | Nước: %d\nKim loại/Kính: %d | Preset: %s | An toàn: %s"):format(
+        profile, tone, m.clock, m.neon, m.lights, m.foliage, m.water, m.metalGlass, preset, useSafeSky and "ON" or "OFF"
+    )
+    if State.enabled then
+        pcall(applyAll, true)
+        if not useSafeSky then pcall(applyTech) end
+    end
+    if refreshUI then pcall(refreshUI) end
+end
+
+local function actRunAutoScan()
+    if AutoScan.scanning then return end
+    AutoScan.scanning = true
+    AutoScan.summary = "Đang quét môi trường game..."
+    if refreshUI then pcall(refreshUI) end
+    task.spawn(function()
+        local clock = Lighting.ClockTime or 12
+        local postFx = 0
+        for _, e in ipairs(Lighting:GetChildren()) do
+            if e:IsA("PostEffect") and e.Name:sub(1, 5) ~= "KATO_" and e.Enabled then
+                postFx = postFx + 1
+            end
+        end
+        local neon, lights, foliage, water, metalGlass = 0, 0, 0, 0, 0
+        local scanned = 0
+        local limit = 2500
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if not alive then break end
+            scanned = scanned + 1
+            if inst:IsA("BasePart") then
+                local mat = inst.Material
+                if mat == Enum.Material.Neon then
+                    neon = neon + 1
+                elseif mat == Enum.Material.Grass or mat == Enum.Material.LeafyGrass then
+                    foliage = foliage + 1
+                elseif mat == Enum.Material.Water then
+                    water = water + 1
+                elseif mat == Enum.Material.Metal or mat == Enum.Material.Glass or mat == Enum.Material.Ice or mat == Enum.Material.Marble then
+                    metalGlass = metalGlass + 1
+                end
+            elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+                if inst.Name ~= "Kato_DLSS5_GI" and inst.Enabled then
+                    lights = lights + 1
+                end
+            end
+            if scanned >= limit then break end
+            if scanned % 500 == 0 then task.wait() end
+        end
+        local indoor = false
+        local cam = workspace.CurrentCamera
+        if cam then
+            local okR, hit = pcall(function()
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                local ch = LocalPlayer and LocalPlayer.Character
+                if ch then params.FilterDescendantsInstances = { ch } end
+                return workspace:Raycast(cam.CFrame.Position, Vector3.new(0, 38, 0), params)
+            end)
+            if okR and hit and hit.Instance then indoor = true end
+        end
+        local m = {
+            clock = clock,
+            postFx = postFx,
+            neon = neon,
+            lights = lights,
+            foliage = foliage,
+            water = water,
+            metalGlass = metalGlass,
+            indoor = indoor,
+        }
+        AutoScan.lastMetrics = m
+        AutoScan.scanning = false
+        if alive then
+            pcall(applyAutoScanProfile, m, true)
+        end
+    end)
+end
+
+local function actCycleAutoScanTone()
+    AutoScan.toneIdx = (AutoScan.toneIdx % #AutoScan.tones) + 1
+    if AutoScan.applied and AutoScan.lastMetrics then
+        pcall(applyAutoScanProfile, AutoScan.lastMetrics, false)
+    elseif refreshUI then
+        pcall(refreshUI)
+    end
+end
+
+local function actRevertAutoScan()
+    if not AutoScan.backup then return end
+    local b = AutoScan.backup
+    State.Combat = deepCopyTable(b.Combat)
+    State.Scenery = deepCopyTable(b.Scenery)
+    State.dlss5 = b.dlss5
+    State.dlss5Preset = b.dlss5Preset
+    State.dlss5Strength = b.dlss5Strength
+    State.dlss5Material = b.dlss5Material
+    State.dlss5Lighting = b.dlss5Lighting
+    State.dlss5PbrReal = b.dlss5PbrReal
+    State.dlss5FullReflect = b.dlss5FullReflect
+    State.safeSky = b.safeSky
+    State.future = b.future
+    AutoScan.backup = nil
+    AutoScan.applied = false
+    AutoScan.profileName = "Chưa quét"
+    AutoScan.summary = "Đã xóa cấu hình quét và trả về cài đặt trước đó."
+    if State.enabled then
+        pcall(applyAll, true)
+        pcall(applyTech)
+    end
+    if refreshUI then pcall(refreshUI) end
+end
+
 local cardInfo = makeCard(scroll, 1, 144)
 local lblInfo = makeRichLabel(cardInfo, 12, 10, 380, 124, 16)
 
@@ -3508,6 +3837,13 @@ end
 
 local cardFx = makeCard(scroll, 5, 266)
 
+local cardAutoScan = makeCard(scroll, 6, 198)
+new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = Color3.fromRGB(147, 197, 253), TextXAlignment = Enum.TextXAlignment.Left, Text = "QUÉT & TỰ CHỈNH ĐỒ HỌA THEO GAME" }, cardAutoScan)
+local lblAutoScan = new("TextLabel", { Position = UDim2.fromOffset(12, 32), Size = UDim2.fromOffset(380, 62), BackgroundTransparency = 1, Font = FONT_BODY, TextSize = 13, TextColor3 = C.sub, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = AutoScan.summary }, cardAutoScan)
+local btnAutoScanRun = makeActionButton(cardAutoScan, "Quét & Tự chỉnh theo Game", 10, 102, 240, 38, C.on, actRunAutoScan, 14)
+local btnAutoScanTone = makeActionButton(cardAutoScan, "Tông: Tự động", 258, 102, 136, 38, C.sel, actCycleAutoScanTone, 13)
+local btnAutoScanRevert = makeActionButton(cardAutoScan, "Xóa & Trả về trước khi quét", 10, 148, 384, 38, C.off, actRevertAutoScan, 14)
+
 do
     local activeTab = "All"
     local tabDefs = {
@@ -3521,6 +3857,7 @@ do
         activeTab = tabId
         cardInfo.Visible = (tabId == "All" or tabId == "Ctrl")
         cardCtrl.Visible = (tabId == "All" or tabId == "Ctrl")
+        cardAutoScan.Visible = (tabId == "All" or tabId == "Ctrl")
         if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "All" or tabId == "DLSS5") end
         cardAdjust.Visible = (tabId == "All" or tabId == "Adjust")
         cardFx.Visible = (tabId == "All" or tabId == "Adjust")
@@ -4073,6 +4410,20 @@ refreshUI = function()
     btnAutoLoad.Text = "Auto Load Server: " .. (State.autoLoad and "ON" or "OFF")
     btnSafeSky.Text = "Chế độ An Toàn (Chống nháy trời): " .. (State.safeSky and "ON" or "OFF")
     btnSafeSky.BackgroundColor3 = State.safeSky and C.on or C.btn
+    if lblAutoScan then lblAutoScan.Text = AutoScan.summary end
+    if btnAutoScanRun then
+        btnAutoScanRun.Text = AutoScan.scanning and "Đang quét..." or "Quét & Tự chỉnh theo Game"
+        btnAutoScanRun.BackgroundColor3 = AutoScan.scanning and C.reset or C.on
+    end
+    if btnAutoScanTone then
+        btnAutoScanTone.Text = "Tông: " .. (AutoScan.tones[AutoScan.toneIdx] or "Tự động")
+    end
+    if btnAutoScanRevert then
+        local hasBak = AutoScan.backup ~= nil
+        btnAutoScanRevert.BackgroundColor3 = hasBak and C.off or Color3.fromRGB(48, 52, 66)
+        btnAutoScanRevert.TextTransparency = hasBak and 0 or 0.45
+        btnAutoScanRevert.Active = hasBak
+    end
     btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
     syncStepList(combatStepDefs, combat, "Combat")
     syncStepList(sceneryStepDefs, not combat, "Scenery")
