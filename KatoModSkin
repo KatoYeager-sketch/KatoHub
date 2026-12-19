@@ -1,1409 +1,1392 @@
+local ENV = (type(getgenv) == "function" and getgenv()) or _G
+if type(ENV.Kato_BF_Skin_Cleanup) == "function" then
+    pcall(ENV.Kato_BF_Skin_Cleanup)
+end
+
 local Players = game:GetService("Players")
-local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
+local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-
-local function runPreviousCleanup()
-    if type(getgenv) == "function" then
-        local env = getgenv()
-        if type(env._ClientSkinMod_Cleanup) == "function" then
-            pcall(env._ClientSkinMod_Cleanup)
-            env._ClientSkinMod_Cleanup = nil
-        end
-    end
-    if type(_G) == "table" and type(_G._ClientSkinMod_Cleanup) == "function" then
-        pcall(_G._ClientSkinMod_Cleanup)
-        _G._ClientSkinMod_Cleanup = nil
-    end
-end
-runPreviousCleanup()
-
-local GUI_NAME = "ClientSkinModGUI"
-pcall(function()
-    if CoreGui:FindFirstChild(GUI_NAME) then CoreGui[GUI_NAME]:Destroy() end
-end)
-if LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild(GUI_NAME) then
-    LocalPlayer.PlayerGui[GUI_NAME]:Destroy()
+if not LocalPlayer then
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    LocalPlayer = Players.LocalPlayer
 end
 
-local CONFIG_FILE = "ClientSkinMod_Config.json"
-local SCRIPT_FILE = "ClientSkinMod_Script.lua"
+-- Blox Fruits PlaceIds (Sea 1, Sea 2, Sea 3)
+local BF_PLACE_IDS = {
+    [2753915549] = "Sea 1",
+    [4442272183] = "Sea 2",
+    [7449423635] = "Sea 3",
+}
+local detectedSea = BF_PLACE_IDS[game.PlaceId]
 
-local Categories = { "Chung", "Sword", "Gun", "Melee", "Fruit" }
-
-local Config = {
-    Enabled = false,
-    PerCategory = false,
-    MultiColor = false,
-    RecolorTools = true,
-    RecolorVFX = true,
-    AutoLoadOnHop = true,
-    GitHubURL = (getgenv and getgenv().ClientSkinMod_URL) or "",
-    ToggleKey = Enum.KeyCode.N,
-    EnabledKey = Enum.KeyCode.M,
-    Profiles = {
-        Chung = { C1 = Color3.fromRGB(255, 30, 30),  C2 = Color3.fromRGB(255, 30, 30),  Gradient = false, Rainbow = false, HasColor = true, SelectedPresets = { "Đỏ Thuần" } },
-        Sword = { C1 = Color3.fromRGB(255, 35, 65),  C2 = Color3.fromRGB(255, 235, 235), Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Crimson Kitsune" } },
-        Gun   = { C1 = Color3.fromRGB(70, 210, 255), C2 = Color3.fromRGB(255, 215, 65),  Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Super Pain" } },
-        Melee = { C1 = Color3.fromRGB(165, 55, 255), C2 = Color3.fromRGB(245, 160, 255), Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Purple Lôi" } },
-        Fruit = { C1 = Color3.fromRGB(20, 235, 175), C2 = Color3.fromRGB(15, 25, 35),    Gradient = true,  Rainbow = false, HasColor = true, SelectedPresets = { "Ngọc Bích" } },
-    }
+local CONFIG = {
+    SAVE_FILE = "Kato_BF_Skin_Config.json",
+    TOGGLE_KEY = Enum.KeyCode.LeftControl,
+    UI_WIDTH = 470,
+    UI_HEIGHT = 540,
 }
 
-local Presets = {
-    { Name = "Crimson Kitsune", C1 = Color3.fromRGB(255, 35, 65),   C2 = Color3.fromRGB(255, 235, 235), Rainbow = false },
-    { Name = "Galaxy Empyrean", C1 = Color3.fromRGB(115, 40, 255),  C2 = Color3.fromRGB(255, 85, 210),  Rainbow = false },
-    { Name = "Ember Dragon",    C1 = Color3.fromRGB(255, 70, 20),   C2 = Color3.fromRGB(255, 195, 50),  Rainbow = false },
-    { Name = "Eclipse Dragon",  C1 = Color3.fromRGB(25, 14, 45),   C2 = Color3.fromRGB(255, 145, 25),  Rainbow = false },
-    { Name = "Blood Moon",      C1 = Color3.fromRGB(195, 15, 35),   C2 = Color3.fromRGB(45, 5, 12),     Rainbow = false },
-    { Name = "Phoenix Sky",     C1 = Color3.fromRGB(65, 205, 255),  C2 = Color3.fromRGB(255, 220, 95),  Rainbow = false },
-    { Name = "Violet Night",    C1 = Color3.fromRGB(135, 45, 255),  C2 = Color3.fromRGB(25, 15, 55),    Rainbow = false },
-    { Name = "Divine Portal",   C1 = Color3.fromRGB(255, 205, 45),  C2 = Color3.fromRGB(255, 250, 210), Rainbow = false },
-    { Name = "Super Pain",      C1 = Color3.fromRGB(70, 210, 255),  C2 = Color3.fromRGB(255, 215, 65),  Rainbow = false },
-    { Name = "Torment Pain",    C1 = Color3.fromRGB(215, 25, 50),   C2 = Color3.fromRGB(25, 10, 20),    Rainbow = false },
-    { Name = "Purple Lôi",      C1 = Color3.fromRGB(165, 55, 255),  C2 = Color3.fromRGB(245, 160, 255), Rainbow = false },
-    { Name = "Yellow Lôi",      C1 = Color3.fromRGB(255, 220, 35),  C2 = Color3.fromRGB(255, 250, 180), Rainbow = false },
-    { Name = "Green Lôi",       C1 = Color3.fromRGB(35, 245, 115),  C2 = Color3.fromRGB(185, 255, 145), Rainbow = false },
-    { Name = "Red Lôi",         C1 = Color3.fromRGB(255, 40, 45),   C2 = Color3.fromRGB(255, 165, 155), Rainbow = false },
-    { Name = "Arcsteel",        C1 = Color3.fromRGB(145, 195, 230), C2 = Color3.fromRGB(55, 125, 255),  Rainbow = false },
-    { Name = "Runic Fiend",     C1 = Color3.fromRGB(55, 235, 255),  C2 = Color3.fromRGB(35, 45, 85),    Rainbow = false },
-    { Name = "Starlight",       C1 = Color3.fromRGB(255, 230, 130), C2 = Color3.fromRGB(110, 65, 225),  Rainbow = false },
-    { Name = "Scarlet Ghost",   C1 = Color3.fromRGB(230, 45, 75),   C2 = Color3.fromRGB(245, 195, 205), Rainbow = false },
-    { Name = "Rose Quartz",     C1 = Color3.fromRGB(255, 130, 195), C2 = Color3.fromRGB(255, 235, 245), Rainbow = false },
-    { Name = "Topaz Diamond",   C1 = Color3.fromRGB(255, 165, 35),  C2 = Color3.fromRGB(255, 235, 140), Rainbow = false },
-    { Name = "Hellfire Gas",    C1 = Color3.fromRGB(255, 75, 20),   C2 = Color3.fromRGB(35, 15, 20),    Rainbow = false },
-    { Name = "Rabid Blade",     C1 = Color3.fromRGB(225, 20, 45),   C2 = Color3.fromRGB(30, 25, 35),    Rainbow = false },
-    { Name = "Winter Sky",      C1 = Color3.fromRGB(255, 175, 225), C2 = Color3.fromRGB(255, 225, 245), Rainbow = false },
-    { Name = "Pure Red",        C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(255, 0, 0),     Rainbow = false },
-    { Name = "Snow White",      C1 = Color3.fromRGB(255, 255, 255), C2 = Color3.fromRGB(255, 255, 255), Rainbow = false },
-    { Name = "Aquamarine",      C1 = Color3.fromRGB(100, 255, 225), C2 = Color3.fromRGB(210, 255, 248), Rainbow = false },
-    { Name = "Ngọc Bích",       C1 = Color3.fromRGB(20, 235, 175),  C2 = Color3.fromRGB(15, 25, 35),    Rainbow = false },
-    { Name = "Venom Độc",       C1 = Color3.fromRGB(145, 25, 255),  C2 = Color3.fromRGB(65, 255, 115),  Rainbow = false },
-    { Name = "Đỏ Xanh",         C1 = Color3.fromRGB(235, 45, 70),   C2 = Color3.fromRGB(45, 130, 255),  Rainbow = false },
-    { Name = "Tím Cyan",        C1 = Color3.fromRGB(170, 50, 255),  C2 = Color3.fromRGB(30, 245, 255),  Rainbow = false },
-    { Name = "Trắng Đen",       C1 = Color3.fromRGB(255, 255, 255), C2 = Color3.fromRGB(25, 25, 25),    Rainbow = false },
-    { Name = "Đỏ Thuần",        C1 = Color3.fromRGB(255, 30, 30),   C2 = Color3.fromRGB(255, 30, 30),   Rainbow = false },
-    { Name = "Xanh Dương",      C1 = Color3.fromRGB(35, 125, 255),  C2 = Color3.fromRGB(35, 125, 255),  Rainbow = false },
-    { Name = "Xanh Lá",         C1 = Color3.fromRGB(45, 235, 95),   C2 = Color3.fromRGB(45, 235, 95),   Rainbow = false },
-    { Name = "Vàng Chanh",      C1 = Color3.fromRGB(255, 230, 35),  C2 = Color3.fromRGB(255, 230, 35),  Rainbow = false },
-    { Name = "Cam Cháy",        C1 = Color3.fromRGB(255, 115, 20),  C2 = Color3.fromRGB(255, 115, 20),  Rainbow = false },
-    { Name = "Hồng Neon",       C1 = Color3.fromRGB(255, 60, 180),  C2 = Color3.fromRGB(255, 60, 180),  Rainbow = false },
-    { Name = "Tím Neon",        C1 = Color3.fromRGB(180, 45, 255),  C2 = Color3.fromRGB(180, 45, 255),  Rainbow = false },
-    { Name = "Rainbow Saviour", C1 = Color3.fromRGB(255, 0, 0),     C2 = Color3.fromRGB(0, 170, 255),   Rainbow = true  },
+-- Bảng màu Studio Dark-Obsidian + Champagne Gold
+local C = {
+    bg = Color3.fromRGB(13, 15, 22),
+    panel = Color3.fromRGB(19, 22, 32),
+    card = Color3.fromRGB(24, 28, 40),
+    row = Color3.fromRGB(29, 34, 48),
+    input = Color3.fromRGB(16, 19, 28),
+    stroke = Color3.fromRGB(54, 62, 86),
+    gold = Color3.fromRGB(234, 198, 122),
+    goldDark = Color3.fromRGB(122, 92, 42),
+    text = Color3.fromRGB(241, 245, 252),
+    sub = Color3.fromRGB(154, 166, 190),
+    dim = Color3.fromRGB(108, 118, 140),
+    on = Color3.fromRGB(34, 197, 94),
+    off = Color3.fromRGB(64, 72, 92),
+    danger = Color3.fromRGB(220, 68, 76),
+    accent = Color3.fromRGB(96, 165, 250),
 }
 
-local PresetMap = {}
-for _, p in ipairs(Presets) do
-    PresetMap[p.Name] = p
-end
-
-local function syncProfileFromSelectedPresets(prof)
-    local list = prof.SelectedPresets
-    if #list == 0 then
-        prof.HasColor = false
-        prof.Rainbow = false
-        return
-    end
-    prof.HasColor = true
-    local p1 = PresetMap[list[1]]
-    local pLast = PresetMap[list[#list]]
-    prof.C1 = p1.C1
-    prof.C2 = (#list == 1) and p1.C2 or pLast.C1
-    prof.Rainbow = false
-    for _, name in ipairs(list) do
-        local item = PresetMap[name]
-        if item and item.Rainbow then
-            prof.Rainbow = true
-            break
-        end
-    end
-end
-
-local function serializeColor(c)
-    return { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) }
-end
-
-local function deserializeColor(t, fallback)
-    if type(t) == "table" and type(t[1]) == "number" and type(t[2]) == "number" and type(t[3]) == "number" then
-        return Color3.fromRGB(math.clamp(t[1], 0, 255), math.clamp(t[2], 0, 255), math.clamp(t[3], 0, 255))
-    end
-    return fallback
-end
-
-local function saveConfigToFile()
-    if type(writefile) ~= "function" then return end
-    local data = {
-        Enabled = Config.Enabled,
-        PerCategory = Config.PerCategory,
-        MultiColor = Config.MultiColor,
-        RecolorTools = Config.RecolorTools,
-        RecolorVFX = Config.RecolorVFX,
-        AutoLoadOnHop = Config.AutoLoadOnHop,
-        GitHubURL = Config.GitHubURL,
-        Profiles = {},
-    }
-    for cat, prof in pairs(Config.Profiles) do
-        data.Profiles[cat] = {
-            C1 = serializeColor(prof.C1),
-            C2 = serializeColor(prof.C2),
-            Gradient = prof.Gradient,
-            Rainbow = prof.Rainbow,
-            HasColor = prof.HasColor,
-            SelectedPresets = prof.SelectedPresets,
-        }
-    end
-    pcall(function()
-        writefile(CONFIG_FILE, HttpService:JSONEncode(data))
-    end)
-end
-
-local function loadConfigFromFile()
-    if type(isfile) ~= "function" or type(readfile) ~= "function" then return end
-    local okFile, exists = pcall(isfile, CONFIG_FILE)
-    if not okFile or not exists then return end
-    local okRead, raw = pcall(readfile, CONFIG_FILE)
-    if not okRead or type(raw) ~= "string" or raw == "" then return end
-    local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not okDec or type(data) ~= "table" then return end
-
-    if type(data.Enabled) == "boolean" then Config.Enabled = data.Enabled end
-    if type(data.PerCategory) == "boolean" then Config.PerCategory = data.PerCategory end
-    if type(data.MultiColor) == "boolean" then Config.MultiColor = data.MultiColor end
-    if type(data.RecolorTools) == "boolean" then Config.RecolorTools = data.RecolorTools end
-    if type(data.RecolorVFX) == "boolean" then Config.RecolorVFX = data.RecolorVFX end
-    if type(data.AutoLoadOnHop) == "boolean" then Config.AutoLoadOnHop = data.AutoLoadOnHop end
-    if type(data.GitHubURL) == "string" and data.GitHubURL ~= "" then Config.GitHubURL = data.GitHubURL end
-
-    if type(data.Profiles) == "table" then
-        for cat, savedProf in pairs(data.Profiles) do
-            local target = Config.Profiles[cat]
-            if target and type(savedProf) == "table" then
-                target.C1 = deserializeColor(savedProf.C1, target.C1)
-                target.C2 = deserializeColor(savedProf.C2, target.C2)
-                if type(savedProf.Gradient) == "boolean" then target.Gradient = savedProf.Gradient end
-                if type(savedProf.Rainbow) == "boolean" then target.Rainbow = savedProf.Rainbow end
-                if type(savedProf.HasColor) == "boolean" then target.HasColor = savedProf.HasColor end
-                if type(savedProf.SelectedPresets) == "table" then
-                    target.SelectedPresets = {}
-                    for _, name in ipairs(savedProf.SelectedPresets) do
-                        if PresetMap[name] then
-                            table.insert(target.SelectedPresets, name)
-                        end
-                    end
-                    if #target.SelectedPresets > 0 then
-                        syncProfileFromSelectedPresets(target)
-                    end
-                end
-            end
-        end
-    end
-end
-
-loadConfigFromFile()
-
-local function getQueueOnTeleport()
-    if type(queue_on_teleport) == "function" then return queue_on_teleport end
-    if type(queueonteleport) == "function" then return queueonteleport end
-    if type(syn) == "table" and type(syn.queue_on_teleport) == "function" then return syn.queue_on_teleport end
-    if type(fluxus) == "table" and type(fluxus.queue_on_teleport) == "function" then return fluxus.queue_on_teleport end
-    return nil
-end
-
-local teleportQueued = false
-local function queueAutoLoad()
-    if not Config.AutoLoadOnHop or teleportQueued then return end
-    local qot = getQueueOnTeleport()
-    if not qot then return end
-    saveConfigToFile()
-
-    local url = Config.GitHubURL
-    if (not url or url == "") and type(getgenv) == "function" then
-        url = getgenv().ClientSkinMod_URL or ""
-    end
-
-    local loaderCode
-    if type(url) == "string" and url ~= "" then
-        local sep = string.find(url, "?") and "&t=" or "?t="
-        loaderCode = string.format(
-            'task.wait(2); pcall(function() loadstring(game:HttpGet(%q .. %q .. tostring(os.time())))() end)',
-            url, sep
-        )
-    elseif type(isfile) == "function" and type(readfile) == "function" then
-        loaderCode = string.format(
-            'task.wait(2); pcall(function() if isfile(%q) then loadstring(readfile(%q))() end end)',
-            SCRIPT_FILE, SCRIPT_FILE
-        )
-    end
-
-    if loaderCode then
-        teleportQueued = true
-        pcall(qot, loaderCode)
-    end
-end
-
-local BodyParts = {
-    Head = true, Torso = true, HumanoidRootPart = true,
-    ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true,
-    UpperTorso = true, LowerTorso = true,
-    LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
-    RightUpperArm = true, RightLowerArm = true, RightHand = true,
-    LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true,
-    RightUpperLeg = true, RightLowerLeg = true, RightFoot = true,
+-- 8 chủ đề skin hoàn chỉnh
+local THEMES = {
+    {
+        id = "VoidShadow",
+        name = "Hắc Ám",
+        desc = "Tím bóng đêm & lõi hồng ngọc",
+        primary = Color3.fromRGB(139, 92, 246),
+        secondary = Color3.fromRGB(236, 72, 153),
+        core = Color3.fromRGB(28, 16, 48),
+        rainbow = false,
+    },
+    {
+        id = "AzureStorm",
+        name = "Lôi Xanh",
+        desc = "Sấm điện xanh lam cực sáng",
+        primary = Color3.fromRGB(56, 189, 248),
+        secondary = Color3.fromRGB(99, 102, 241),
+        core = Color3.fromRGB(14, 38, 74),
+        rainbow = false,
+    },
+    {
+        id = "BloodMoon",
+        name = "Huyết Nguyệt",
+        desc = "Đỏ thẫm & tàn lửa đen",
+        primary = Color3.fromRGB(239, 68, 68),
+        secondary = Color3.fromRGB(251, 146, 60),
+        core = Color3.fromRGB(52, 12, 18),
+        rainbow = false,
+    },
+    {
+        id = "SolarGold",
+        name = "Hỏa Kim",
+        desc = "Hoàng kim rực lửa mặt trời",
+        primary = Color3.fromRGB(250, 204, 21),
+        secondary = Color3.fromRGB(249, 115, 22),
+        core = Color3.fromRGB(72, 42, 8),
+        rainbow = false,
+    },
+    {
+        id = "JadeDragon",
+        name = "Ngọc Lục",
+        desc = "Long khí lục bảo huyền ảo",
+        primary = Color3.fromRGB(52, 211, 153),
+        secondary = Color3.fromRGB(16, 185, 129),
+        core = Color3.fromRGB(12, 48, 38),
+        rainbow = false,
+    },
+    {
+        id = "FrostKing",
+        name = "Băng Tuyết",
+        desc = "Băng giá tinh khiết pha lê",
+        primary = Color3.fromRGB(186, 230, 253),
+        secondary = Color3.fromRGB(56, 189, 248),
+        core = Color3.fromRGB(24, 52, 82),
+        rainbow = false,
+    },
+    {
+        id = "SunsetMirage",
+        name = "Hoàng Hôn",
+        desc = "Cam san hô pha tím chạng vạng",
+        primary = Color3.fromRGB(251, 146, 60),
+        secondary = Color3.fromRGB(192, 132, 252),
+        core = Color3.fromRGB(64, 24, 56),
+        rainbow = false,
+    },
+    {
+        id = "Celestial",
+        name = "Thần Thoại",
+        desc = "Đa sắc cầu vồng chuyển động",
+        primary = Color3.fromRGB(255, 120, 220),
+        secondary = Color3.fromRGB(100, 220, 255),
+        core = Color3.fromRGB(255, 255, 255),
+        rainbow = true,
+    },
 }
 
-local OriginalProps = setmetatable({}, { __mode = "k" })
-local TrackedInstances = setmetatable({}, { __mode = "k" })
-local OwnedContainers = setmetatable({}, { __mode = "k" })
-local ActiveSkillAnchors = {}
+local CHAR_STYLES = {
+    "Giữ gốc",
+    "Viền sáng",
+    "Kim loại bóng",
+    "Pha lê kính",
+    "Neon năng lượng",
+}
 
-local function saveOriginal(inst, prop)
-    if not OriginalProps[inst] then OriginalProps[inst] = {} end
-    if OriginalProps[inst][prop] == nil then
-        OriginalProps[inst][prop] = inst[prop]
-    end
+local WEAPON_MATERIALS = {
+    "Neon",
+    "ForceField",
+    "Glass",
+    "Foil",
+    "SmoothPlastic",
+}
+
+local AURA_STYLES = {
+    "Hào quang",
+    "Bão điện",
+    "Thiên thần",
+    "Hắc hỏa",
+    "Tối giản",
+}
+
+local State = {
+    enabled = true,
+    themeIdx = 1,
+    customEnabled = false,
+    customPrimary = { 139, 92, 246 },
+    customSecondary = { 236, 72, 153 },
+
+    -- Nhân vật
+    modCharacter = true,
+    charStyleIdx = 2,
+    charHighlight = true,
+    charTintStrength = 0.45,
+    charOutlineOnly = false,
+
+    -- Aura
+    modAura = true,
+    auraStyleIdx = 1,
+    auraIntensity = 1.0,
+    auraFloorRing = true,
+    auraHalo = true,
+    auraLight = true,
+
+    -- Vũ khí (Kiếm / Súng / Fighting Style / Trái)
+    modWeapons = true,
+    weaponMatIdx = 1,
+    weaponTrail = true,
+    weaponGlow = true,
+    weaponTintStrength = 0.80,
+
+    -- Chiêu thức / VFX
+    modSkills = true,
+    skillRadius = 95,
+    skillEmission = 0.90,
+    skillLightBoost = 1.35,
+    skillOnlyNearby = true,
+    skillRecolorAllWorld = false,
+
+    uiHidden = false,
+    statusText = detectedSea and ("Đã nhận diện: Blox Fruits " .. detectedSea) or "Chế độ tự do (chưa khớp PlaceId BF)",
+}
+
+-- Weak tables để không rò rỉ bộ nhớ khi VFX/Tool bị hủy
+local Orig = setmetatable({}, { __mode = "k" })
+local ModdedSet = setmetatable({}, { __mode = "k" })
+local CreatedObjs = {}
+local Connections = {}
+local alive = true
+local rainbowHue = 0
+
+local function track(conn)
+    table.insert(Connections, conn)
+    return conn
 end
 
-local function restoreInstance(inst)
-    local props = OriginalProps[inst]
-    if props and inst then
-        for prop, val in pairs(props) do
-            pcall(function() inst[prop] = val end)
+local function newInst(cls, props, parent)
+    local obj = Instance.new(cls)
+    if props then
+        for k, v in pairs(props) do
+            obj[k] = v
         end
     end
-    OriginalProps[inst] = nil
-    TrackedInstances[inst] = nil
+    if parent then obj.Parent = parent end
+    return obj
+end
+
+local function registerCreated(obj)
+    table.insert(CreatedObjs, obj)
+    return obj
+end
+
+local function getThemeColors(hueShift)
+    if State.customEnabled then
+        local p = Color3.fromRGB(State.customPrimary[1], State.customPrimary[2], State.customPrimary[3])
+        local s = Color3.fromRGB(State.customSecondary[1], State.customSecondary[2], State.customSecondary[3])
+        local core = p:Lerp(Color3.new(1, 1, 1), 0.35)
+        return p, s, core, false
+    end
+    local th = THEMES[State.themeIdx] or THEMES[1]
+    if th.rainbow then
+        local h1 = (rainbowHue + (hueShift or 0)) % 1
+        local h2 = (h1 + 0.33) % 1
+        local p = Color3.fromHSV(h1, 0.88, 1)
+        local s = Color3.fromHSV(h2, 0.90, 1)
+        return p, s, Color3.new(1, 1, 1), true
+    end
+    return th.primary, th.secondary, th.core, false
+end
+
+local function makeColorSeq(c1, c2, c3)
+    if c3 then
+        return ColorSequence.new({
+            ColorSequenceKeypoint.new(0, c1),
+            ColorSequenceKeypoint.new(0.5, c2),
+            ColorSequenceKeypoint.new(1, c3),
+        })
+    end
+    return ColorSequence.new({
+        ColorSequenceKeypoint.new(0, c1),
+        ColorSequenceKeypoint.new(1, c2),
+    })
+end
+
+local function backup(inst, props)
+    if not inst or Orig[inst] then return end
+    local snap = {}
+    for _, p in ipairs(props) do
+        local ok, val = pcall(function() return inst[p] end)
+        if ok then snap[p] = val end
+    end
+    Orig[inst] = snap
+    ModdedSet[inst] = true
+end
+
+local function restoreObj(inst)
+    local snap = Orig[inst]
+    if not snap then return end
+    if inst and inst.Parent then
+        for p, v in pairs(snap) do
+            pcall(function() inst[p] = v end)
+        end
+    end
+    Orig[inst] = nil
+    ModdedSet[inst] = nil
+end
+
+local function destroyCreated()
+    for i = #CreatedObjs, 1, -1 do
+        local obj = CreatedObjs[i]
+        CreatedObjs[i] = nil
+        if obj then
+            pcall(function() obj:Destroy() end)
+        end
+    end
 end
 
 local function restoreAll()
-    for inst, props in pairs(OriginalProps) do
-        if inst then
-            for prop, val in pairs(props) do
-                pcall(function() inst[prop] = val end)
-            end
+    destroyCreated()
+    local list = {}
+    for inst in pairs(ModdedSet) do
+        table.insert(list, inst)
+    end
+    for _, inst in ipairs(list) do
+        restoreObj(inst)
+    end
+end
+
+-- =====================================================================
+--  LƯU / TẢI CẤU HÌNH
+-- =====================================================================
+local function saveConfig()
+    local payload = {
+        enabled = State.enabled,
+        themeIdx = State.themeIdx,
+        customEnabled = State.customEnabled,
+        customPrimary = State.customPrimary,
+        customSecondary = State.customSecondary,
+        modCharacter = State.modCharacter,
+        charStyleIdx = State.charStyleIdx,
+        charHighlight = State.charHighlight,
+        charTintStrength = State.charTintStrength,
+        charOutlineOnly = State.charOutlineOnly,
+        modAura = State.modAura,
+        auraStyleIdx = State.auraStyleIdx,
+        auraIntensity = State.auraIntensity,
+        auraFloorRing = State.auraFloorRing,
+        auraHalo = State.auraHalo,
+        auraLight = State.auraLight,
+        modWeapons = State.modWeapons,
+        weaponMatIdx = State.weaponMatIdx,
+        weaponTrail = State.weaponTrail,
+        weaponGlow = State.weaponGlow,
+        weaponTintStrength = State.weaponTintStrength,
+        modSkills = State.modSkills,
+        skillRadius = State.skillRadius,
+        skillEmission = State.skillEmission,
+        skillLightBoost = State.skillLightBoost,
+        skillOnlyNearby = State.skillOnlyNearby,
+        skillRecolorAllWorld = State.skillRecolorAllWorld,
+    }
+    local ok, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+    if ok and type(encoded) == "string" then
+        ENV.Kato_BF_Skin_Saved = encoded
+        if type(writefile) == "function" then
+            pcall(writefile, CONFIG.SAVE_FILE, encoded)
+        end
+        State.statusText = "Đã lưu cấu hình skin ✓"
+    end
+end
+
+local function loadConfig()
+    local raw = nil
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local okE, exists = pcall(isfile, CONFIG.SAVE_FILE)
+        if okE and exists then
+            local okR, data = pcall(readfile, CONFIG.SAVE_FILE)
+            if okR and type(data) == "string" and #data > 0 then raw = data end
         end
     end
-    table.clear(OriginalProps)
-    table.clear(TrackedInstances)
-end
-
-local function detectToolCategory(tool)
-    if not tool or not tool:IsA("Tool") then return "Chung" end
-    local tip = string.lower(tool.ToolTip or "")
-    local name = string.lower(tool.Name or "")
-    local combined = tip .. " " .. name
-
-    if string.find(combined, "sword") then return "Sword"
-    elseif string.find(combined, "gun") or string.find(combined, "rifle") or string.find(combined, "bow") then return "Gun"
-    elseif string.find(combined, "melee") or string.find(combined, "fighting") or string.find(combined, "karate") or string.find(combined, "step") or string.find(combined, "talon") or string.find(combined, "claw") or string.find(combined, "art") then return "Melee"
-    elseif string.find(combined, "fruit") then return "Fruit"
+    if not raw and type(ENV.Kato_BF_Skin_Saved) == "string" then
+        raw = ENV.Kato_BF_Skin_Saved
     end
-    return "Chung"
-end
-
-local function getCategoryForTool(tool)
-    if not Config.PerCategory then
-        return "Chung"
-    end
-    return detectToolCategory(tool)
-end
-
-local function getProfileByCategory(cat)
-    if not Config.PerCategory then
-        return Config.Profiles.Chung
-    end
-    return Config.Profiles[cat] or Config.Profiles.Chung
-end
-
-local function getMultiColorList(profile)
-    local colors = {}
-    if #profile.SelectedPresets > 0 then
-        for _, name in ipairs(profile.SelectedPresets) do
-            local p = PresetMap[name]
-            if p then
-                if p.Rainbow then
-                    local base = (os.clock() * 0.35) % 1
-                    for i = 0, 5 do
-                        table.insert(colors, Color3.fromHSV((base + i / 6) % 1, 0.9, 1))
-                    end
-                else
-                    table.insert(colors, p.C1)
-                    if #profile.SelectedPresets == 1 and (profile.Gradient or p.C1 ~= p.C2) then
-                        table.insert(colors, p.C2)
-                    end
-                end
-            end
-        end
-    elseif profile.Rainbow then
-        local base = (os.clock() * 0.35) % 1
-        for i = 0, 5 do
-            table.insert(colors, Color3.fromHSV((base + i / 6) % 1, 0.9, 1))
+    if not raw then return end
+    local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not ok or type(data) ~= "table" then return end
+    for k, v in pairs(data) do
+        if State[k] ~= nil and type(v) == type(State[k]) then
+            State[k] = v
         end
     end
-
-    if #colors == 0 then
-        table.insert(colors, profile.C1)
-        if profile.Gradient then
-            table.insert(colors, profile.C2)
-        end
-    end
-    return colors
+    State.themeIdx = math.clamp(math.floor(tonumber(State.themeIdx) or 1), 1, #THEMES)
+    State.charStyleIdx = math.clamp(math.floor(tonumber(State.charStyleIdx) or 2), 1, #CHAR_STYLES)
+    State.weaponMatIdx = math.clamp(math.floor(tonumber(State.weaponMatIdx) or 1), 1, #WEAPON_MATERIALS)
+    State.auraStyleIdx = math.clamp(math.floor(tonumber(State.auraStyleIdx) or 1), 1, #AURA_STYLES)
 end
 
-local function getProfileColors(profile)
-    local colors = getMultiColorList(profile)
-    local n = #colors
-    if n == 1 then
-        return colors[1], colors[1]
-    end
-    if profile.Rainbow and #profile.SelectedPresets <= 1 then
-        return colors[1], colors[math.min(3, n)]
-    end
-    if Config.MultiColor and n >= 2 then
-        local phase = (os.clock() * 0.8) % n
-        local idx1 = math.floor(phase) + 1
-        local idx2 = (idx1 % n) + 1
-        local alpha = phase - math.floor(phase)
-        local cA = colors[idx1]
-        local cB = colors[idx2]
-        local blended = Color3.new(
-            cA.R + (cB.R - cA.R) * alpha,
-            cA.G + (cB.G - cA.G) * alpha,
-            cA.B + (cB.B - cA.B) * alpha
-        )
-        return blended, cB
-    end
-    return colors[1], colors[n]
-end
-
-local function makeColorSequence(profile)
-    local colors = getMultiColorList(profile)
-    if #colors <= 1 then
-        return ColorSequence.new(colors[1] or profile.C1)
-    end
-
-    local maxStops = 20
-    local sampled = {}
-    if #colors <= maxStops then
-        sampled = colors
-    else
-        for i = 1, maxStops do
-            local idx = math.floor(((i - 1) / (maxStops - 1)) * (#colors - 1) + 0.5) + 1
-            table.insert(sampled, colors[math.clamp(idx, 1, #colors)])
-        end
-    end
-
-    local keypoints = {}
-    local count = #sampled
-    for i, col in ipairs(sampled) do
-        local t = (i - 1) / (count - 1)
-        table.insert(keypoints, ColorSequenceKeypoint.new(t, col))
-    end
-    return ColorSequence.new(keypoints)
-end
-
-local function isOtherPlayerOrMap(inst)
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer and plr.Character and inst:IsDescendantOf(plr.Character) then
-            return true
-        end
-    end
-    local blockedNames = { "Map", "Enemies", "NPCs", "Terrain", "Sea", "Boats" }
-    for _, folderName in ipairs(blockedNames) do
-        local folder = Workspace:FindFirstChild(folderName)
-        if folder and inst:IsDescendantOf(folder) then
-            return true
-        end
-    end
-    return false
-end
-
-local function getRootContainer(inst)
-    local effectsFolder = Workspace:FindFirstChild("Effects")
-    local worldOrigin = Workspace:FindFirstChild("_WorldOrigin")
-    local curr = inst
-    while curr and curr.Parent do
-        local p = curr.Parent
-        if p == Workspace or p == effectsFolder or p == worldOrigin then
-            if curr ~= effectsFolder and curr ~= worldOrigin then
-                local cname = string.lower(curr.Name or "")
-                if cname ~= "effects" and cname ~= "vfx" and cname ~= "_worldorigin" and cname ~= "locations" then
-                    return curr
-                end
-            end
-        end
-        curr = p
-    end
-    return nil
-end
-
-local function recordSkillAnchor(pos)
-    local now = os.clock()
-    table.insert(ActiveSkillAnchors, { pos = pos, t = now })
-    if #ActiveSkillAnchors > 24 then
-        table.remove(ActiveSkillAnchors, 1)
-    end
-end
-
-local function getInstancePosition(inst)
-    if inst:IsA("BasePart") then
-        return inst.Position
-    end
-    local parentPart = inst:FindFirstAncestorWhichIsA("BasePart")
-    if parentPart then
-        return parentPart.Position
-    end
-    local attach = inst:FindFirstAncestorWhichIsA("Attachment")
-    if attach then
-        return attach.WorldPosition
-    end
-    if inst:IsA("Model") then
-        local pp = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")
-        if pp then return pp.Position end
-    end
-    return nil
-end
-
-local function isNearActiveAnchor(pos)
-    local now = os.clock()
-    for i = #ActiveSkillAnchors, 1, -1 do
-        local entry = ActiveSkillAnchors[i]
-        if (now - entry.t) > 3.5 then
-            table.remove(ActiveSkillAnchors, i)
-        elseif (pos - entry.pos).Magnitude <= 45 then
-            return true
-        end
-    end
-    return false
-end
-
-local function isOwnedByLocalPlayer(inst)
-    local cam = Workspace.CurrentCamera
-    if cam and inst:IsDescendantOf(cam) then
-        return true
-    end
-
+-- =====================================================================
+--  ENGINE 1: MOD VFX / CHIÊU THỨC (Particle, Trail, Beam, Light, Fire...)
+-- =====================================================================
+local function isNearPlayer(inst)
+    if State.skillRecolorAllWorld then return true end
     local char = LocalPlayer.Character
     if not char then return false end
     if inst:IsDescendantOf(char) then return true end
-    if isOtherPlayerOrMap(inst) then return false end
+    if not State.skillOnlyNearby then return true end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
 
-    local container = getRootContainer(inst)
-    if container and OwnedContainers[container] then
-        return true
-    end
-
-    local curr = inst
-    for _ = 1, 6 do
-        if not curr or curr == Workspace then break end
-        for _, attrName in ipairs({ "Owner", "Player", "Creator", "Caster", "User" }) do
-            local attr = curr:GetAttribute(attrName)
-            if attr ~= nil then
-                local owned = tostring(attr) == LocalPlayer.Name or tostring(attr) == tostring(LocalPlayer.UserId)
-                if owned and container then OwnedContainers[container] = true end
-                return owned
-            end
-            local valObj = curr:FindFirstChild(attrName)
-            if valObj and valObj:IsA("ValueBase") then
-                local owned = tostring(valObj.Value) == LocalPlayer.Name or valObj.Value == LocalPlayer or valObj.Value == char
-                if owned and container then OwnedContainers[container] = true end
-                return owned
-            end
+    local pos = nil
+    local p = inst
+    for _ = 1, 5 do
+        if not p then break end
+        if p:IsA("BasePart") then
+            pos = p.Position
+            break
+        elseif p:IsA("Attachment") then
+            pos = p.WorldPosition
+            break
         end
-        curr = curr.Parent
+        p = p.Parent
     end
-
-    local root = char:FindFirstChild("HumanoidRootPart")
-    if not root then return false end
-
-    local pos = getInstancePosition(inst)
     if not pos then return false end
-
-    local myDist = (pos - root.Position).Magnitude
-    local nearPlayer = (myDist <= 50)
-    local nearAnchor = (not nearPlayer) and isNearActiveAnchor(pos)
-    if not nearPlayer and not nearAnchor then
-        return false
-    end
-
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer and plr.Character then
-            local oRoot = plr.Character:FindFirstChild("HumanoidRootPart")
-            if oRoot and (pos - oRoot.Position).Magnitude < myDist and (pos - oRoot.Position).Magnitude <= 35 then
-                return false
-            end
-        end
-    end
-
-    recordSkillAnchor(pos)
-    if container then
-        OwnedContainers[container] = true
-    end
-    return true
+    return (pos - hrp.Position).Magnitude <= (State.skillRadius or 95)
 end
 
-local function isCharacterPartToSkip(inst)
-    local char = LocalPlayer.Character
-    if not char or not inst:IsDescendantOf(char) then return false end
-    if inst:FindFirstAncestorOfClass("Tool") then return false end
-    if inst:FindFirstAncestorOfClass("Accessory") then return true end
-    if inst:IsA("BasePart") and BodyParts[inst.Name] then return true end
-    return false
+local function isOurCreated(inst)
+    return inst and type(inst.Name) == "string" and inst.Name:sub(1, 9) == "KatoSkin_"
 end
 
-local function applyToInstance(inst, isToolPart, lockedCat)
-    if not Config.Enabled or not inst or not inst.Parent then return end
-    local cat = lockedCat or "Chung"
-    local profile = getProfileByCategory(cat)
-    if not profile.HasColor then
-        restoreInstance(inst)
-        return
-    end
+local function styleVfxInstance(inst, c1, c2, core, forceApply)
+    if not inst or not inst.Parent or isOurCreated(inst) then return end
+    if not forceApply and not (State.enabled and State.modSkills) then return end
+    if not forceApply and not isNearPlayer(inst) then return end
 
-    local c1, c2 = getProfileColors(profile)
-    local changed = false
-
-    if Config.RecolorVFX then
-        if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
-            saveOriginal(inst, "Color")
-            inst.Color = makeColorSequence(profile)
-            changed = true
-        elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
-            saveOriginal(inst, "Color")
+    local cls = inst.ClassName
+    if cls == "ParticleEmitter" then
+        backup(inst, { "Color", "LightEmission", "LightInfluence", "Brightness" })
+        pcall(function()
+            inst.Color = makeColorSeq(c1, c2, core)
+            inst.LightEmission = math.clamp(State.skillEmission, 0, 1)
+            inst.Brightness = math.clamp(State.skillLightBoost, 0.5, 4)
+        end)
+    elseif cls == "Trail" then
+        backup(inst, { "Color", "LightEmission", "Brightness" })
+        pcall(function()
+            inst.Color = makeColorSeq(c1, c2)
+            inst.LightEmission = math.clamp(State.skillEmission, 0, 1)
+            inst.Brightness = math.clamp(State.skillLightBoost, 0.5, 4)
+        end)
+    elseif cls == "Beam" then
+        backup(inst, { "Color", "LightEmission", "Brightness" })
+        pcall(function()
+            inst.Color = makeColorSeq(c1, c2)
+            inst.LightEmission = math.clamp(State.skillEmission, 0, 1)
+            inst.Brightness = math.clamp(State.skillLightBoost, 0.5, 4)
+        end)
+    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+        backup(inst, { "Color", "Brightness" })
+        local origB = (Orig[inst] and Orig[inst].Brightness) or inst.Brightness
+        pcall(function()
             inst.Color = c1
-            changed = true
-        elseif inst:IsA("Fire") then
-            saveOriginal(inst, "Color")
-            saveOriginal(inst, "SecondaryColor")
+            inst.Brightness = math.clamp(origB * State.skillLightBoost, 0.5, 10)
+        end)
+    elseif cls == "Fire" then
+        backup(inst, { "Color", "SecondaryColor" })
+        pcall(function()
             inst.Color = c1
             inst.SecondaryColor = c2
-            changed = true
-        elseif inst:IsA("Sparkles") then
-            saveOriginal(inst, "SparkleColor")
-            inst.SparkleColor = c1
-            changed = true
-        elseif inst:IsA("Highlight") then
-            saveOriginal(inst, "FillColor")
-            saveOriginal(inst, "OutlineColor")
-            inst.FillColor = c1
-            inst.OutlineColor = c2
-            changed = true
-        elseif inst:IsA("SelectionBox") or inst:IsA("SelectionSphere") then
-            saveOriginal(inst, "Color3")
-            saveOriginal(inst, "SurfaceColor3")
-            inst.Color3 = c1
-            inst.SurfaceColor3 = c2
-            changed = true
-        elseif inst:IsA("BoxHandleAdornment") or inst:IsA("SphereHandleAdornment") or inst:IsA("CylinderHandleAdornment") or inst:IsA("ConeHandleAdornment") or inst:IsA("LineHandleAdornment") then
-            saveOriginal(inst, "Color3")
-            inst.Color3 = c1
-            changed = true
-        elseif inst:IsA("Decal") or inst:IsA("Texture") then
-            if not isCharacterPartToSkip(inst) then
-                saveOriginal(inst, "Color3")
-                inst.Color3 = c1
-                changed = true
-            end
-        elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-            if inst:FindFirstAncestorOfClass("BillboardGui") or inst:FindFirstAncestorOfClass("SurfaceGui") then
-                saveOriginal(inst, "ImageColor3")
-                inst.ImageColor3 = c1
-                changed = true
-            end
-        elseif inst:IsA("Frame") then
-            if inst:FindFirstAncestorOfClass("BillboardGui") or inst:FindFirstAncestorOfClass("SurfaceGui") then
-                saveOriginal(inst, "BackgroundColor3")
-                inst.BackgroundColor3 = c1
-                changed = true
-            end
-        elseif inst:IsA("MeshPart") and not isToolPart and not isCharacterPartToSkip(inst) then
-            saveOriginal(inst, "Color")
-            saveOriginal(inst, "TextureID")
-            inst.TextureID = ""
-            inst.Color = c1
-            changed = true
-        elseif inst:IsA("BasePart") and not isToolPart and not isCharacterPartToSkip(inst) then
-            saveOriginal(inst, "Color")
-            inst.Color = c1
-            changed = true
-        elseif inst:IsA("SpecialMesh") and not isToolPart and not isCharacterPartToSkip(inst) then
-            saveOriginal(inst, "VertexColor")
-            saveOriginal(inst, "TextureId")
-            inst.TextureId = ""
-            inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
-            changed = true
-        elseif inst:IsA("SurfaceAppearance") and not isToolPart and not isCharacterPartToSkip(inst) then
-            saveOriginal(inst, "Parent")
-            pcall(function() inst.Parent = nil end)
-            changed = true
-        end
-    end
-
-    if Config.RecolorTools and isToolPart then
-        if inst:IsA("BasePart") then
-            saveOriginal(inst, "Color")
-            inst.Color = c1
-            changed = true
-        elseif inst:IsA("SpecialMesh") then
-            saveOriginal(inst, "VertexColor")
-            inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B)
-            changed = true
-        elseif inst:IsA("Decal") or inst:IsA("Texture") then
-            saveOriginal(inst, "Color3")
-            inst.Color3 = c1
-            changed = true
-        elseif inst:IsA("SurfaceAppearance") then
-            pcall(function()
-                saveOriginal(inst, "Color")
-                inst.Color = c1
-                changed = true
-            end)
-        end
-    end
-
-    if changed then
-        TrackedInstances[inst] = { isTool = isToolPart, cat = cat }
+        end)
+    elseif cls == "Smoke" then
+        backup(inst, { "Color" })
+        pcall(function()
+            inst.Color = c1:Lerp(c2, 0.4)
+        end)
+    elseif cls == "Sparkles" then
+        backup(inst, { "SparkleColor" })
+        pcall(function()
+            inst.SparkleColor = c2
+        end)
     end
 end
 
-local function getLocalTool(inst)
-    local char = LocalPlayer.Character
-    if not char then return nil end
-    local tool = inst:FindFirstAncestorOfClass("Tool")
-    if tool and tool:IsDescendantOf(char) then
-        return tool
-    end
-    return nil
-end
-
-local function applyToContainerDescendants(container, cat)
-    if not Config.Enabled or not container or not container.Parent then return end
-    for _, d in ipairs(container:GetDescendants()) do
-        applyToInstance(d, false, cat)
-    end
-end
-
-local function applyToExisting()
-    if not Config.Enabled then return end
+local function scanAndApplySkills()
+    if not (State.enabled and State.modSkills) then return end
+    local c1, c2, core = getThemeColors()
     local char = LocalPlayer.Character
     if char then
-        local equippedTool = char:FindFirstChildOfClass("Tool")
-        local charCat = getCategoryForTool(equippedTool)
-        for _, desc in ipairs(char:GetDescendants()) do
-            local tool = getLocalTool(desc)
-            local cat = tool and getCategoryForTool(tool) or charCat
-            applyToInstance(desc, tool ~= nil, cat)
+        for _, inst in ipairs(char:GetDescendants()) do
+            styleVfxInstance(inst, c1, c2, core, true)
         end
     end
-    for container, _ in pairs(OwnedContainers) do
-        if container and container.Parent then
-            local equippedTool = char and char:FindFirstChildOfClass("Tool")
-            local cat = getCategoryForTool(equippedTool)
-            applyToContainerDescendants(container, cat)
+    local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if bp then
+        for _, inst in ipairs(bp:GetDescendants()) do
+            styleVfxInstance(inst, c1, c2, core, true)
         end
     end
-    for inst, info in pairs(TrackedInstances) do
-        if inst and inst.Parent then
-            local cat = Config.PerCategory and info.cat or "Chung"
-            info.cat = cat
-            applyToInstance(inst, info.isTool, cat)
+    -- Quét các container hiệu ứng chiêu thường gặp trong Blox Fruits
+    local targets = { workspace:FindFirstChild("_WorldOrigin"), workspace:FindFirstChild("Enemies") }
+    for _, folder in ipairs(targets) do
+        if folder then
+            for _, inst in ipairs(folder:GetDescendants()) do
+                local cls = inst.ClassName
+                if cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "PointLight" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" then
+                    styleVfxInstance(inst, c1, c2, core, false)
+                end
+            end
+        end
+    end
+end
+
+-- =====================================================================
+--  ENGINE 2: MOD TẤT CẢ VŨ KHÍ (Kiếm, Súng, Fighting Style, Trái)
+-- =====================================================================
+local function addWeaponTrailAndGlow(tool, c1, c2)
+    if not tool or not tool.Parent then return end
+    local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+    if not handle or not handle:IsA("BasePart") then return end
+
+    -- Trail trang trí khi vung vũ khí
+    if State.weaponTrail and not handle:FindFirstChild("KatoSkin_WepTrail") then
+        local halfY = math.max(handle.Size.Y * 0.45, 0.8)
+        local a0 = registerCreated(newInst("Attachment", { Name = "KatoSkin_WepA0", Position = Vector3.new(0, halfY, 0) }, handle))
+        local a1 = registerCreated(newInst("Attachment", { Name = "KatoSkin_WepA1", Position = Vector3.new(0, -halfY, 0) }, handle))
+        registerCreated(newInst("Trail", {
+            Name = "KatoSkin_WepTrail",
+            Attachment0 = a0,
+            Attachment1 = a1,
+            Color = makeColorSeq(c1, c2),
+            LightEmission = 0.95,
+            Lifetime = 0.28,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.12),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+            WidthScale = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(1, 0),
+            }),
+            FaceCamera = true,
+        }, handle))
+    end
+
+    if State.weaponGlow and not handle:FindFirstChild("KatoSkin_WepLight") then
+        registerCreated(newInst("PointLight", {
+            Name = "KatoSkin_WepLight",
+            Color = c1,
+            Brightness = 2.0,
+            Range = 10,
+            Shadows = false,
+        }, handle))
+    end
+end
+
+local function styleTool(tool, c1, c2, core)
+    if not tool or not tool:IsA("Tool") then return end
+    local matName = WEAPON_MATERIALS[State.weaponMatIdx] or "Neon"
+    local matEnum = Enum.Material[matName] or Enum.Material.Neon
+    local strength = math.clamp(State.weaponTintStrength or 0.8, 0.1, 1)
+
+    for idx, inst in ipairs(tool:GetDescendants()) do
+        if isOurCreated(inst) then
+            if inst.ClassName == "Trail" then
+                pcall(function() inst.Color = makeColorSeq(c1, c2) end)
+            elseif inst.ClassName == "PointLight" then
+                pcall(function() inst.Color = c1 end)
+            end
+        elseif inst:IsA("BasePart") then
+            backup(inst, { "Color", "Material", "Reflectance" })
+            local origCol = (Orig[inst] and Orig[inst].Color) or inst.Color
+            local targetCol = (idx % 2 == 0) and c2 or c1
+            pcall(function()
+                inst.Color = origCol:Lerp(targetCol, strength)
+                inst.Material = matEnum
+                if matEnum == Enum.Material.Glass or matEnum == Enum.Material.Foil then
+                    inst.Reflectance = 0.35
+                end
+            end)
+        elseif inst:IsA("SpecialMesh") then
+            backup(inst, { "VertexColor" })
+            pcall(function()
+                inst.VertexColor = Vector3.new(c1.R, c1.G, c1.B) * 1.25
+            end)
+        elseif inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("PointLight") or inst:IsA("Fire") or inst:IsA("Sparkles") then
+            styleVfxInstance(inst, c1, c2, core, true)
+        end
+    end
+    addWeaponTrailAndGlow(tool, c1, c2)
+end
+
+local function applyAllWeapons()
+    if not (State.enabled and State.modWeapons) then return end
+    local c1, c2, core = getThemeColors()
+    local char = LocalPlayer.Character
+    if char then
+        for _, child in ipairs(char:GetChildren()) do
+            if child:IsA("Tool") then styleTool(child, c1, c2, core) end
+        end
+    end
+    local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if bp then
+        for _, child in ipairs(bp:GetChildren()) do
+            if child:IsA("Tool") then styleTool(child, c1, c2, core) end
+        end
+    end
+end
+
+-- =====================================================================
+--  ENGINE 3: MOD NGOẠI HÌNH NHÂN VẬT & AURA
+-- =====================================================================
+local auraRefs = {
+    ringPart = nil,
+    haloPart = nil,
+    light = nil,
+    emitterA = nil,
+    emitterB = nil,
+    highlight = nil,
+    angle = 0,
+}
+
+local function clearAura()
+    for _, key in ipairs({ "ringPart", "haloPart", "light", "emitterA", "emitterB", "highlight" }) do
+        local obj = auraRefs[key]
+        auraRefs[key] = nil
+        if obj then pcall(function() obj:Destroy() end) end
+    end
+end
+
+local function applyCharacterStyle()
+    local char = LocalPlayer.Character
+    if not char or not (State.enabled and State.modCharacter) then return end
+    local c1, c2 = getThemeColors()
+    local styleName = CHAR_STYLES[State.charStyleIdx] or "Viền sáng"
+    local strength = math.clamp(State.charTintStrength or 0.45, 0.05, 1)
+
+    if styleName ~= "Giữ gốc" then
+        for _, inst in ipairs(char:GetDescendants()) do
+            if not isOurCreated(inst) and not inst:FindFirstAncestorOfClass("Tool") then
+                if inst:IsA("BasePart") and inst.Name ~= "HumanoidRootPart" then
+                    backup(inst, { "Color", "Material", "Reflectance", "Transparency" })
+                    local origCol = (Orig[inst] and Orig[inst].Color) or inst.Color
+                    pcall(function()
+                        if styleName == "Viền sáng" then
+                            inst.Color = origCol:Lerp(c1, strength * 0.65)
+                        elseif styleName == "Kim loại bóng" then
+                            inst.Color = origCol:Lerp(c1, strength)
+                            inst.Material = Enum.Material.Metal
+                            inst.Reflectance = 0.45
+                        elseif styleName == "Pha lê kính" then
+                            inst.Color = origCol:Lerp(c1, strength)
+                            inst.Material = Enum.Material.Glass
+                            inst.Reflectance = 0.35
+                        elseif styleName == "Neon năng lượng" then
+                            inst.Color = origCol:Lerp(c2, math.clamp(strength + 0.2, 0.2, 1))
+                            inst.Material = Enum.Material.Neon
+                        end
+                    end)
+                end
+            end
+        end
+    end
+
+    if State.charHighlight then
+        local hl = auraRefs.highlight
+        if not hl or not hl.Parent then
+            hl = registerCreated(newInst("Highlight", {
+                Name = "KatoSkin_CharHighlight",
+                Adornee = char,
+                DepthMode = Enum.HighlightDepthMode.Occluded,
+                FillColor = c1,
+                OutlineColor = c2,
+                FillTransparency = State.charOutlineOnly and 1 or 0.72,
+                OutlineTransparency = 0.05,
+            }, char))
+            auraRefs.highlight = hl
         else
-            TrackedInstances[inst] = nil
+            hl.Adornee = char
+            hl.FillColor = c1
+            hl.OutlineColor = c2
+            hl.FillTransparency = State.charOutlineOnly and 1 or 0.72
         end
+    elseif auraRefs.highlight then
+        pcall(function() auraRefs.highlight:Destroy() end)
+        auraRefs.highlight = nil
     end
 end
 
-local Connections = {}
-
-local function hookCharacter(char)
-    if not char then return end
-    table.insert(Connections, char.DescendantAdded:Connect(function(desc)
-        if not Config.Enabled then return end
-        task.defer(function()
-            if not desc or not desc.Parent then return end
-            local tool = getLocalTool(desc)
-            local cat = getCategoryForTool(tool or char:FindFirstChildOfClass("Tool"))
-            applyToInstance(desc, tool ~= nil, cat)
-        end)
-    end))
-    table.insert(Connections, char.ChildAdded:Connect(function(child)
-        if Config.Enabled and child:IsA("Tool") then
-            task.defer(applyToExisting)
-        end
-    end))
+local function makeSafeDecorPart(name, size, shape, color, mat, transparency, parent)
+    local p = registerCreated(newInst("Part", {
+        Name = name,
+        Size = size,
+        Shape = shape or Enum.PartType.Block,
+        Color = color,
+        Material = mat or Enum.Material.Neon,
+        Transparency = transparency or 0.35,
+        CanCollide = false,
+        CanTouch = false,
+        CanQuery = false,
+        Massless = true,
+        CastShadow = false,
+        Anchored = false,
+    }, parent))
+    return p
 end
 
-if LocalPlayer.Character then hookCharacter(LocalPlayer.Character) end
-table.insert(Connections, LocalPlayer.CharacterAdded:Connect(hookCharacter))
+local function applyAura()
+    clearAura()
+    local char = LocalPlayer.Character
+    if not char or not (State.enabled and State.modAura) then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
 
-local function handleWorkspaceAdded(desc)
-    if not Config.Enabled then return end
-    task.defer(function()
-        if not Config.Enabled or not desc or not desc.Parent then return end
-        local container = getRootContainer(desc)
-        local wasOwned = container and OwnedContainers[container]
-        if isOwnedByLocalPlayer(desc) then
-            local tool = getLocalTool(desc)
-            local char = LocalPlayer.Character
-            local cat = getCategoryForTool(tool or (char and char:FindFirstChildOfClass("Tool")))
-            applyToInstance(desc, tool ~= nil, cat)
-            if container and not wasOwned and OwnedContainers[container] then
-                applyToContainerDescendants(container, cat)
-            end
-        end
-    end)
-end
+    local c1, c2, core = getThemeColors()
+    local intensity = math.clamp(State.auraIntensity or 1, 0.2, 2.0)
+    local style = AURA_STYLES[State.auraStyleIdx] or "Hào quang"
 
-table.insert(Connections, Workspace.DescendantAdded:Connect(handleWorkspaceAdded))
-if Workspace.CurrentCamera then
-    table.insert(Connections, Workspace.CurrentCamera.DescendantAdded:Connect(handleWorkspaceAdded))
-end
-
-table.insert(Connections, LocalPlayer.OnTeleport:Connect(function()
-    queueAutoLoad()
-end))
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = GUI_NAME
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-
-local ok = pcall(function() ScreenGui.Parent = CoreGui end)
-if not ok then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
-
-local Main = Instance.new("Frame", ScreenGui)
-Main.Size = UDim2.new(0, 360, 0, 520)
-Main.Position = UDim2.new(0.5, -180, 0.5, -260)
-Main.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-Main.BorderSizePixel = 0
-Main.Active = true
-Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
-local stroke = Instance.new("UIStroke", Main)
-stroke.Color = Color3.fromRGB(55, 60, 75)
-stroke.Thickness = 1.2
-
-local ToggleBubble = Instance.new("TextButton", ScreenGui)
-ToggleBubble.Size = UDim2.new(0, 44, 0, 44)
-ToggleBubble.Position = UDim2.new(0, 20, 0.5, -22)
-ToggleBubble.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
-ToggleBubble.Text = "UI"
-ToggleBubble.TextColor3 = Color3.fromRGB(240, 242, 248)
-ToggleBubble.Font = Enum.Font.GothamBold
-ToggleBubble.TextSize = 13
-ToggleBubble.AutoButtonColor = false
-ToggleBubble.Active = true
-Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
-local bubbleStroke = Instance.new("UIStroke", ToggleBubble)
-bubbleStroke.Color = Config.Enabled and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
-bubbleStroke.Thickness = 2
-
-do
-    local dragging = false
-    local dragStart, startPos, moved = nil, nil, false
-
-    ToggleBubble.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            moved = false
-            dragStart = input.Position
-            startPos = ToggleBubble.Position
-        end
-    end)
-
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            if delta.Magnitude > 5 then
-                moved = true
-            end
-            ToggleBubble.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end))
-
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            dragging = false
-            if not moved then
-                Main.Visible = not Main.Visible
-            end
-        end
-    end))
-end
-
-local TopBar = Instance.new("Frame", Main)
-TopBar.Size = UDim2.new(1, 0, 0, 38)
-TopBar.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
-TopBar.BorderSizePixel = 0
-TopBar.Active = true
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
-
-local Title = Instance.new("TextLabel", TopBar)
-Title.Size = UDim2.new(1, -80, 1, 0)
-Title.Position = UDim2.new(0, 12, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "Skin & VFX Mod [N | M]"
-Title.TextColor3 = Color3.fromRGB(240, 242, 248)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 13
-Title.TextXAlignment = Enum.TextXAlignment.Left
-
-local MinBtn = Instance.new("TextButton", TopBar)
-MinBtn.Size = UDim2.new(0, 28, 0, 24)
-MinBtn.Position = UDim2.new(1, -64, 0.5, -12)
-MinBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 64)
-MinBtn.Text = "-"
-MinBtn.TextColor3 = Color3.new(1, 1, 1)
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.TextSize = 14
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
-
-local CloseBtn = Instance.new("TextButton", TopBar)
-CloseBtn.Size = UDim2.new(0, 28, 0, 24)
-CloseBtn.Position = UDim2.new(1, -32, 0.5, -12)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 65)
-CloseBtn.Text = "X"
-CloseBtn.TextColor3 = Color3.new(1, 1, 1)
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 12
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
-
-do
-    local dragging = false
-    local dragStart, startPos = nil, nil
-
-    TopBar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPos = Main.Position
-        end
-    end)
-
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end))
-
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            dragging = false
-        end
-    end))
-end
-
-local Body = Instance.new("ScrollingFrame", Main)
-Body.Size = UDim2.new(1, -16, 1, -48)
-Body.Position = UDim2.new(0, 8, 0, 44)
-Body.BackgroundTransparency = 1
-Body.BorderSizePixel = 0
-Body.Active = true
-Body.ScrollBarThickness = 4
-Body.CanvasSize = UDim2.new(0, 0, 0, 0)
-Body.AutomaticCanvasSize = Enum.AutomaticSize.Y
-
-local Layout = Instance.new("UIListLayout", Body)
-Layout.Padding = UDim.new(0, 8)
-Layout.SortOrder = Enum.SortOrder.LayoutOrder
-
-local function createToggle(text, defaultVal, callback)
-    local Row = Instance.new("Frame", Body)
-    Row.Size = UDim2.new(1, -6, 0, 32)
-    Row.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
-    Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 8)
-
-    local Lbl = Instance.new("TextLabel", Row)
-    Lbl.Size = UDim2.new(1, -66, 1, 0)
-    Lbl.Position = UDim2.new(0, 10, 0, 0)
-    Lbl.BackgroundTransparency = 1
-    Lbl.Text = text
-    Lbl.TextColor3 = Color3.fromRGB(225, 230, 240)
-    Lbl.Font = Enum.Font.GothamMedium
-    Lbl.TextSize = 12
-    Lbl.TextXAlignment = Enum.TextXAlignment.Left
-
-    local Btn = Instance.new("TextButton", Row)
-    Btn.Size = UDim2.new(0, 50, 0, 22)
-    Btn.Position = UDim2.new(1, -58, 0.5, -11)
-    Btn.Text = defaultVal and "ON" or "OFF"
-    Btn.BackgroundColor3 = defaultVal and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(70, 75, 90)
-    Btn.TextColor3 = Color3.new(1, 1, 1)
-    Btn.Font = Enum.Font.GothamBold
-    Btn.TextSize = 11
-    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
-
-    local state = defaultVal
-    Btn.MouseButton1Click:Connect(function()
-        state = not state
-        Btn.Text = state and "ON" or "OFF"
-        Btn.BackgroundColor3 = state and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(70, 75, 90)
-        callback(state)
-    end)
-    return {
-        Set = function(v)
-            state = v
-            Btn.Text = v and "ON" or "OFF"
-            Btn.BackgroundColor3 = v and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(70, 75, 90)
-        end
-    }
-end
-
-local MainToggle = createToggle("Bật Mod Hiển Thị [M]", Config.Enabled, function(v)
-    Config.Enabled = v
-    bubbleStroke.Color = v and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
-    saveConfigToFile()
-    if v then applyToExisting() else restoreAll() end
-end)
-
-table.insert(Connections, UserInputService.InputBegan:Connect(function(input)
-    if UserInputService:GetFocusedTextBox() then return end
-    if input.KeyCode == Config.ToggleKey then
-        Main.Visible = not Main.Visible
-    elseif input.KeyCode == Config.EnabledKey then
-        Config.Enabled = not Config.Enabled
-        MainToggle.Set(Config.Enabled)
-        bubbleStroke.Color = Config.Enabled and Color3.fromRGB(45, 175, 95) or Color3.fromRGB(65, 115, 225)
-        saveConfigToFile()
-        if Config.Enabled then applyToExisting() else restoreAll() end
+    -- Aura ánh sáng lõi
+    if State.auraLight then
+        auraRefs.light = registerCreated(newInst("PointLight", {
+            Name = "KatoSkin_AuraLight",
+            Color = c1,
+            Brightness = 1.6 * intensity,
+            Range = 14 + 4 * intensity,
+            Shadows = false,
+        }, hrp))
     end
-end))
 
-createToggle("Màu riêng theo loại (Sword/Gun/Melee/Fruit)", Config.PerCategory, function(v)
-    Config.PerCategory = v
-    saveConfigToFile()
-    if Config.Enabled then applyToExisting() end
-end)
+    -- Vòng năng lượng dưới chân
+    if State.auraFloorRing and style ~= "Tối giản" then
+        local ring = makeSafeDecorPart(
+            "KatoSkin_FloorRing",
+            Vector3.new(0.12, 6.2 + intensity * 1.1, 6.2 + intensity * 1.1),
+            Enum.PartType.Cylinder,
+            c1,
+            Enum.Material.ForceField,
+            0.28,
+            char
+        )
+        local weld = registerCreated(newInst("Weld", {
+            Name = "KatoSkin_FloorWeld",
+            Part0 = hrp,
+            Part1 = ring,
+            C0 = CFrame.new(0, -2.65, 0) * CFrame.Angles(0, 0, math.rad(90)),
+        }, ring))
+        auraRefs.ringPart = ring
+        ring:SetAttribute("KatoBaseWeld", true)
+        local _ = weld
+    end
 
-createToggle("Chọn nhiều màu (Kết hợp không giới hạn)", Config.MultiColor, function(v)
-    Config.MultiColor = v
-    saveConfigToFile()
-    if Config.Enabled then applyToExisting() end
-end)
+    -- Vòng hào quang trên đầu
+    if State.auraHalo and (style == "Thiên thần" or style == "Hào quang" or style == "Hắc hỏa") then
+        local head = char:FindFirstChild("Head") or hrp
+        local halo = makeSafeDecorPart(
+            "KatoSkin_Halo",
+            Vector3.new(0.12, 2.6, 2.6),
+            Enum.PartType.Cylinder,
+            c2,
+            Enum.Material.Neon,
+            0.30,
+            char
+        )
+        registerCreated(newInst("Weld", {
+            Name = "KatoSkin_HaloWeld",
+            Part0 = head,
+            Part1 = halo,
+            C0 = CFrame.new(0, 1.55, 0) * CFrame.Angles(0, 0, math.rad(90)),
+        }, halo))
+        auraRefs.haloPart = halo
+    end
 
-createToggle("Đổi màu Vũ khí / Kiếm", Config.RecolorTools, function(v)
-    Config.RecolorTools = v
-    saveConfigToFile()
-    if Config.Enabled then applyToExisting() end
-end)
+    -- Hạt năng lượng bốc lên quanh thân
+    local rateBase = (style == "Tối giản" and 12) or (style == "Bão điện" and 32) or (style == "Hắc hỏa" and 36) or 26
+    auraRefs.emitterA = registerCreated(newInst("ParticleEmitter", {
+        Name = "KatoSkin_AuraParticlesA",
+        Color = makeColorSeq(c1, c2, core),
+        LightEmission = 0.95,
+        Brightness = 1.6 * intensity,
+        Rate = math.floor(rateBase * intensity),
+        Lifetime = NumberRange.new(0.45, 0.95),
+        Speed = NumberRange.new(1.8, 4.2),
+        SpreadAngle = Vector2.new(35, 35),
+        Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.35 * intensity),
+            NumberSequenceKeypoint.new(0.6, 0.22 * intensity),
+            NumberSequenceKeypoint.new(1, 0),
+        }),
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Acceleration = Vector3.new(0, (style == "Bão điện") and 1 or 6, 0),
+        RotSpeed = NumberRange.new(-90, 90),
+        LockedToPart = false,
+    }, hrp))
 
-createToggle("Đổi màu Hiệu ứng Chiêu (VFX)", Config.RecolorVFX, function(v)
-    Config.RecolorVFX = v
-    saveConfigToFile()
-    if Config.Enabled then applyToExisting() end
-end)
+    if style == "Bão điện" or style == "Hắc hỏa" or style == "Hào quang" then
+        auraRefs.emitterB = registerCreated(newInst("ParticleEmitter", {
+            Name = "KatoSkin_AuraParticlesB",
+            Color = makeColorSeq(c2, core),
+            LightEmission = 1,
+            Brightness = 2.1 * intensity,
+            Rate = math.floor(14 * intensity),
+            Lifetime = NumberRange.new(0.25, 0.55),
+            Speed = NumberRange.new(0.5, 2.5),
+            SpreadAngle = Vector2.new(180, 180),
+            Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.16 * intensity),
+                NumberSequenceKeypoint.new(1, 0),
+            }),
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.05),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+            RotSpeed = NumberRange.new(-180, 180),
+        }, hrp))
+    end
+end
 
-createToggle("Auto Load khi Hop / Đổi Server", Config.AutoLoadOnHop, function(v)
-    Config.AutoLoadOnHop = v
-    saveConfigToFile()
-end)
+local function applyAll()
+    if not alive then return end
+    restoreAll()
+    if not State.enabled then
+        State.statusText = "Đã tắt mod • Đã khôi phục đồ gốc"
+        return
+    end
+    applyCharacterStyle()
+    applyAura()
+    applyAllWeapons()
+    scanAndApplySkills()
+    local th = THEMES[State.themeIdx] or THEMES[1]
+    State.statusText = "Đang áp dụng: " .. (State.customEnabled and "Màu tùy chỉnh" or th.name)
+end
 
-local UrlWrap = Instance.new("Frame", Body)
-UrlWrap.Size = UDim2.new(1, -6, 0, 32)
-UrlWrap.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
-Instance.new("UICorner", UrlWrap).CornerRadius = UDim.new(0, 8)
+-- =====================================================================
+--  GIAO DIỆN STUDIO (DARK OBSIDIAN + CHAMPAGNE GOLD)
+-- =====================================================================
+local guiParent = (type(gethui) == "function" and gethui()) or CoreGui
+local oldGui = guiParent:FindFirstChild("KatoBFSkinGui")
+if oldGui then pcall(function() oldGui:Destroy() end) end
 
-local UrlBox = Instance.new("TextBox", UrlWrap)
-UrlBox.Size = UDim2.new(1, -16, 1, -6)
-UrlBox.Position = UDim2.new(0, 8, 0, 3)
-UrlBox.BackgroundTransparency = 1
-UrlBox.PlaceholderText = "Dán link GitHub Raw để Auto Load khi Hop..."
-UrlBox.PlaceholderColor3 = Color3.fromRGB(130, 138, 155)
-UrlBox.Text = Config.GitHubURL or ""
-UrlBox.TextColor3 = Color3.fromRGB(225, 230, 240)
-UrlBox.Font = Enum.Font.Gotham
-UrlBox.TextSize = 11
-UrlBox.ClearTextOnFocus = false
-UrlBox.TextXAlignment = Enum.TextXAlignment.Left
+local screenGui = newInst("ScreenGui", {
+    Name = "KatoBFSkinGui",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    IgnoreGuiInset = true,
+}, guiParent)
 
-UrlBox.FocusLost:Connect(function()
-    Config.GitHubURL = UrlBox.Text
-    saveConfigToFile()
-end)
+local main = newInst("Frame", {
+    Name = "Main",
+    Size = UDim2.fromOffset(CONFIG.UI_WIDTH, CONFIG.UI_HEIGHT),
+    Position = UDim2.new(0.5, -CONFIG.UI_WIDTH / 2, 0.5, -CONFIG.UI_HEIGHT / 2),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+}, screenGui)
+newInst("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
+newInst("UIStroke", { Color = C.goldDark, Thickness = 1.2, Transparency = 0.25 }, main)
 
-local SelectedCategory = "Chung"
-local EditingTarget = "Primary"
+-- Header kéo thả
+local header = newInst("Frame", {
+    Size = UDim2.new(1, 0, 0, 50),
+    BackgroundColor3 = C.panel,
+    BorderSizePixel = 0,
+}, main)
+newInst("UICorner", { CornerRadius = UDim.new(0, 14) }, header)
+newInst("Frame", { Position = UDim2.new(0, 0, 1, -14), Size = UDim2.new(1, 0, 0, 14), BackgroundColor3 = C.panel, BorderSizePixel = 0 }, header)
 
-local TabRow = Instance.new("Frame", Body)
-TabRow.Size = UDim2.new(1, -6, 0, 30)
-TabRow.BackgroundTransparency = 1
-local TabLayout = Instance.new("UIListLayout", TabRow)
-TabLayout.FillDirection = Enum.FillDirection.Horizontal
-TabLayout.Padding = UDim.new(0, 4)
+newInst("TextLabel", {
+    Position = UDim2.fromOffset(16, 8),
+    Size = UDim2.fromOffset(250, 20),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamBlack,
+    TextSize = 15,
+    TextColor3 = C.gold,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "KATO SKIN  •  BLOX FRUITS",
+}, header)
 
-local TabButtons = {}
-local PresetButtons = {}
-local GradToggle
-local Sliders = {}
+local lblSubHeader = newInst("TextLabel", {
+    Position = UDim2.fromOffset(16, 27),
+    Size = UDim2.fromOffset(280, 16),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
+    TextColor3 = C.sub,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = State.statusText,
+}, header)
 
-local TargetFrame = Instance.new("Frame", Body)
-TargetFrame.Size = UDim2.new(1, -6, 0, 32)
-TargetFrame.BackgroundTransparency = 1
-
-local function makeTargetBtn(text, posX)
-    local b = Instance.new("TextButton", TargetFrame)
-    b.Size = UDim2.new(0.48, 0, 1, 0)
-    b.Position = UDim2.new(posX, 0, 0, 0)
-    b.Text = text
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 12
-    b.TextColor3 = Color3.new(1, 1, 1)
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+local function makeBtn(parent, txt, pos, size, bg, cb, ts, tc)
+    local b = newInst("TextButton", {
+        Position = pos,
+        Size = size,
+        BackgroundColor3 = bg,
+        BorderSizePixel = 0,
+        AutoButtonColor = true,
+        Font = Enum.Font.GothamBold,
+        TextSize = ts or 11,
+        TextColor3 = tc or C.text,
+        Text = txt,
+    }, parent)
+    newInst("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+    newInst("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.45 }, b)
+    if cb then track(b.MouseButton1Click:Connect(cb)) end
     return b
 end
 
-local BtnPrimary = makeTargetBtn("Chỉnh Màu Chính", 0)
-local BtnSecondary = makeTargetBtn("Chỉnh Màu Phụ", 0.52)
+local btnMaster = makeBtn(header, "ĐANG BẬT", UDim2.new(1, -148, 0, 11), UDim2.fromOffset(80, 28), C.on, nil, 10, Color3.new(1, 1, 1))
+local btnMin = makeBtn(header, "—", UDim2.new(1, -62, 0, 11), UDim2.fromOffset(26, 28), C.row, nil, 13, C.text)
+local btnClose = makeBtn(header, "✕", UDim2.new(1, -32, 0, 11), UDim2.fromOffset(24, 28), C.danger, nil, 11, Color3.new(1, 1, 1))
 
-local PreviewBox = Instance.new("Frame", Body)
-PreviewBox.Size = UDim2.new(1, -6, 0, 24)
-PreviewBox.BackgroundColor3 = Color3.new(1, 1, 1)
-Instance.new("UICorner", PreviewBox).CornerRadius = UDim.new(0, 6)
-local PreviewGrad = Instance.new("UIGradient", PreviewBox)
+-- Nút nổi khi thu gọn
+local miniPill = makeBtn(screenGui, "KATO SKIN  [Mở]", UDim2.new(0, 20, 0.5, -18), UDim2.fromOffset(128, 34), C.panel, nil, 11, C.gold)
+miniPill.Visible = false
 
-local function isPresetSelected(prof, name)
-    for _, n in ipairs(prof.SelectedPresets) do
-        if n == name then return true end
-    end
-    return false
+-- Drag cho header
+do
+    local dragging, dragStart, startPos = false, nil, nil
+    track(header.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = inp.Position
+            startPos = main.Position
+        end
+    end))
+    track(UserInputService.InputChanged:Connect(function(inp)
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local delta = inp.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end))
+    track(UserInputService.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
 end
+
+-- Thanh Tab
+local tabBar = newInst("Frame", {
+    Position = UDim2.fromOffset(12, 58),
+    Size = UDim2.new(1, -24, 0, 34),
+    BackgroundColor3 = C.panel,
+    BorderSizePixel = 0,
+}, main)
+newInst("UICorner", { CornerRadius = UDim.new(0, 9) }, tabBar)
+newInst("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.5 }, tabBar)
+
+local contentArea = newInst("Frame", {
+    Position = UDim2.fromOffset(12, 100),
+    Size = UDim2.new(1, -24, 1, -154),
+    BackgroundTransparency = 1,
+}, main)
+
+local function makeScrollPage()
+    local sf = newInst("ScrollingFrame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = C.goldDark,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Visible = false,
+    }, contentArea)
+    newInst("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, sf)
+    return sf
+end
+
+local pageThemes = makeScrollPage()
+local pageChar = makeScrollPage()
+local pageWep = makeScrollPage()
+local pageCustom = makeScrollPage()
+
+local pages = {
+    { id = "Themes", label = "Chủ đề", frame = pageThemes },
+    { id = "Char", label = "Nhân vật & Aura", frame = pageChar },
+    { id = "Wep", label = "Vũ khí & Chiêu", frame = pageWep },
+    { id = "Custom", label = "Màu riêng", frame = pageCustom },
+}
+local tabBtns = {}
+
+local function selectTab(id)
+    for _, t in ipairs(pages) do
+        t.frame.Visible = (t.id == id)
+        local b = tabBtns[t.id]
+        if b then
+            b.BackgroundColor3 = (t.id == id) and C.goldDark or C.panel
+            b.TextColor3 = (t.id == id) and C.gold or C.sub
+        end
+    end
+end
+
+for i, t in ipairs(pages) do
+    local w = (CONFIG.UI_WIDTH - 24 - 16) / #pages
+    local b = makeBtn(tabBar, t.label, UDim2.fromOffset(4 + (i - 1) * (w + 2), 4), UDim2.fromOffset(w, 26), C.panel, function()
+        selectTab(t.id)
+    end, 11, C.sub)
+    tabBtns[t.id] = b
+end
+
+-- Helpers UI
+local function makeCard(parent, title, h, order)
+    local card = newInst("Frame", {
+        Size = UDim2.new(1, -6, 0, h),
+        BackgroundColor3 = C.card,
+        BorderSizePixel = 0,
+        LayoutOrder = order or 1,
+    }, parent)
+    newInst("UICorner", { CornerRadius = UDim.new(0, 11) }, card)
+    newInst("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.45 }, card)
+    newInst("TextLabel", {
+        Position = UDim2.fromOffset(12, 8),
+        Size = UDim2.new(1, -24, 0, 18),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 11,
+        TextColor3 = C.gold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = title,
+    }, card)
+    return card
+end
+
+local switchRefs = {}
+local function makeSwitch(parent, label, y, stateKey, onToggle)
+    local row = newInst("Frame", {
+        Position = UDim2.fromOffset(10, y),
+        Size = UDim2.new(1, -20, 0, 32),
+        BackgroundColor3 = C.row,
+        BorderSizePixel = 0,
+    }, parent)
+    newInst("UICorner", { CornerRadius = UDim.new(0, 8) }, row)
+    newInst("TextLabel", {
+        Position = UDim2.fromOffset(12, 0),
+        Size = UDim2.new(1, -76, 1, 0),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = label,
+    }, row)
+    local pill = newInst("TextButton", {
+        Position = UDim2.new(1, -54, 0.5, -10),
+        Size = UDim2.fromOffset(44, 20),
+        BackgroundColor3 = C.off,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Text = "",
+    }, row)
+    newInst("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+    local knob = newInst("Frame", {
+        Position = UDim2.fromOffset(3, 3),
+        Size = UDim2.fromOffset(14, 14),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0,
+    }, pill)
+    newInst("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+    switchRefs[stateKey] = { pill = pill, knob = knob }
+    track(pill.MouseButton1Click:Connect(function()
+        State[stateKey] = not State[stateKey]
+        if onToggle then onToggle() else applyAll() end
+    end))
+end
+
+local stepperRefs = {}
+local function makeStepper(parent, label, y, getVal, setVal, step, lo, hi, fmt)
+    local row = newInst("Frame", {
+        Position = UDim2.fromOffset(10, y),
+        Size = UDim2.new(1, -20, 0, 32),
+        BackgroundColor3 = C.row,
+        BorderSizePixel = 0,
+    }, parent)
+    newInst("UICorner", { CornerRadius = UDim.new(0, 8) }, row)
+    newInst("TextLabel", {
+        Position = UDim2.fromOffset(12, 0),
+        Size = UDim2.new(1, -168, 1, 0),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = label,
+    }, row)
+    local valLbl = newInst("TextLabel", {
+        Position = UDim2.new(1, -110, 0, 0),
+        Size = UDim2.fromOffset(58, 32),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 12,
+        TextColor3 = C.gold,
+        Text = "",
+    }, row)
+    makeBtn(row, "−", UDim2.new(1, -148, 0, 4), UDim2.fromOffset(32, 24), C.input, function()
+        setVal(math.clamp(getVal() - step, lo, hi))
+        applyAll()
+    end, 14)
+    makeBtn(row, "+", UDim2.new(1, -44, 0, 4), UDim2.fromOffset(32, 24), C.input, function()
+        setVal(math.clamp(getVal() + step, lo, hi))
+        applyAll()
+    end, 14)
+    table.insert(stepperRefs, { lbl = valLbl, get = getVal, fmt = fmt })
+end
+
+-- ===== TAB 1: CHỦ ĐỀ SKIN =====
+local cardThemeGrid = makeCard(pageThemes, "CHỌN CHỦ ĐỀ SKIN (ÁP DỤNG TOÀN BỘ)", 224, 1)
+local themeBtns = {}
+for i, th in ipairs(THEMES) do
+    local col = (i - 1) % 2
+    local row = math.floor((i - 1) / 2)
+    local bw = 204
+    local bx = 12 + col * (bw + 8)
+    local by = 34 + row * 46
+    local b = makeBtn(cardThemeGrid, "", UDim2.fromOffset(bx, by), UDim2.fromOffset(bw, 40), C.row, function()
+        State.customEnabled = false
+        State.themeIdx = i
+        applyAll()
+    end, 11, C.text)
+    newInst("Frame", {
+        Position = UDim2.fromOffset(8, 8),
+        Size = UDim2.fromOffset(10, 24),
+        BackgroundColor3 = th.primary,
+        BorderSizePixel = 0,
+    }, b)
+    newInst("Frame", {
+        Position = UDim2.fromOffset(18, 8),
+        Size = UDim2.fromOffset(5, 24),
+        BackgroundColor3 = th.secondary,
+        BorderSizePixel = 0,
+    }, b)
+    newInst("TextLabel", {
+        Position = UDim2.fromOffset(30, 4),
+        Size = UDim2.new(1, -36, 0, 16),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = th.name,
+    }, b)
+    newInst("TextLabel", {
+        Position = UDim2.fromOffset(30, 20),
+        Size = UDim2.new(1, -36, 0, 14),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextColor3 = C.sub,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = th.desc,
+    }, b)
+    themeBtns[i] = b
+end
+
+local cardQuickInfo = makeCard(pageThemes, "TRẠNG THÁI & LƯU Ý AN TOÀN", 118, 2)
+newInst("TextLabel", {
+    Position = UDim2.fromOffset(12, 30),
+    Size = UDim2.new(1, -24, 0, 76),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
+    TextColor3 = C.sub,
+    TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+    Text = "• Script chạy riêng (client-side), chỉ đổi hiển thị phía bạn.\n• Tự động giữ nguyên Rig gốc, Humanoid, Size, CFrame & RemoteEvent.\n• Phím tắt ẩn/hiện menu: LeftControl.\n• Khi bấm 'Khôi phục gốc' hoặc Tắt, toàn bộ nhân vật/vũ khí/chiêu về mặc định.",
+}, cardQuickInfo)
+
+-- ===== TAB 2: NHÂN VẬT & AURA =====
+local cardCharMod = makeCard(pageChar, "NGOẠI HÌNH NHÂN VẬT", 190, 1)
+makeSwitch(cardCharMod, "Bật Mod Nhân Vật", 32, "modCharacter")
+makeSwitch(cardCharMod, "Bật Viền Highlight Nhân Vật", 70, "charHighlight")
+makeSwitch(cardCharMod, "Highlight Chỉ Viền (Trong suốt thân)", 108, "charOutlineOnly")
+local btnCharStyle = makeBtn(cardCharMod, "Kiểu: Viền sáng", UDim2.fromOffset(10, 148), UDim2.new(1, -20, 0, 30), C.goldDark, function()
+    State.charStyleIdx = (State.charStyleIdx % #CHAR_STYLES) + 1
+    applyAll()
+end, 11, C.gold)
+
+local cardAuraMod = makeCard(pageChar, "HỆ THỐNG AURA ĐA TẦNG", 224, 2)
+makeSwitch(cardAuraMod, "Bật Aura Nhân Vật", 32, "modAura")
+makeSwitch(cardAuraMod, "Vòng năng lượng dưới chân", 70, "auraFloorRing")
+makeSwitch(cardAuraMod, "Vòng hào quang trên đầu (Halo)", 108, "auraHalo")
+makeSwitch(cardAuraMod, "Ánh sáng Aura phát ra xung quanh", 146, "auraLight")
+local btnAuraStyle = makeBtn(cardAuraMod, "Kiểu Aura: Hào quang", UDim2.fromOffset(10, 184), UDim2.new(1, -20, 0, 30), C.goldDark, function()
+    State.auraStyleIdx = (State.auraStyleIdx % #AURA_STYLES) + 1
+    applyAll()
+end, 11, C.gold)
+
+local cardAuraTune = makeCard(pageChar, "CƯỜNG ĐỘ HIỂN THỊ", 108, 3)
+makeStepper(cardAuraTune, "Cường độ Aura", 30, function() return State.auraIntensity end, function(v) State.auraIntensity = v end, 0.2, 0.2, 2.0, "%.1fx")
+makeStepper(cardAuraTune, "Độ nhuộm màu thân", 68, function() return State.charTintStrength end, function(v) State.charTintStrength = v end, 0.1, 0.1, 1.0, "%.1f")
+
+-- ===== TAB 3: VŨ KHÍ & CHIÊU THỨC =====
+local cardWepMod = makeCard(pageWep, "MOD TẤT CẢ VŨ KHÍ (KIẾM / SÚNG / TRÁI / VÕ)", 224, 1)
+makeSwitch(cardWepMod, "Bật Mod Tất Cả Vũ Khí", 32, "modWeapons")
+makeSwitch(cardWepMod, "Thêm vệt sáng (Trail) khi vung chiêu", 70, "weaponTrail")
+makeSwitch(cardWepMod, "Thêm ánh sáng phát sáng cho vũ khí", 108, "weaponGlow")
+makeStepper(cardWepMod, "Độ phủ màu vũ khí", 146, function() return State.weaponTintStrength end, function(v) State.weaponTintStrength = v end, 0.1, 0.1, 1.0, "%.1f")
+local btnWepMat = makeBtn(cardWepMod, "Chất liệu: Neon", UDim2.fromOffset(10, 184), UDim2.new(1, -20, 0, 30), C.goldDark, function()
+    State.weaponMatIdx = (State.weaponMatIdx % #WEAPON_MATERIALS) + 1
+    applyAll()
+end, 11, C.gold)
+
+local cardSkillMod = makeCard(pageWep, "MOD TẤT CẢ CHIÊU THỨC (VFX)", 224, 2)
+makeSwitch(cardSkillMod, "Bật Mod Hiệu Ứng Chiêu", 32, "modSkills")
+makeSwitch(cardSkillMod, "Ưu tiên gần nhân vật (Giảm lag)", 70, "skillOnlyNearby")
+makeSwitch(cardSkillMod, "Đổi màu mọi VFX toàn map", 108, "skillRecolorAllWorld")
+makeStepper(cardSkillMod, "Bán kính quét chiêu (studs)", 146, function() return State.skillRadius end, function(v) State.skillRadius = math.floor(v) end, 15, 30, 250, "%d")
+makeStepper(cardSkillMod, "Độ rực chiêu (Brightness)", 184, function() return State.skillLightBoost end, function(v) State.skillLightBoost = v end, 0.15, 0.6, 3.0, "%.2fx")
+
+-- ===== TAB 4: MÀU TÙY CHỈNH RGB =====
+local cardCustom = makeCard(pageCustom, "TỰ PHỐI MÀU CHÍNH & MÀU PHỤ (RGB)", 332, 1)
+makeSwitch(cardCustom, "Dùng Màu Tùy Chỉnh (ghi đè chủ đề)", 32, "customEnabled")
+local previewP = newInst("Frame", { Position = UDim2.fromOffset(12, 72), Size = UDim2.fromOffset(196, 26), BackgroundColor3 = Color3.fromRGB(139, 92, 246), BorderSizePixel = 0 }, cardCustom)
+newInst("UICorner", { CornerRadius = UDim.new(0, 6) }, previewP)
+newInst("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Text = "Màu chính" }, previewP)
+
+local previewS = newInst("Frame", { Position = UDim2.fromOffset(220, 72), Size = UDim2.fromOffset(196, 26), BackgroundColor3 = Color3.fromRGB(236, 72, 153), BorderSizePixel = 0 }, cardCustom)
+newInst("UICorner", { CornerRadius = UDim.new(0, 6) }, previewS)
+newInst("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Text = "Màu phụ" }, previewS)
+
+makeStepper(cardCustom, "Chính - Đỏ (R)", 106, function() return State.customPrimary[1] end, function(v) State.customPrimary[1] = math.floor(v); State.customEnabled = true end, 15, 0, 255, "%d")
+makeStepper(cardCustom, "Chính - Lục (G)", 142, function() return State.customPrimary[2] end, function(v) State.customPrimary[2] = math.floor(v); State.customEnabled = true end, 15, 0, 255, "%d")
+makeStepper(cardCustom, "Chính - Lam (B)", 178, function() return State.customPrimary[3] end, function(v) State.customPrimary[3] = math.floor(v); State.customEnabled = true end, 15, 0, 255, "%d")
+makeStepper(cardCustom, "Phụ - Đỏ (R)", 214, function() return State.customSecondary[1] end, function(v) State.customSecondary[1] = math.floor(v); State.customEnabled = true end, 15, 0, 255, "%d")
+makeStepper(cardCustom, "Phụ - Lục (G)", 250, function() return State.customSecondary[2] end, function(v) State.customSecondary[2] = math.floor(v); State.customEnabled = true end, 15, 0, 255, "%d")
+makeStepper(cardCustom, "Phụ - Lam (B)", 286, function() return State.customSecondary[3] end, function(v) State.customSecondary[3] = math.floor(v); State.customEnabled = true end, 15, 0, 255, "%d")
+
+-- Thanh nút dưới cùng (Áp dụng / Lưu / Khôi phục)
+local footer = newInst("Frame", {
+    Position = UDim2.new(0, 12, 1, -46),
+    Size = UDim2.new(1, -24, 0, 36),
+    BackgroundTransparency = 1,
+}, main)
+
+makeBtn(footer, "Quét lại & Áp dụng", UDim2.fromOffset(0, 0), UDim2.new(0.36, -4, 1, 0), C.goldDark, function()
+    applyAll()
+end, 11, C.gold)
+
+makeBtn(footer, "Lưu cấu hình", UDim2.new(0.36, 2, 0, 0), UDim2.new(0.31, -4, 1, 0), C.accent, function()
+    saveConfig()
+end, 11, Color3.new(1, 1, 1))
+
+makeBtn(footer, "Khôi phục gốc", UDim2.new(0.67, 4, 0, 0), UDim2.new(0.33, -4, 1, 0), C.danger, function()
+    State.enabled = false
+    applyAll()
+end, 11, Color3.new(1, 1, 1))
 
 local function refreshUI()
-    local prof = Config.Profiles[SelectedCategory]
-    PreviewGrad.Color = prof.HasColor and makeColorSequence(prof) or ColorSequence.new(Color3.fromRGB(40, 44, 56))
-    local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
-    if Sliders.R then Sliders.R.Set(math.floor(c.R * 255 + 0.5)) end
-    if Sliders.G then Sliders.G.Set(math.floor(c.G * 255 + 0.5)) end
-    if Sliders.B then Sliders.B.Set(math.floor(c.B * 255 + 0.5)) end
-    if GradToggle then GradToggle.Set(prof.Gradient) end
+    if not alive then return end
+    lblSubHeader.Text = State.statusText
+    btnMaster.Text = State.enabled and "ĐANG BẬT" or "ĐANG TẮT"
+    btnMaster.BackgroundColor3 = State.enabled and C.on or C.off
 
-    for cat, btn in pairs(TabButtons) do
-        btn.BackgroundColor3 = (cat == SelectedCategory) and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
+    for i, b in ipairs(themeBtns) do
+        local isSel = (not State.customEnabled) and (State.themeIdx == i)
+        b.BackgroundColor3 = isSel and C.goldDark or C.row
+        local st = b:FindFirstChildOfClass("UIStroke")
+        if st then st.Color = isSel and C.gold or C.stroke end
     end
-    BtnPrimary.BackgroundColor3 = (EditingTarget == "Primary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
-    BtnSecondary.BackgroundColor3 = (EditingTarget == "Secondary") and Color3.fromRGB(65, 115, 225) or Color3.fromRGB(35, 39, 50)
 
-    for _, item in ipairs(PresetButtons) do
-        local selected = isPresetSelected(prof, item.Name)
-        item.Stroke.Enabled = selected
-        item.LedBar.Visible = selected
-        item.Button.BackgroundColor3 = selected and Color3.fromRGB(48, 55, 74) or Color3.fromRGB(36, 40, 52)
+    for key, ref in pairs(switchRefs) do
+        local on = State[key] and true or false
+        ref.pill.BackgroundColor3 = on and C.on or C.off
+        ref.knob.Position = on and UDim2.fromOffset(27, 3) or UDim2.fromOffset(3, 3)
+    end
+
+    for _, ref in ipairs(stepperRefs) do
+        ref.lbl.Text = ref.fmt:format(ref.get())
+    end
+
+    btnCharStyle.Text = "Kiểu nhân vật: " .. (CHAR_STYLES[State.charStyleIdx] or "Viền sáng")
+    btnAuraStyle.Text = "Kiểu Aura: " .. (AURA_STYLES[State.auraStyleIdx] or "Hào quang")
+    btnWepMat.Text = "Chất liệu vũ khí: " .. (WEAPON_MATERIALS[State.weaponMatIdx] or "Neon")
+    previewP.BackgroundColor3 = Color3.fromRGB(State.customPrimary[1], State.customPrimary[2], State.customPrimary[3])
+    previewS.BackgroundColor3 = Color3.fromRGB(State.customSecondary[1], State.customSecondary[2], State.customSecondary[3])
+end
+
+-- Wrap callbacks to refresh UI cleanly
+local origApplyAll = applyAll
+applyAll = function()
+    origApplyAll()
+    refreshUI()
+end
+
+track(btnMaster.MouseButton1Click:Connect(function()
+    State.enabled = not State.enabled
+    applyAll()
+end))
+
+track(btnMin.MouseButton1Click:Connect(function()
+    State.uiHidden = true
+    main.Visible = false
+    miniPill.Visible = true
+end))
+
+track(miniPill.MouseButton1Click:Connect(function()
+    State.uiHidden = false
+    main.Visible = true
+    miniPill.Visible = false
+end))
+
+track(UserInputService.InputBegan:Connect(function(inp, gpe)
+    if gpe then return end
+    if inp.KeyCode == CONFIG.TOGGLE_KEY then
+        State.uiHidden = not State.uiHidden
+        main.Visible = not State.uiHidden
+        miniPill.Visible = State.uiHidden
+    end
+end))
+
+-- =====================================================================
+--  TỰ ĐỘNG BẮT CHIÊU THỨC MỚI, VŨ KHÍ MỚI, RESPAWN & HIỆU ỨNG RAINBOW
+-- =====================================================================
+local function hookDescendant(inst)
+    if not alive or not State.enabled then return end
+    if isOurCreated(inst) then return end
+    local cls = inst.ClassName
+    if State.modSkills and (cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles") then
+        task.defer(function()
+            if alive and State.enabled and State.modSkills and inst.Parent then
+                local c1, c2, core = getThemeColors()
+                styleVfxInstance(inst, c1, c2, core, false)
+            end
+        end)
+    elseif State.modWeapons and cls == "Tool" then
+        task.defer(function()
+            if alive and State.enabled and State.modWeapons and inst.Parent then
+                local char = LocalPlayer.Character
+                local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+                if (char and inst:IsDescendantOf(char)) or (bp and inst:IsDescendantOf(bp)) then
+                    local c1, c2, core = getThemeColors()
+                    styleTool(inst, c1, c2, core)
+                end
+            end
+        end)
     end
 end
 
-for _, cat in ipairs(Categories) do
-    local tb = Instance.new("TextButton", TabRow)
-    tb.Size = UDim2.new(0.188, 0, 1, 0)
-    tb.Text = cat
-    tb.Font = Enum.Font.GothamBold
-    tb.TextSize = 11
-    tb.TextColor3 = Color3.new(1, 1, 1)
-    Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 6)
-    TabButtons[cat] = tb
-    tb.MouseButton1Click:Connect(function()
-        SelectedCategory = cat
-        refreshUI()
-    end)
+track(workspace.DescendantAdded:Connect(hookDescendant))
+
+local function bindCharacter(char)
+    if not char then return end
+    task.wait(0.45)
+    if not alive then return end
+    track(char.DescendantAdded:Connect(hookDescendant))
+    if State.enabled then applyAll() end
 end
 
-BtnPrimary.MouseButton1Click:Connect(function()
-    EditingTarget = "Primary"
-    refreshUI()
-end)
-BtnSecondary.MouseButton1Click:Connect(function()
-    EditingTarget = "Secondary"
-    refreshUI()
-end)
+track(LocalPlayer.CharacterAdded:Connect(bindCharacter))
 
-GradToggle = createToggle("Pha 2 màu (Gradient) cho loại này", Config.Profiles[SelectedCategory].Gradient, function(v)
-    local prof = Config.Profiles[SelectedCategory]
-    prof.Gradient = v
-    if not v and not Config.MultiColor and #prof.SelectedPresets > 1 then
-        prof.SelectedPresets = { prof.SelectedPresets[1] }
-        syncProfileFromSelectedPresets(prof)
-    end
-    saveConfigToFile()
-    refreshUI()
-    if Config.Enabled then applyToExisting() end
-end)
-
-local function createSlider(channelName, barColor, onChange)
-    local Wrap = Instance.new("Frame", Body)
-    Wrap.Size = UDim2.new(1, -6, 0, 34)
-    Wrap.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
-    Wrap.Active = true
-    Instance.new("UICorner", Wrap).CornerRadius = UDim.new(0, 8)
-
-    local Label = Instance.new("TextLabel", Wrap)
-    Label.Size = UDim2.new(0, 60, 0, 16)
-    Label.Position = UDim2.new(0, 10, 0, 2)
-    Label.BackgroundTransparency = 1
-    Label.Text = channelName .. ": 255"
-    Label.TextColor3 = Color3.fromRGB(210, 215, 225)
-    Label.Font = Enum.Font.GothamMedium
-    Label.TextSize = 11
-    Label.TextXAlignment = Enum.TextXAlignment.Left
-
-    local Track = Instance.new("Frame", Wrap)
-    Track.Size = UDim2.new(1, -20, 0, 10)
-    Track.Position = UDim2.new(0, 10, 0, 19)
-    Track.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
-    Track.Active = true
-    Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
-
-    local Fill = Instance.new("Frame", Track)
-    Fill.Size = UDim2.new(1, 0, 1, 0)
-    Fill.BackgroundColor3 = barColor
-    Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
-
-    local dragging = false
-    local function updateFromX(x)
-        local rel = math.clamp((x - Track.AbsolutePosition.X) / math.max(1, Track.AbsoluteSize.X), 0, 1)
-        local val = math.floor(rel * 255 + 0.5)
-        Fill.Size = UDim2.new(rel, 0, 1, 0)
-        Label.Text = channelName .. ": " .. val
-        onChange(val)
-    end
-
-    Track.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            updateFromX(input.Position.X)
-        end
-    end)
-    table.insert(Connections, UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            updateFromX(input.Position.X)
+local bpInit = LocalPlayer:FindFirstChildOfClass("Backpack")
+if bpInit then
+    track(bpInit.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") and State.enabled and State.modWeapons then
+            task.defer(function()
+                if alive and State.enabled and State.modWeapons and child.Parent then
+                    local c1, c2, core = getThemeColors()
+                    styleTool(child, c1, c2, core)
+                end
+            end)
         end
     end))
-    table.insert(Connections, UserInputService.InputEnded:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            dragging = false
-            saveConfigToFile()
-        end
-    end))
-
-    return {
-        Set = function(val)
-            local rel = math.clamp(val / 255, 0, 1)
-            Fill.Size = UDim2.new(rel, 0, 1, 0)
-            Label.Text = channelName .. ": " .. val
-        end
-    }
 end
 
-local function updateRGB(r, g, b)
-    local prof = Config.Profiles[SelectedCategory]
-    prof.Rainbow = false
-    prof.HasColor = true
-    table.clear(prof.SelectedPresets)
-    local c = (EditingTarget == "Primary") and prof.C1 or prof.C2
-    local newCol = Color3.fromRGB(
-        r or math.floor(c.R * 255 + 0.5),
-        g or math.floor(c.G * 255 + 0.5),
-        b or math.floor(c.B * 255 + 0.5)
-    )
-    if EditingTarget == "Primary" then prof.C1 = newCol else prof.C2 = newCol end
-    refreshUI()
-    if Config.Enabled then applyToExisting() end
-end
+-- Vòng lặp xoay Aura & chuyển màu Thần Thoại (Rainbow)
+local accum = 0
+track(RunService.Heartbeat:Connect(function(dt)
+    if not alive or not State.enabled then return end
+    auraRefs.angle = (auraRefs.angle + dt * 1.8) % (math.pi * 2)
 
-Sliders.R = createSlider("R", Color3.fromRGB(235, 70, 70), function(v) updateRGB(v, nil, nil) end)
-Sliders.G = createSlider("G", Color3.fromRGB(70, 215, 110), function(v) updateRGB(nil, v, nil) end)
-Sliders.B = createSlider("B", Color3.fromRGB(75, 145, 245), function(v) updateRGB(nil, nil, v) end)
-
-local PresetLabel = Instance.new("TextLabel", Body)
-PresetLabel.Size = UDim2.new(1, -6, 0, 18)
-PresetLabel.BackgroundTransparency = 1
-PresetLabel.Text = "Bảng Màu & Skin Đặc Biệt (Bấm lần 2 để OFF):"
-PresetLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
-PresetLabel.Font = Enum.Font.GothamBold
-PresetLabel.TextSize = 11
-PresetLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-local PresetGrid = Instance.new("Frame", Body)
-PresetGrid.Size = UDim2.new(1, -6, 0, 0)
-PresetGrid.AutomaticSize = Enum.AutomaticSize.Y
-PresetGrid.BackgroundTransparency = 1
-
-local GridPadding = Instance.new("UIPadding", PresetGrid)
-GridPadding.PaddingLeft = UDim.new(0, 3)
-GridPadding.PaddingRight = UDim.new(0, 3)
-GridPadding.PaddingTop = UDim.new(0, 3)
-GridPadding.PaddingBottom = UDim.new(0, 3)
-
-local GridLayout = Instance.new("UIGridLayout", PresetGrid)
-GridLayout.CellSize = UDim2.new(0.48, 0, 0, 30)
-GridLayout.CellPadding = UDim2.new(0.04, 0, 0, 7)
-
-for _, p in ipairs(Presets) do
-    local pb = Instance.new("TextButton", PresetGrid)
-    pb.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
-    pb.Text = "   " .. p.Name
-    pb.TextColor3 = Color3.new(1, 1, 1)
-    pb.Font = Enum.Font.GothamMedium
-    pb.TextSize = 11
-    Instance.new("UICorner", pb).CornerRadius = UDim.new(0, 6)
-
-    local ledSeq
-    if p.Rainbow then
-        ledSeq = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
-            ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 0)),
-            ColorSequenceKeypoint.new(0.4, Color3.fromRGB(0, 255, 100)),
-            ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 200, 255)),
-            ColorSequenceKeypoint.new(0.8, Color3.fromRGB(170, 0, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
-        })
-    else
-        ledSeq = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, p.C1),
-            ColorSequenceKeypoint.new(0.35, Color3.new(1, 1, 1)),
-            ColorSequenceKeypoint.new(0.65, p.C2),
-            ColorSequenceKeypoint.new(1, p.C1),
-        })
+    local ring = auraRefs.ringPart
+    if ring and ring.Parent then
+        local w = ring:FindFirstChild("KatoSkin_FloorWeld")
+        if w then
+            w.C0 = CFrame.new(0, -2.65, 0) * CFrame.Angles(0, auraRefs.angle, 0) * CFrame.Angles(0, 0, math.rad(90))
+        end
     end
 
-    local ledStroke = Instance.new("UIStroke", pb)
-    ledStroke.Thickness = 2
-    ledStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    ledStroke.Color = Color3.new(1, 1, 1)
-    ledStroke.Enabled = false
-
-    local ledGrad = Instance.new("UIGradient", ledStroke)
-    ledGrad.Color = ledSeq
-
-    local ledBar = Instance.new("Frame", pb)
-    ledBar.Size = UDim2.new(1, -12, 0, 3)
-    ledBar.Position = UDim2.new(0, 6, 1, -4)
-    ledBar.BackgroundColor3 = Color3.new(1, 1, 1)
-    ledBar.BorderSizePixel = 0
-    ledBar.Visible = false
-    Instance.new("UICorner", ledBar).CornerRadius = UDim.new(1, 0)
-
-    local barGrad = Instance.new("UIGradient", ledBar)
-    barGrad.Color = ledSeq
-
-    local dot = Instance.new("Frame", pb)
-    dot.Size = UDim2.new(0, 14, 0, 14)
-    dot.Position = UDim2.new(0, 7, 0.5, -7)
-    dot.BackgroundColor3 = Color3.new(1, 1, 1)
-    Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
-    local dotGrad = Instance.new("UIGradient", dot)
-    dotGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, p.C1),
-        ColorSequenceKeypoint.new(1, p.C2),
-    })
-
-    table.insert(PresetButtons, {
-        Name = p.Name,
-        Button = pb,
-        Stroke = ledStroke,
-        Grad = ledGrad,
-        LedBar = ledBar,
-        BarGrad = barGrad,
-    })
-
-    pb.MouseButton1Click:Connect(function()
-        local prof = Config.Profiles[SelectedCategory]
-        local list = prof.SelectedPresets
-        local foundIdx = nil
-        for i, name in ipairs(list) do
-            if name == p.Name then
-                foundIdx = i
-                break
+    local th = THEMES[State.themeIdx] or THEMES[1]
+    if th.rainbow and not State.customEnabled then
+        accum = accum + dt
+        if accum >= 0.08 then
+            accum = 0
+            rainbowHue = (rainbowHue + 0.018) % 1
+            local c1, c2, core = getThemeColors()
+            if auraRefs.highlight and auraRefs.highlight.Parent then
+                auraRefs.highlight.FillColor = c1
+                auraRefs.highlight.OutlineColor = c2
             end
-        end
-
-        if foundIdx then
-            table.remove(list, foundIdx)
-        else
-            if Config.MultiColor then
-                table.insert(list, p.Name)
-            elseif p.Rainbow then
-                table.clear(list)
-                table.insert(list, p.Name)
-            elseif prof.Gradient then
-                for i = #list, 1, -1 do
-                    local item = PresetMap[list[i]]
-                    if item and item.Rainbow then
-                        table.remove(list, i)
-                    end
-                end
-                if #list >= 2 then
-                    table.remove(list, 1)
-                end
-                table.insert(list, p.Name)
-            else
-                table.clear(list)
-                table.insert(list, p.Name)
-            end
-        end
-
-        syncProfileFromSelectedPresets(prof)
-        saveConfigToFile()
-        refreshUI()
-        if Config.Enabled then applyToExisting() end
-    end)
-end
-
-table.insert(Connections, RunService.Heartbeat:Connect(function()
-    local now = os.clock()
-    local rot = (now * 220) % 360
-    local slide = math.sin(now * 4) * 0.4
-    for _, item in ipairs(PresetButtons) do
-        if item.Stroke.Enabled then
-            item.Grad.Rotation = rot
-            item.BarGrad.Offset = Vector2.new(slide, 0)
-        end
-    end
-
-    if not Config.Enabled then return end
-    local activeProf = Config.Profiles[SelectedCategory]
-    if activeProf.Rainbow or (Config.MultiColor and #activeProf.SelectedPresets >= 2) then
-        PreviewGrad.Color = makeColorSequence(activeProf)
-    end
-    for inst, info in pairs(TrackedInstances) do
-        if inst and inst.Parent then
-            local cat = Config.PerCategory and info.cat or "Chung"
-            applyToInstance(inst, info.isTool, cat)
-        elseif not (inst and inst:IsA("SurfaceAppearance") and OriginalProps[inst]) then
-            TrackedInstances[inst] = nil
+            if auraRefs.light and auraRefs.light.Parent then auraRefs.light.Color = c1 end
+            if auraRefs.ringPart and auraRefs.ringPart.Parent then auraRefs.ringPart.Color = c1 end
+            if auraRefs.haloPart and auraRefs.haloPart.Parent then auraRefs.haloPart.Color = c2 end
+            if auraRefs.emitterA and auraRefs.emitterA.Parent then auraRefs.emitterA.Color = makeColorSeq(c1, c2, core) end
+            if auraRefs.emitterB and auraRefs.emitterB.Parent then auraRefs.emitterB.Color = makeColorSeq(c2, core) end
         end
     end
 end))
 
-local minimized = false
-MinBtn.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    Body.Visible = not minimized
-    Main.Size = minimized and UDim2.new(0, 360, 0, 38) or UDim2.new(0, 360, 0, 520)
-    MinBtn.Text = minimized and "+" or "-"
-end)
-
-local function cleanupAll()
-    Config.Enabled = false
-    restoreAll()
+local function cleanup()
+    if not alive then return end
+    alive = false
     for _, conn in ipairs(Connections) do
         pcall(function() conn:Disconnect() end)
     end
-    table.clear(Connections)
-    pcall(function() ScreenGui:Destroy() end)
+    Connections = {}
+    restoreAll()
+    if screenGui then pcall(function() screenGui:Destroy() end) end
+    ENV.Kato_BF_Skin_Cleanup = nil
 end
 
-if type(getgenv) == "function" then
-    getgenv()._ClientSkinMod_Cleanup = cleanupAll
-end
-if type(_G) == "table" then
-    _G._ClientSkinMod_Cleanup = cleanupAll
-end
+ENV.Kato_BF_Skin_Cleanup = cleanup
+track(btnClose.MouseButton1Click:Connect(cleanup))
 
-CloseBtn.MouseButton1Click:Connect(cleanupAll)
-
-refreshUI()
-if Config.Enabled then
-    applyToExisting()
+-- Khởi chạy
+loadConfig()
+selectTab("Themes")
+if LocalPlayer.Character then
+    track(LocalPlayer.Character.DescendantAdded:Connect(hookDescendant))
 end
+applyAll()
