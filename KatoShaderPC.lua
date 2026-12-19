@@ -2429,33 +2429,44 @@ task.spawn(function()
 end)
 
 local C = {
-    bg = Color3.fromRGB(9, 11, 17),
-    surface = Color3.fromRGB(13, 16, 24),
-    card = Color3.fromRGB(17, 21, 31),
-    cardTop = Color3.fromRGB(21, 26, 38),
-    bar = Color3.fromRGB(12, 15, 22),
-    btn = Color3.fromRGB(25, 31, 45),
-    btnHover = Color3.fromRGB(35, 43, 62),
-    btnMuted = Color3.fromRGB(21, 25, 37),
-    input = Color3.fromRGB(10, 13, 20),
-    on = Color3.fromRGB(20, 148, 108),
-    onSoft = Color3.fromRGB(18, 62, 50),
-    off = Color3.fromRGB(142, 46, 62),
-    offSoft = Color3.fromRGB(48, 24, 32),
-    sel = Color3.fromRGB(46, 102, 216),
-    gold = Color3.fromRGB(224, 190, 118),
-    goldSoft = Color3.fromRGB(44, 37, 24),
-    reset = Color3.fromRGB(168, 106, 34),
-    save = Color3.fromRGB(26, 112, 152),
-    stroke = Color3.fromRGB(56, 68, 94),
-    strokeLight = Color3.fromRGB(92, 110, 146),
+    bg = Color3.fromRGB(8, 10, 15),
+    surface = Color3.fromRGB(12, 15, 22),
+    card = Color3.fromRGB(15, 19, 28),
+    cardTop = Color3.fromRGB(19, 24, 36),
+    row = Color3.fromRGB(12, 15, 23),
+    bar = Color3.fromRGB(11, 14, 20),
+    btn = Color3.fromRGB(23, 28, 41),
+    btnHover = Color3.fromRGB(32, 39, 56),
+    btnMuted = Color3.fromRGB(20, 24, 35),
+    input = Color3.fromRGB(9, 12, 18),
+    -- Refined tinted-glass semantic accents (no harsh neon blocks)
+    on = Color3.fromRGB(20, 68, 54),
+    onSolid = Color3.fromRGB(20, 134, 98),
+    onStroke = Color3.fromRGB(52, 211, 153),
+    onSoft = Color3.fromRGB(16, 52, 42),
+    onText = Color3.fromRGB(209, 250, 229),
+    off = Color3.fromRGB(56, 26, 36),
+    offStroke = Color3.fromRGB(224, 90, 109),
+    offSoft = Color3.fromRGB(44, 22, 30),
+    offText = Color3.fromRGB(254, 205, 211),
+    sel = Color3.fromRGB(27, 52, 98),
+    selStroke = Color3.fromRGB(96, 165, 250),
+    selText = Color3.fromRGB(219, 234, 254),
+    gold = Color3.fromRGB(226, 194, 122),
+    goldSoft = Color3.fromRGB(38, 32, 21),
+    reset = Color3.fromRGB(62, 42, 20),
+    resetStroke = Color3.fromRGB(245, 158, 11),
+    save = Color3.fromRGB(22, 54, 72),
+    saveStroke = Color3.fromRGB(56, 189, 248),
+    stroke = Color3.fromRGB(46, 56, 78),
+    strokeLight = Color3.fromRGB(84, 102, 138),
     text = Color3.fromRGB(244, 246, 251),
-    sub = Color3.fromRGB(148, 160, 186),
-    dim = Color3.fromRGB(104, 116, 142),
+    sub = Color3.fromRGB(152, 164, 190),
+    dim = Color3.fromRGB(102, 114, 140),
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 824, 578
+local MAIN_W, MAIN_H = 840, 592
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -2666,7 +2677,7 @@ local titleDot = new("Frame", { Position = UDim2.fromOffset(18, 21), Size = UDim
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
 new("TextLabel", {
     Position = UDim2.fromOffset(34, 0),
-    Size = UDim2.fromOffset(162, 50),
+    Size = UDim2.fromOffset(118, 50),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
     TextSize = 15,
@@ -2675,35 +2686,47 @@ new("TextLabel", {
     Text = "KATO SHADER",
 }, titleBar)
 local studioBadge = new("TextLabel", {
-    Position = UDim2.fromOffset(154, 14),
-    Size = UDim2.fromOffset(92, 22),
+    Position = UDim2.fromOffset(156, 15),
+    Size = UDim2.fromOffset(58, 20),
     BackgroundColor3 = C.goldSoft,
     BorderSizePixel = 0,
     Font = FONT_BOLD,
     TextSize = 10,
     TextColor3 = C.gold,
-    Text = "STUDIO • AI",
+    Text = "STUDIO",
 }, titleBar)
-new("UICorner", { CornerRadius = UDim.new(0, 11) }, studioBadge)
-new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.62 }, studioBadge)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, studioBadge)
+new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.55 }, studioBadge)
+
+local aiChip = new("TextLabel", {
+    Position = UDim2.fromOffset(220, 15),
+    Size = UDim2.fromOffset(34, 20),
+    BackgroundColor3 = C.sel,
+    BorderSizePixel = 0,
+    Font = FONT_BOLD,
+    TextSize = 10,
+    TextColor3 = C.selText,
+    Text = "AI",
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, aiChip)
+new("UIStroke", { Color = C.selStroke, Thickness = 1, Transparency = 0.50 }, aiChip)
 
 local headerStatusPill = new("Frame", {
     Position = UDim2.new(1, -264, 0, 13),
-    Size = UDim2.fromOffset(102, 24),
+    Size = UDim2.fromOffset(96, 24),
     BackgroundColor3 = C.onSoft,
     BorderSizePixel = 0,
 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(0, 12) }, headerStatusPill)
-new("UIStroke", { Color = Color3.fromRGB(52, 211, 153), Thickness = 1, Transparency = 0.55 }, headerStatusPill)
-local headerStatusDot = new("Frame", { Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, headerStatusPill)
+new("UIStroke", { Color = C.onStroke, Thickness = 1, Transparency = 0.52 }, headerStatusPill)
+local headerStatusDot = new("Frame", { Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = C.onStroke, BorderSizePixel = 0 }, headerStatusPill)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, headerStatusDot)
-local headerStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(23, 0), Size = UDim2.new(1, -28, 1, 0), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐANG BẬT" }, headerStatusPill)
+local headerStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(23, 0), Size = UDim2.new(1, -26, 1, 0), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.onText, TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐANG BẬT" }, headerStatusPill)
 
 local dragPill = new("TextLabel", {
-    Position = UDim2.new(1, -154, 0, 13),
-    Size = UDim2.fromOffset(82, 24),
-    BackgroundColor3 = Color3.fromRGB(22, 27, 40),
-    BackgroundTransparency = 0.15,
+    Position = UDim2.new(1, -158, 0, 13),
+    Size = UDim2.fromOffset(84, 24),
+    BackgroundColor3 = Color3.fromRGB(18, 22, 33),
     BorderSizePixel = 0,
     Font = FONT,
     TextSize = 11,
@@ -2711,75 +2734,74 @@ local dragPill = new("TextLabel", {
     Text = "Kéo để dời",
 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(0, 12) }, dragPill)
-new("UIStroke", { Color = Color3.fromRGB(64, 76, 104), Thickness = 1, Transparency = 0.5 }, dragPill)
+new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, dragPill)
 
 local btnHeaderHide = new("TextButton", {
-    Position = UDim2.new(1, -62, 0, 12),
-    Size = UDim2.fromOffset(48, 26),
-    BackgroundColor3 = Color3.fromRGB(26, 32, 46),
+    Position = UDim2.new(1, -64, 0, 12),
+    Size = UDim2.fromOffset(50, 26),
+    BackgroundColor3 = C.btn,
     BorderSizePixel = 0,
     Font = FONT_BOLD,
-    TextSize = 13,
+    TextSize = 12,
     TextColor3 = C.text,
     Text = "Ẩn",
     AutoButtonColor = true,
     Active = true,
 }, titleBar)
-new("UICorner", { CornerRadius = UDim.new(0, 10) }, btnHeaderHide)
-new("UIStroke", { Color = Color3.fromRGB(80, 94, 124), Thickness = 1, Transparency = 0.45 }, btnHeaderHide)
+new("UICorner", { CornerRadius = UDim.new(0, 9) }, btnHeaderHide)
+new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.55 }, btnHeaderHide)
 
--- Left Sidebar Navigation
+-- Left Sidebar Navigation (exact 156px width)
 local sidebar = new("Frame", {
     Name = "Sidebar",
-    Position = UDim2.fromOffset(10, 60),
-    Size = UDim2.fromOffset(150, MAIN_H - 70),
+    Position = UDim2.fromOffset(12, 62),
+    Size = UDim2.fromOffset(156, MAIN_H - 74),
     BackgroundColor3 = C.surface,
-    BackgroundTransparency = 0.12,
+    BackgroundTransparency = 0.08,
     BorderSizePixel = 0,
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 14) }, sidebar)
-new("UIStroke", { Color = Color3.fromRGB(48, 58, 82), Thickness = 1, Transparency = 0.35 }, sidebar)
+new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.30 }, sidebar)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(14, 12),
-    Size = UDim2.fromOffset(122, 16),
+    Position = UDim2.fromOffset(14, 14),
+    Size = UDim2.fromOffset(128, 14),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
     TextSize = 10,
     TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "DANH MỤC",
+    Text = "ĐIỀU HƯỚNG",
 }, sidebar)
 
 local tabBar = new("Frame", {
     Name = "TabBar",
-    Position = UDim2.fromOffset(8, 32),
-    Size = UDim2.fromOffset(134, 340),
+    Position = UDim2.fromOffset(10, 34),
+    Size = UDim2.fromOffset(136, 360),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
 }, sidebar)
 
 local sideFooter = new("Frame", {
-    Position = UDim2.new(0, 10, 1, -78),
-    Size = UDim2.new(1, -20, 0, 68),
-    BackgroundColor3 = Color3.fromRGB(11, 14, 21),
-    BackgroundTransparency = 0.15,
+    Position = UDim2.new(0, 10, 1, -80),
+    Size = UDim2.new(1, -20, 0, 70),
+    BackgroundColor3 = C.row,
     BorderSizePixel = 0,
 }, sidebar)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, sideFooter)
-new("UIStroke", { Color = Color3.fromRGB(48, 58, 82), Thickness = 1, Transparency = 0.45 }, sideFooter)
+new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, sideFooter)
 new("TextLabel", {
-    Position = UDim2.fromOffset(10, 8),
-    Size = UDim2.new(1, -20, 0, 14),
+    Position = UDim2.fromOffset(10, 9),
+    Size = UDim2.new(1, -20, 0, 12),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
-    TextSize = 10,
+    TextSize = 9,
     TextColor3 = C.gold,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "CHẾ ĐỘ HIỆN TẠI",
+    Text = "TRẠNG THÁI GAME",
 }, sideFooter)
 local sideModeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(10, 24),
+    Position = UDim2.fromOffset(10, 25),
     Size = UDim2.new(1, -20, 0, 18),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
@@ -2790,7 +2812,7 @@ local sideModeLbl = new("TextLabel", {
     Text = "Combat",
 }, sideFooter)
 local sideGameLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(10, 44),
+    Position = UDim2.fromOffset(10, 45),
     Size = UDim2.new(1, -20, 0, 16),
     BackgroundTransparency = 1,
     Font = FONT,
@@ -2801,11 +2823,11 @@ local sideGameLbl = new("TextLabel", {
     Text = "Roblox",
 }, sideFooter)
 
--- Center Main Content Scroll (exact 414px card width for crisp zero-clipping layout)
+-- Center Content Scroll: width 422 - PaddingRight 8 = exact 414px card width (10px left + 394px content + 10px right!)
 local scroll = new("ScrollingFrame", {
     Name = "ContentScroll",
-    Position = UDim2.fromOffset(170, 60),
-    Size = UDim2.fromOffset(416, MAIN_H - 70),
+    Position = UDim2.fromOffset(180, 62),
+    Size = UDim2.fromOffset(422, MAIN_H - 74),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
@@ -2816,24 +2838,24 @@ local scroll = new("ScrollingFrame", {
     ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 }, main)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, scroll)
-new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 1), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 14) }, scroll)
+new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 0), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 16) }, scroll)
 
--- Right Telemetry & System Rail
+-- Right Telemetry Rail: width 216 - PaddingRight 6 = exact 210px card width (10px left + 190px content + 10px right!)
 local rightPanel = new("ScrollingFrame", {
     Name = "RightPerfPanel",
-    Position = UDim2.fromOffset(594, 60),
-    Size = UDim2.fromOffset(220, MAIN_H - 70),
+    Position = UDim2.fromOffset(612, 62),
+    Size = UDim2.fromOffset(216, MAIN_H - 74),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
-    ScrollBarImageColor3 = Color3.fromRGB(224, 190, 118),
+    ScrollBarImageColor3 = C.gold,
     CanvasSize = UDim2.fromOffset(0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
     ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 }, main)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, rightPanel)
-new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 1), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 14) }, rightPanel)
+new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 0), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 16) }, rightPanel)
 
 local function makeCard(parent, order, height)
     local f = new("Frame", {
@@ -2844,9 +2866,34 @@ local function makeCard(parent, order, height)
         BorderSizePixel = 0,
     }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 14) }, f)
-    new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(214, 224, 244)), Rotation = 90 }, f)
-    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, f)
+    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.25 }, f)
     return f
+end
+
+local function makeCardHeader(parent, title, accentColor)
+    new("Frame", {
+        Position = UDim2.fromOffset(12, 11),
+        Size = UDim2.fromOffset(3, 13),
+        BackgroundColor3 = accentColor or C.gold,
+        BorderSizePixel = 0,
+    }, parent)
+    new("TextLabel", {
+        Position = UDim2.fromOffset(21, 7),
+        Size = UDim2.new(1, -34, 0, 20),
+        BackgroundTransparency = 1,
+        Font = FONT_BOLD,
+        TextSize = 11,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Text = title,
+    }, parent)
+    new("Frame", {
+        Position = UDim2.fromOffset(12, 30),
+        Size = UDim2.new(1, -24, 0, 1),
+        BackgroundColor3 = Color3.fromRGB(38, 46, 66),
+        BorderSizePixel = 0,
+    }, parent)
 end
 
 local function makeRichLabel(parent, x, y, w, h, size)
@@ -2855,7 +2902,8 @@ local function makeRichLabel(parent, x, y, w, h, size)
         Size = UDim2.fromOffset(w, h),
         BackgroundTransparency = 1,
         Font = FONT,
-        TextSize = size or 14,
+        TextSize = size or 13,
+        LineHeight = 1.25,
         TextScaled = false,
         RichText = true,
         TextWrapped = true,
@@ -2866,6 +2914,31 @@ local function makeRichLabel(parent, x, y, w, h, size)
     }, parent)
 end
 
+local function syncBtnAccent(b, colVal)
+    if not b then return end
+    local st = b:FindFirstChildOfClass("UIStroke")
+    if not st then return end
+    if colVal == C.on or colVal == C.onSolid then
+        st.Color = C.onStroke
+        st.Transparency = 0.40
+    elseif colVal == C.sel then
+        st.Color = C.selStroke
+        st.Transparency = 0.40
+    elseif colVal == C.off then
+        st.Color = C.offStroke
+        st.Transparency = 0.48
+    elseif colVal == C.reset then
+        st.Color = C.resetStroke
+        st.Transparency = 0.48
+    elseif colVal == C.save then
+        st.Color = C.saveStroke
+        st.Transparency = 0.45
+    else
+        st.Color = C.strokeLight
+        st.Transparency = 0.65
+    end
+end
+
 local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSize)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y),
@@ -2873,7 +2946,7 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
         BackgroundColor3 = bgCol or C.btn,
         BorderSizePixel = 0,
         Font = FONT_BOLD,
-        TextSize = textSize or 13,
+        TextSize = textSize or 12,
         TextScaled = false,
         TextWrapped = true,
         TextColor3 = C.text,
@@ -2881,15 +2954,16 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
         Active = true,
         AutoButtonColor = true,
     }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
-    local st = new("UIStroke", { Color = Color3.fromRGB(130, 148, 182), Thickness = 1, Transparency = 0.68 }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+    local st = new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.65 }, b)
+    syncBtnAccent(b, bgCol or C.btn)
     track(b.MouseEnter:Connect(function()
         if not alive then return end
-        st.Transparency = 0.32
+        st.Transparency = 0.18
     end))
     track(b.MouseLeave:Connect(function()
         if not alive then return end
-        st.Transparency = 0.68
+        syncBtnAccent(b, b.BackgroundColor3)
     end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b
@@ -3655,20 +3729,24 @@ local function actReset()
 end
 
 local function buildNumberRow(parent, modeName, def, y)
-    local lbl = new("TextLabel", { Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(146, 30), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = def.name, }, parent)
-    local btnMinus = makeActionButton(parent, "-", 162, y, 42, 30, C.btn, function()
+    local rowBg = new("Frame", { Position = UDim2.fromOffset(10, y), Size = UDim2.fromOffset(394, 32), BackgroundColor3 = C.row, BorderSizePixel = 0 }, parent)
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, rowBg)
+    new("UIStroke", { Color = Color3.fromRGB(36, 44, 62), Thickness = 1, Transparency = 0.35 }, rowBg)
+    local lbl = new("TextLabel", { Position = UDim2.fromOffset(20, y + 2), Size = UDim2.fromOffset(170, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = def.name }, parent)
+    local btnMinus = makeActionButton(parent, "−", 214, y + 3, 38, 26, C.btn, function()
         adjustField(modeName, def.field, -def.step, def.lo, def.hi, def.dec)
-    end, 19)
-    local box = new("TextBox", { Position = UDim2.fromOffset(208, y), Size = UDim2.fromOffset(104, 30), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 15, TextColor3 = Color3.fromRGB(147, 197, 253), ClearTextOnFocus = false, Text = "", }, parent)
+    end, 16)
+    local box = new("TextBox", { Position = UDim2.fromOffset(258, y + 3), Size = UDim2.fromOffset(92, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, TextColor3 = Color3.fromRGB(147, 197, 253), ClearTextOnFocus = false, Text = "" }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
-    new("UIStroke", { Color = Color3.fromRGB(72, 82, 112), Thickness = 1 }, box)
+    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, box)
     track(box.FocusLost:Connect(function()
         if not alive then return end
         setFieldValue(modeName, def.field, box.Text, def.lo, def.hi, def.dec)
     end))
-    local btnPlus = makeActionButton(parent, "+", 316, y, 66, 30, C.btn, function()
+    local btnPlus = makeActionButton(parent, "+", 356, y + 3, 38, 26, C.btn, function()
         adjustField(modeName, def.field, def.step, def.lo, def.hi, def.dec)
-    end, 19)
+    end, 16)
+    def.rowBg = rowBg
     def.label = lbl
     def.btnMinus = btnMinus
     def.box = box
@@ -4723,9 +4801,9 @@ local function actRevertAutoScan()
     if refreshUI then pcall(refreshUI) end
 end
 
-local cardInfo = makeCard(scroll, 1, 128)
-new("Frame", { Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(3, 14), BackgroundColor3 = C.gold, BorderSizePixel = 0 }, cardInfo)
-local lblInfo = makeRichLabel(cardInfo, 22, 9, 372, 110, 13)
+local cardInfo = makeCard(scroll, 1, 134)
+makeCardHeader(cardInfo, "GAME & TÀI KHOẢN", C.gold)
+local lblInfo = makeRichLabel(cardInfo, 14, 38, 386, 86, 12)
 
 local cardCtrl = makeCard(scroll, 3, 276)
 local btnPower = makeActionButton(cardCtrl, "", 10, 10, 186, 36, C.on, actToggle, 15)
@@ -4822,8 +4900,8 @@ do
     Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 402), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
 end
 
-local cardAdjust = makeCard(scroll, 5, 402)
-new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = Color3.fromRGB(125, 211, 252), TextXAlignment = Enum.TextXAlignment.Left, Text = "THÔNG SỐ (GÕ SỐ HOẶC DÙNG +/-)", }, cardAdjust)
+local cardAdjust = makeCard(scroll, 5, 430)
+makeCardHeader(cardAdjust, "THÔNG SỐ CHI TIẾT  (GÕ SỐ HOẶC +/−)", Color3.fromRGB(125, 211, 252))
 for idx, def in ipairs(combatStepDefs) do
     buildNumberRow(cardAdjust, "Combat", def, 34 + (idx - 1) * 36)
 end
@@ -4880,12 +4958,12 @@ do
         scroll.CanvasPosition = Vector2.new(0, 0)
         for id, b in pairs(tabBtns) do
             local on = (id == activeTab)
-            b.BackgroundColor3 = on and Color3.fromRGB(30, 42, 68) or Color3.fromRGB(16, 20, 30)
+            b.BackgroundColor3 = on and C.sel or Color3.fromRGB(15, 19, 28)
             b.TextColor3 = on and C.text or C.sub
             local st = b:FindFirstChildOfClass("UIStroke")
             if st then
-                st.Color = on and C.sel or Color3.fromRGB(56, 68, 94)
-                st.Transparency = on and 0.25 or 0.78
+                st.Color = on and C.selStroke or C.stroke
+                st.Transparency = on and 0.35 or 0.85
             end
             if tabDots[id] then
                 tabDots[id].Visible = on
@@ -4894,12 +4972,12 @@ do
     end
     tabApplyFn = applyTab
     for idx, td in ipairs(tabDefs) do
-        local y = (idx - 1) * 40
-        local b = makeActionButton(tabBar, "  " .. td.label, 0, y, 134, 34, Color3.fromRGB(16, 20, 30), function()
+        local y = (idx - 1) * 42
+        local b = makeActionButton(tabBar, td.label, 0, y, 136, 36, Color3.fromRGB(15, 19, 28), function()
             applyTab(td.id)
         end, 12)
         b.TextXAlignment = Enum.TextXAlignment.Left
-        local pad = new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, b)
+        new("UIPadding", { PaddingLeft = UDim.new(0, 14) }, b)
         local indicator = new("Frame", {
             Position = UDim2.fromOffset(0, 8),
             Size = UDim2.fromOffset(3, 18),
@@ -4913,7 +4991,7 @@ do
     end
     applyTab("Home")
 end
-new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 16, TextColor3 = Color3.fromRGB(110, 231, 183), TextXAlignment = Enum.TextXAlignment.Left, Text = "HỆ THỐNG HIỆU ỨNG", }, cardFx)
+makeCardHeader(cardFx, "HỆ THỐNG HIỆU ỨNG & ÁNH SÁNG", Color3.fromRGB(167, 139, 250))
 
 local combatToggles = {
     { key = "bloom", name = "Bloom", x = 10, y = 34, w = 124 },
@@ -4953,22 +5031,22 @@ btnWarmSunFixed.Visible = true
 btnBlueMoonFixed.Visible = true
 
 local cardStats = makeCard(rightPanel, 1, 206)
-new("Frame", { Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, cardStats)
-local lblPerfSum = makeRichLabel(cardStats, 18, 9, 188, 118, 12)
+makeCardHeader(cardStats, "HIỆU NĂNG", C.onStroke)
+local lblPerfSum = makeRichLabel(cardStats, 12, 36, 186, 94, 11)
 
 local fpsDropdownOpen = false
-local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 134), Size = UDim2.fromOffset(154, 30), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, cardStats)
+local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 134), Size = UDim2.fromOffset(150, 30), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, cardStats)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsCustomBox)
 new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, fpsCustomBox)
 
-local btnFpsArrow = makeActionButton(cardStats, "▼", 168, 134, 34, 30, C.btn, function()
+local btnFpsArrow = makeActionButton(cardStats, "▼", 166, 134, 34, 30, C.btn, function()
     fpsDropdownOpen = not fpsDropdownOpen
     refreshUI()
 end, 12)
 
 local fpsPresetButtons = {}
 for idx, val in ipairs(CONFIG.FPS_PRESETS) do
-    local b = makeActionButton(cardStats, val .. " FPS", 10, 169 + (idx - 1) * 28, 192, 24, C.btn, function()
+    local b = makeActionButton(cardStats, val .. " FPS", 10, 170 + (idx - 1) * 28, 190, 24, C.btn, function()
         applyCustomFps(val, true)
         fpsDropdownOpen = false
         refreshUI()
@@ -4981,7 +5059,7 @@ local cardRobloxGfx = makeCard(rightPanel, 2, 104)
 new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = Color3.fromRGB(96, 165, 250), BorderSizePixel = 0 }, cardRobloxGfx)
 new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐỒ HỌA ROBLOX" }, cardRobloxGfx)
 
-local btnGfxMode = makeActionButton(cardRobloxGfx, "", 10, 32, 192, 28, C.sel, function()
+local btnGfxMode = makeActionButton(cardRobloxGfx, "", 10, 34, 190, 28, C.sel, function()
     applyRobloxGraphics(not State.robloxGfxAuto, State.robloxGfxLevel)
     if refreshUI then pcall(refreshUI) end
 end, 11)
@@ -4993,7 +5071,7 @@ makeActionButton(cardRobloxGfx, "-", 78, 66, 32, 28, C.btn, function()
 end, 15)
 local gfxLevelLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 66), Size = UDim2.fromOffset(52, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "5 / 10" }, cardRobloxGfx)
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, gfxLevelLbl)
-makeActionButton(cardRobloxGfx, "+", 170, 66, 32, 28, C.btn, function()
+makeActionButton(cardRobloxGfx, "+", 168, 66, 32, 28, C.btn, function()
     local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.min(10, State.robloxGfxLevel + 1)
     applyRobloxGraphics(false, nextLv)
     if refreshUI then pcall(refreshUI) end
@@ -5014,14 +5092,14 @@ new("TextLabel", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(
 makeActionButton(cardUiSize, "-", 78, 34, 32, 26, C.btn, function() adjustShaderScale(-0.05) end, 15)
 mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 34), Size = UDim2.fromOffset(52, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "100%" }, cardUiSize)
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, mainSizeLbl)
-makeActionButton(cardUiSize, "+", 170, 34, 32, 26, C.btn, function() adjustShaderScale(0.05) end, 15)
+makeActionButton(cardUiSize, "+", 168, 34, 32, 26, C.btn, function() adjustShaderScale(0.05) end, 15)
 
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
 local cardNotes = makeCard(scroll, 7, 0)
 Fx.cardNotesRef = cardNotes
 cardNotes.Visible = false
 cardNotes.AutomaticSize = Enum.AutomaticSize.Y
-cardNotes.ClipsDescendants = true
+cardNotes.ClipsDescendants = false
 new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), }, cardNotes)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), }, cardNotes)
 new("TextLabel", { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = Color3.fromRGB(125, 211, 252), TextXAlignment = Enum.TextXAlignment.Left, Text = "GHI CHÚ", }, cardNotes)
@@ -5313,16 +5391,18 @@ end
 
 local function syncStepList(list, active, modeName)
     for idx, def in ipairs(list) do
-        local y = 34 + (idx - 1) * 36
+        local y = 38 + (idx - 1) * 38
+        if def.rowBg then def.rowBg.Visible = active end
         def.label.Visible = active
         def.btnMinus.Visible = active
         def.box.Visible = active
         def.btnPlus.Visible = active
         if active then
-            def.label.Position = UDim2.fromOffset(12, y)
-            def.btnMinus.Position = UDim2.fromOffset(162, y)
-            def.box.Position = UDim2.fromOffset(208, y)
-            def.btnPlus.Position = UDim2.fromOffset(316, y)
+            if def.rowBg then def.rowBg.Position = UDim2.fromOffset(10, y) end
+            def.label.Position = UDim2.fromOffset(20, y + 2)
+            def.btnMinus.Position = UDim2.fromOffset(214, y + 3)
+            def.box.Position = UDim2.fromOffset(258, y + 3)
+            def.btnPlus.Position = UDim2.fromOffset(356, y + 3)
             if not def.box:IsFocused() then
                 local val = (def.field == "bright") and getEffectiveBright(State[modeName]) or State[modeName][def.field]
                 local txt = def.fmt:format(val)
@@ -5384,7 +5464,6 @@ refreshStats = function()
     local accountDays = tonumber(LocalPlayer.AccountAge) or 0
     local inGameAge = formatInGameAge()
     local nextInfo = table.concat({
-        col(CYAN, "GAME & TÀI KHOẢN"),
         "Game: " .. col(BLUE, State.gameName),
         "Tài khoản: " .. col(BLUE, "@" .. LocalPlayer.Name),
         "Tuổi TK: " .. col(YELLOW, accountDays .. " ngày") .. "  |  Trong game: " .. col(ORANGE, inGameAge),
@@ -5399,8 +5478,7 @@ refreshStats = function()
         and ("FPS đã chọn: " .. col(GREEN, tostring(State.customFps) .. "(ON)"))
         or ("FPS đã chọn: " .. col(YELLOW, "OFF (theo game)"))
     local nextPerfText = table.concat({
-        col(GREEN, "HIỆU NĂNG & TỔNG HỢP"),
-        ("FPS: %s  |  Ping: %s  |  RAM: %s MB"):format(
+        ("FPS: %s  •  Ping: %s  •  RAM: %sM"):format(
             col(fpsColor, ("%.0f"):format(State.fps)),
             col(pingColor, ("%d ms"):format(State.ping)),
             col(BLUE, ("%d"):format(State.ram))
@@ -5480,7 +5558,7 @@ refreshUI = function()
     syncStepList(combatStepDefs, combat, "Combat")
     syncStepList(sceneryStepDefs, not combat, "Scenery")
     local activeRows = combat and #combatStepDefs or #sceneryStepDefs
-    local targetAdjustSize = UDim2.new(1, 0, 0, 42 + activeRows * 36)
+    local targetAdjustSize = UDim2.new(1, 0, 0, 48 + activeRows * 38)
     if cardAdjust.Size ~= targetAdjustSize then cardAdjust.Size = targetAdjustSize end
     for _, d in ipairs(combatToggles) do
         d.button.Visible = combat
@@ -5584,6 +5662,21 @@ refreshUI = function()
     btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
     gfxLevelLbl.Text = State.robloxGfxAuto and "Auto" or (tostring(State.robloxGfxLevel) .. " / 10")
     if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    -- Sync glassmorphic button border accents dynamically
+    local accentButtons = {
+        btnPower, btnMode, btnLock, btnReset, btnSaveGfx, btnAutoLoad, btnSafeSky,
+        btnAutoScanRun, btnAutoScanRevert, btnFuture, btnWarmSunFixed, btnBlueMoonFixed,
+        Fx.btnDlss5, Fx.btnDlss5Preset, Fx.btnDlss5Mat, Fx.btnDlss5Light,
+        Fx.btnDlss5PbrReal, Fx.btnDlss5FullRef, Fx.btnDlss5RT, Fx.btnAiParticles,
+        Fx.btnAiRim, Fx.btnDlss5AiAuto, Fx.btnEcoReal, Fx.btnEcoCombat, Fx.btnSightsee,
+        btnGfxMode,
+    }
+    for _, b in ipairs(accentButtons) do
+        if b then syncBtnAccent(b, b.BackgroundColor3) end
+    end
+    for _, d in ipairs(combatToggles) do if d.button then syncBtnAccent(d.button, d.button.BackgroundColor3) end end
+    for _, d in ipairs(sceneryToggles) do if d.button then syncBtnAccent(d.button, d.button.BackgroundColor3) end end
+    for _, b in ipairs(sceneButtons) do syncBtnAccent(b, b.BackgroundColor3) end
 end
 
 local loopToken = 0
