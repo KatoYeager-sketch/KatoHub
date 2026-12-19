@@ -5224,8 +5224,12 @@ local function actRevertAutoScan()
     State.future = b.future
     AutoScan.backup = nil
     AutoScan.applied = false
+    if AutoScan.metrics then
+        AutoScan.metrics.aiKey = nil
+        AutoScan.metrics.forcedAiKey = nil
+    end
     AutoScan.profileName = "Sẵn sàng"
-    AutoScan.summary = "Đã xóa cấu hình quét và trả về cài đặt trước đó."
+    AutoScan.summary = "Đã tắt chế độ AI và trả về cài đặt trước đó."
     if State.enabled then
         pcall(applyAll, true)
         pcall(applyTech)
@@ -5421,7 +5425,11 @@ Fx.UI.autoScanProfiles = {
 Fx.UI.autoScanDropBtns = {}
 Fx.UI.btnAutoScanRun = makeActionButton(Fx.UI.cardAutoScan, "Quét & Tự chỉnh Game", 10, 140, 214, 36, C.onSolid, actRunAutoScan, 13)
 Fx.UI.btnAutoScanRevert = makeActionButton(Fx.UI.cardAutoScan, "Hoàn tác", 232, 140, 124, 36, C.off, actRevertAutoScan, 12)
+Fx.UI.autoScanDropLastTap = 0
 Fx.UI.btnAutoScanDrop = makeActionButton(Fx.UI.cardAutoScan, "▼", 364, 140, 40, 36, C.btnMuted, function()
+    local now = os.clock()
+    if now - (Fx.UI.autoScanDropLastTap or 0) < 0.14 then return end
+    Fx.UI.autoScanDropLastTap = now
     Fx.UI.autoScanDropOpen = not Fx.UI.autoScanDropOpen
     pcall(refreshUI)
 end, 12)
@@ -5430,7 +5438,24 @@ new("UICorner", { CornerRadius = UDim.new(0, 9) }, Fx.UI.autoScanDropFrame)
 new("UIStroke", { Color = C.selStroke, Thickness = 1, Transparency = 0.45 }, Fx.UI.autoScanDropFrame)
 for i, pDef in ipairs(Fx.UI.autoScanProfiles) do
     local b = makeActionButton(Fx.UI.autoScanDropFrame, pDef.label, 6, 4 + (i - 1) * 26, 382, 23, C.btn, function()
-        Fx.UI.autoScanDropOpen = false
+        local curKey = (AutoScan.applied and AutoScan.metrics and AutoScan.metrics.aiKey) or nil
+        if curKey == pDef.key then
+            -- Bấm lại cùng 1 chế độ: tắt (OFF) và hoàn tác về cài đặt ban đầu
+            if AutoScan.backup then
+                pcall(actRevertAutoScan)
+            else
+                AutoScan.applied = false
+                if AutoScan.metrics then
+                    AutoScan.metrics.aiKey = nil
+                    AutoScan.metrics.forcedAiKey = nil
+                end
+                AutoScan.profileName = "Sẵn sàng"
+                AutoScan.summary = "Đã tắt chế độ AI: " .. pDef.label
+                if State.enabled then pcall(applyAll, true) end
+                pcall(refreshUI)
+            end
+            return
+        end
         local m = AutoScan.metrics
         if not m then
             local okC, ct = pcall(function() return Lighting.ClockTime end)
@@ -5443,7 +5468,8 @@ for i, pDef in ipairs(Fx.UI.autoScanProfiles) do
             AutoScan.metrics = m
         end
         m.forcedAiKey = pDef.key
-        pcall(applyAutoScanProfile, m, true)
+        local needSnap = (AutoScan.backup == nil)
+        pcall(applyAutoScanProfile, m, needSnap)
         pcall(refreshUI)
     end, 11)
     b.ZIndex = 5
@@ -6197,14 +6223,14 @@ refreshUI = function()
         Fx.UI.btnAutoScanDrop.Text = dropOpen and "▲" or "▼"
         Fx.UI.btnAutoScanDrop.BackgroundColor3 = dropOpen and C.sel or C.btnMuted
         Fx.UI.btnAutoScanDrop.TextColor3 = dropOpen and C.selText or C.text
-        local curKey = AutoScan.metrics and AutoScan.metrics.aiKey or nil
+        local curKey = (AutoScan.applied and AutoScan.metrics and AutoScan.metrics.aiKey) or nil
         for i, pDef in ipairs(Fx.UI.autoScanProfiles) do
             local b = Fx.UI.autoScanDropBtns[i]
             if b then
                 local isSel = (curKey == pDef.key)
                 b.BackgroundColor3 = isSel and C.sel or C.btn
                 b.TextColor3 = isSel and C.selText or C.sub
-                b.Text = (isSel and "  ✓ " or "    ") .. pDef.label
+                b.Text = isSel and ("  ✓ " .. pDef.label .. "   [ON]") or ("    " .. pDef.label .. "   [OFF]")
             end
         end
         local targetScanH = dropOpen and (192 + #Fx.UI.autoScanProfiles * 26 + 8) or 188
