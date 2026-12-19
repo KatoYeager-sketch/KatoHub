@@ -5412,37 +5412,37 @@ local function actRevertAutoScan()
     if refreshUI then pcall(refreshUI) end
 end
 
-local cardInfo = makeCard(scroll, 1, 134)
-makeCardHeader(cardInfo, "GAME & TÀI KHOẢN", C.gold)
-local lblInfo = makeRichLabel(cardInfo, 14, 38, 386, 88, 13)
+Fx.UI.cardInfo = makeCard(scroll, 1, 134)
+makeCardHeader(Fx.UI.cardInfo, "GAME & TÀI KHOẢN", C.gold)
+Fx.UI.lblInfo = makeRichLabel(Fx.UI.cardInfo, 14, 38, 386, 88, 13)
 
-local cardCtrl = makeCard(scroll, 3, 286)
-makeCardHeader(cardCtrl, "ĐIỀU KHIỂN NHANH", C.onStroke)
-local btnPower = makeActionButton(cardCtrl, "", 10, 40, 192, 38, C.onSolid, actToggle, 13)
-local btnMode  = makeActionButton(cardCtrl, "", 212, 40, 192, 38, C.sel, actMode, 13)
+Fx.UI.cardCtrl = makeCard(scroll, 3, 286)
+makeCardHeader(Fx.UI.cardCtrl, "ĐIỀU KHIỂN NHANH", C.onStroke)
+Fx.UI.btnPower = makeActionButton(Fx.UI.cardCtrl, "", 10, 40, 192, 38, C.onSolid, actToggle, 13)
+Fx.UI.btnMode  = makeActionButton(Fx.UI.cardCtrl, "", 212, 40, 192, 38, C.sel, actMode, 13)
 
 -- Segmented track for Scenery 1/2/3
-local sceneTrack = new("Frame", { Position = UDim2.fromOffset(10, 86), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, cardCtrl)
-new("UICorner", { CornerRadius = UDim.new(0, 9) }, sceneTrack)
-new("UIStroke", { Color = Color3.fromRGB(36, 44, 62), Thickness = 1 }, sceneTrack)
-local sceneButtons = {}
+Fx.UI.sceneTrack = new("Frame", { Position = UDim2.fromOffset(10, 86), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, Fx.UI.cardCtrl)
+new("UICorner", { CornerRadius = UDim.new(0, 9) }, Fx.UI.sceneTrack)
+new("UIStroke", { Color = Color3.fromRGB(36, 44, 62), Thickness = 1 }, Fx.UI.sceneTrack)
+Fx.UI.sceneButtons = {}
 for i = 1, 3 do
-    sceneButtons[i] = makeActionButton(sceneTrack, "Cấp " .. i, 4 + (i - 1) * 130, 4, 126, 26, C.btn, function() actScenery(i) end, 12)
+    Fx.UI.sceneButtons[i] = makeActionButton(Fx.UI.sceneTrack, "Cấp " .. i, 4 + (i - 1) * 130, 4, 126, 26, C.btn, function() actScenery(i) end, 12)
 end
-local btnLock = makeSwitchRow(cardCtrl, "Khóa sáng (Combat)", 10, 86, 394, 34, actLock, 12)
+Fx.UI.btnLock = makeSwitchRow(Fx.UI.cardCtrl, "Khóa sáng (Combat)", 10, 86, 394, 34, actLock, 12)
 
-local btnRescanSunset = makeActionButton(cardCtrl, "Quét hoàng hôn", 10, 128, 192, 34, C.sel, actRescanSunset, 12)
-local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 212, 128, 192, 34, C.save, saveGraphicsSettings, 12)
+Fx.UI.btnRescanSunset = makeActionButton(Fx.UI.cardCtrl, "Quét hoàng hôn", 10, 128, 192, 34, C.sel, actRescanSunset, 12)
+Fx.UI.btnSaveGfx = makeActionButton(Fx.UI.cardCtrl, "Lưu đồ họa", 212, 128, 192, 34, C.save, saveGraphicsSettings, 12)
 
-local btnReset = makeActionButton(cardCtrl, "", 10, 170, 248, 32, C.reset, actReset, 12)
-local btnHideCtrl = makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
+Fx.UI.btnReset = makeActionButton(Fx.UI.cardCtrl, "", 10, 170, 248, 32, C.reset, actReset, 12)
+Fx.UI.btnHideCtrl = makeActionButton(Fx.UI.cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
 
 -- Modern sliding switches for Auto Load & Safe Sky (completely decoupled from Save Graphics!)
-local btnAutoLoad = makeSwitchRow(cardCtrl, "Auto Load Server", 10, 210, 192, 32, actAutoLoad, 11)
-Fx.UI.btnAutoLoadGame = makeSwitchRow(cardCtrl, "Auto Load Game", 212, 210, 192, 32, Fx.UI.actAutoLoadGame, 11)
-local btnSafeSky = makeSwitchRow(cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
+Fx.UI.btnAutoLoad = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Server", 10, 210, 192, 32, actAutoLoad, 11)
+Fx.UI.btnAutoLoadGame = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Game", 212, 210, 192, 32, Fx.UI.actAutoLoadGame, 11)
+Fx.UI.btnSafeSky = makeSwitchRow(Fx.UI.cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
 
-local combatStepDefs = {
+Fx.UI.combatStepDefs = {
     { field = "bright", name = "Độ sáng Combat", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
     { field = "contrast", name = "Tương phản", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
     { field = "vibrance", name = "Rực rỡ", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
@@ -5458,7 +5458,7 @@ local combatStepDefs = {
     { field = "atmDensity", name = "Sương mù", step = 0.05, lo = 0, hi = 2, dec = 2, fmt = "%.2f" },
 }
 
-local sceneryStepDefs = {
+Fx.UI.sceneryStepDefs = {
     { field = "bright", name = "Độ sáng 4K", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
     { field = "contrast", name = "Tương phản 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
     { field = "vibrance", name = "Rực rỡ 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
@@ -5554,10 +5554,10 @@ for i = 1, 3 do
 end
 Fx.UI.btnAdjSwitch = makeActionButton(Fx.UI.adjustModeBar, "Đổi chế độ", 316, 5, 72, 24, C.sel, actMode, 10)
 
-for idx, def in ipairs(combatStepDefs) do
+for idx, def in ipairs(Fx.UI.combatStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Combat", def, 80 + (idx - 1) * 38)
 end
-for idx, def in ipairs(sceneryStepDefs) do
+for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
@@ -5655,7 +5655,7 @@ for i, pDef in ipairs(Fx.UI.autoScanProfiles) do
 end
 
 Fx.UI.tabApplyFn = nil
-do
+;(function()
     local activeTab = "Home"
     local tabDefs = {
         { id = "Home", label = "Tổng quan", accent = C.gold },
@@ -5670,9 +5670,9 @@ do
     local tabDots = {}
     local function applyTab(tabId)
         activeTab = tabId
-        cardInfo.Visible = (tabId == "Home" or tabId == "All")
+        Fx.UI.cardInfo.Visible = (tabId == "Home" or tabId == "All")
         Fx.UI.cardAutoScan.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
-        cardCtrl.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
+        Fx.UI.cardCtrl.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
         if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "DLSS5" or tabId == "All") end
         Fx.UI.cardAdjust.Visible = (tabId == "Adjust" or tabId == "All")
         Fx.UI.cardFx.Visible = (tabId == "Fx" or tabId == "All")
@@ -5712,7 +5712,7 @@ do
         tabDots[td.id] = indicator
     end
     applyTab("Home")
-end
+end)()
 makeCardHeader(Fx.UI.cardFx, "HỆ THỐNG HIỆU ỨNG & ÁNH SÁNG", Color3.fromRGB(167, 139, 250))
 
 Fx.UI.combatToggles = {
@@ -6404,7 +6404,7 @@ refreshStats = function()
     }, "\n")
     if nextInfo ~= Fx.lastInfoText then
         Fx.lastInfoText = nextInfo
-        lblInfo.Text = nextInfo
+        Fx.UI.lblInfo.Text = nextInfo
     end
     local extraStat = combat and ("Chiêu đã xử lý: " .. col(Fx.UI.BLUE, State.skills)) or ("Chất lượng: " .. col(Fx.UI.GREEN, "4K Ultra"))
     local selectedFpsLine = State.fpsCustomActive and State.customFps
@@ -6441,8 +6441,8 @@ refreshStats = function()
     local nextRescanText = SunsetScan.scanning and "Đang quét..." or "Quét hoàng hôn"
     if nextRescanText ~= Fx.lastRescanText then
         Fx.lastRescanText = nextRescanText
-        btnRescanSunset.Text = nextRescanText
-        btnRescanSunset.BackgroundColor3 = SunsetScan.scanning and C.reset or C.sel
+        Fx.UI.btnRescanSunset.Text = nextRescanText
+        Fx.UI.btnRescanSunset.BackgroundColor3 = SunsetScan.scanning and C.reset or C.sel
     end
 end
 refreshUI = function()
@@ -6452,21 +6452,21 @@ refreshUI = function()
     local combat = State.mode == "Combat"
     local savedFlash = tick() < State.saveStatusUntil
     local toggleKeyLabel = (CONFIG.KEYS.Toggle == Enum.KeyCode.LeftControl) and "LeftCtrl" or CONFIG.KEYS.Toggle.Name
-    btnPower.Text = "Shader: " .. (State.enabled and "ĐANG BẬT" or "ĐANG TẮT") .. " (" .. toggleKeyLabel .. ")"
-    btnPower.BackgroundColor3 = State.enabled and C.onSolid or C.off
-    btnMode.Text = (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
-    btnMode.BackgroundColor3 = C.sel
-    btnLock.Visible = combat
-    setSwitchVisual(btnLock, State.Combat.lock, C.onSolid)
-    sceneTrack.Visible = not combat
-    for i, b in ipairs(sceneButtons) do
+    Fx.UI.btnPower.Text = "Shader: " .. (State.enabled and "ĐANG BẬT" or "ĐANG TẮT") .. " (" .. toggleKeyLabel .. ")"
+    Fx.UI.btnPower.BackgroundColor3 = State.enabled and C.onSolid or C.off
+    Fx.UI.btnMode.Text = (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
+    Fx.UI.btnMode.BackgroundColor3 = C.sel
+    Fx.UI.btnLock.Visible = combat
+    setSwitchVisual(Fx.UI.btnLock, State.Combat.lock, C.onSolid)
+    Fx.UI.sceneTrack.Visible = not combat
+    for i, b in ipairs(Fx.UI.sceneButtons) do
         b.Visible = not combat
         b.Text = "Cấp " .. i .. (i == 1 and (" (" .. CONFIG.KEYS.Scenery.Name .. ")") or "")
         b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btnMuted
         b.TextColor3 = (not combat and State.Scenery.scenery == i) and C.selText or C.sub
     end
-    btnReset.Text = "RESET đã sửa (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Reset) .. ")"
-    if btnHideCtrl then btnHideCtrl.Text = "Ẩn bảng (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Hide) .. ")" end
+    Fx.UI.btnReset.Text = "RESET đã sửa (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Reset) .. ")"
+    if Fx.UI.btnHideCtrl then Fx.UI.btnHideCtrl.Text = "Ẩn bảng (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Hide) .. ")" end
     if Fx.UI.btnFuture then
         local fl = Fx.UI.btnFuture:FindFirstChildOfClass("TextLabel")
         if fl then fl.Text = "Future Lighting (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Future) .. ")" end
@@ -6477,11 +6477,11 @@ refreshUI = function()
         kb.BackgroundColor3 = isWait and Color3.fromRGB(118, 72, 20) or C.row
         kb.TextColor3 = isWait and Color3.fromRGB(255, 224, 150) or C.gold
     end
-    btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
-    btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
-    setSwitchVisual(btnAutoLoad, State.autoLoad, C.onSolid)
+    Fx.UI.btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
+    Fx.UI.btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
+    setSwitchVisual(Fx.UI.btnAutoLoad, State.autoLoad, C.onSolid)
     if Fx.UI and Fx.UI.btnAutoLoadGame then setSwitchVisual(Fx.UI.btnAutoLoadGame, State.autoLoadGame, C.selStroke) end
-    setSwitchVisual(btnSafeSky, State.safeSky, C.resetStroke)
+    setSwitchVisual(Fx.UI.btnSafeSky, State.safeSky, C.resetStroke)
     if Fx.UI.lblAutoScan then Fx.UI.lblAutoScan.Text = AutoScan.summary end
     if Fx.UI.lblAutoScanBadge then
         Fx.UI.lblAutoScanBadge.Text = AutoScan.scanning and "Đang quét..." or (AutoScan.applied and ("● " .. AutoScan.profileName) or AutoScan.profileName)
@@ -6538,9 +6538,9 @@ refreshUI = function()
     if Fx.UI.btnAdjSwitch then
         Fx.UI.btnAdjSwitch.Text = combat and "→ Scenery" or "→ Combat"
     end
-    Fx.UI.syncStepList(combatStepDefs, combat, "Combat")
-    Fx.UI.syncStepList(sceneryStepDefs, not combat, "Scenery")
-    local activeRows = combat and #combatStepDefs or #sceneryStepDefs
+    Fx.UI.syncStepList(Fx.UI.combatStepDefs, combat, "Combat")
+    Fx.UI.syncStepList(Fx.UI.sceneryStepDefs, not combat, "Scenery")
+    local activeRows = combat and #Fx.UI.combatStepDefs or #Fx.UI.sceneryStepDefs
     local targetAdjustSize = UDim2.new(1, 0, 0, 88 + activeRows * 38)
     if Fx.UI.cardAdjust.Size ~= targetAdjustSize then Fx.UI.cardAdjust.Size = targetAdjustSize end
     for _, d in ipairs(Fx.UI.combatToggles) do
@@ -6624,13 +6624,13 @@ refreshUI = function()
     if Fx.UI.mainSizeLbl then Fx.UI.mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
     -- Sync action button border accents (switches are styled by setSwitchVisual)
     local accentButtons = {
-        btnPower, btnMode, btnReset, btnSaveGfx, Fx.UI.btnAutoScanRun, Fx.UI.btnAutoScanRevert,
+        Fx.UI.btnPower, Fx.UI.btnMode, Fx.UI.btnReset, Fx.UI.btnSaveGfx, Fx.UI.btnAutoScanRun, Fx.UI.btnAutoScanRevert,
         Fx.btnDlss5Preset, Fx.UI.btnGfxMode,
     }
     for _, b in ipairs(accentButtons) do
         if b then syncBtnAccent(b, b.BackgroundColor3) end
     end
-    for _, b in ipairs(sceneButtons) do syncBtnAccent(b, b.BackgroundColor3) end
+    for _, b in ipairs(Fx.UI.sceneButtons) do syncBtnAccent(b, b.BackgroundColor3) end
 end
 
 Fx.UI.loopToken = 0
