@@ -2035,6 +2035,7 @@ local function restoreAll()
     if Fx.aiRimHighlight then pcall(function() Fx.aiRimHighlight:Destroy() end); Fx.aiRimHighlight = nil end
     if Fx.aiAirPart then pcall(function() Fx.aiAirPart:Destroy() end); Fx.aiAirPart = nil; Fx.aiAirEmitter = nil end
     restoreTech()
+    if Fx.userTouchedAtmo then Fx.savedUserTouchedAtmo = true end
     Fx.userTouchedAtmo = false
     Fx.dlss5ProbedOnce = false
     Fx.dlss5Applied = nil
@@ -2068,6 +2069,12 @@ local function setEnabled(on)
         Fx.lastAppliedBright = nil
         Fx.lastAppliedAmb = nil
         Fx.lastAppliedClock = nil
+        Fx.dlss5SnapExposure = true
+        Fx.dlss5ProbedOnce = false
+        Fx.dlss5Applied = nil
+        if Fx.savedUserTouchedAtmo and not State.safeSky then
+            Fx.userTouchedAtmo = true
+        end
         backup(Lighting, LIGHT_PROPS)
         Fx.muted = {}
         Fx.lastMute = 0
@@ -2078,9 +2085,20 @@ local function setEnabled(on)
                 end
             end)
         end
+        -- Áp dụng ngay lập tức (đồng bộ) để tránh kẹt đồ họa gốc khi bấm OFF -> ON
+        pcall(applyAll, true)
+        if not State.safeSky and (State.future or (State.dlss5 and State.dlss5Lighting)) then
+            pcall(applyTech)
+        end
         task.defer(function()
             if alive and State.enabled and toggleToken == myToggleTok then
                 pcall(applyAll, true)
+                if not State.safeSky and (State.future or (State.dlss5 and State.dlss5Lighting)) then
+                    pcall(applyTech)
+                end
+                if State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then
+                    pcall(Fx.applyDlss5Materials)
+                end
                 if State.mode == "Scenery" then
                     task.spawn(function()
                         local n = 0
@@ -2103,16 +2121,6 @@ local function setEnabled(on)
                 end
             end
         end)
-        if State.future or (State.dlss5 and State.dlss5Lighting) then
-            task.defer(function()
-                if alive and State.enabled and toggleToken == myToggleTok and (State.future or (State.dlss5 and State.dlss5Lighting)) then pcall(applyTech) end
-            end)
-        end
-        if State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then
-            task.defer(function()
-                if alive and State.enabled and toggleToken == myToggleTok and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then pcall(Fx.applyDlss5Materials) end
-            end)
-        end
     else
         State.enabled = false
         State.lockVals = nil
@@ -2971,6 +2979,72 @@ end
 
 track(btnHeaderHide.MouseButton1Click:Connect(function() pcall(actHide) end))
 
+-- Sliding pill switch helper (used for true modern Studio UI toggles)
+local function setSwitchVisual(btn, isOn, accentColor)
+    if not btn then return end
+    local trackObj = btn:FindFirstChild("SwitchTrack")
+    local knobObj = trackObj and trackObj:FindFirstChild("SwitchKnob")
+    local st = btn:FindFirstChildOfClass("UIStroke")
+    if trackObj and knobObj then
+        local onCol = accentColor or C.onSolid
+        trackObj.BackgroundColor3 = isOn and onCol or Color3.fromRGB(36, 43, 58)
+        knobObj.Position = isOn and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2)
+        knobObj.BackgroundColor3 = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(168, 178, 198)
+    end
+    if st then
+        st.Color = isOn and (accentColor or C.onStroke) or Color3.fromRGB(40, 48, 66)
+        st.Transparency = isOn and 0.45 or 0.35
+    end
+    btn.BackgroundColor3 = isOn and Color3.fromRGB(18, 32, 34) or C.row
+end
+
+local function makeSwitchRow(parent, labelText, x, y, w, h, onClick, textSize)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(x, y),
+        Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = C.row,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+        Active = true,
+    }, parent)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
+    local st = new("UIStroke", { Color = Color3.fromRGB(40, 48, 66), Thickness = 1, Transparency = 0.35 }, b)
+    local lbl = new("TextLabel", {
+        Name = "SwitchLabel",
+        Position = UDim2.fromOffset(11, 0),
+        Size = UDim2.new(1, -56, 1, 0),
+        BackgroundTransparency = 1,
+        Font = FONT_BOLD,
+        TextSize = textSize or 11,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Text = labelText,
+    }, b)
+    local swTrack = new("Frame", {
+        Name = "SwitchTrack",
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -10, 0.5, 0),
+        Size = UDim2.fromOffset(34, 18),
+        BackgroundColor3 = Color3.fromRGB(36, 43, 58),
+        BorderSizePixel = 0,
+    }, b)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, swTrack)
+    new("Frame", {
+        Name = "SwitchKnob",
+        Position = UDim2.fromOffset(2, 2),
+        Size = UDim2.fromOffset(14, 14),
+        BackgroundColor3 = Color3.fromRGB(168, 178, 198),
+        BorderSizePixel = 0,
+    }, swTrack)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, swTrack.SwitchKnob)
+    track(b.MouseEnter:Connect(function() if alive then st.Transparency = 0.15 end end))
+    track(b.MouseLeave:Connect(function() if alive then st.Transparency = 0.35 end end))
+    track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
+    return b, lbl
+end
+
 local refreshUI
 local refreshStats
 
@@ -3046,7 +3120,6 @@ saveGraphicsSettings = function()
         aiRimLight = State.aiRimLight,
         dlss5Lighting = State.dlss5Lighting,
         autoLoad = State.autoLoad,
-        safeSky = State.safeSky,
         autoTone = State.autoTone,
         uiScaleMain = State.uiScaleMain,
         robloxGfxAuto = State.robloxGfxAuto,
@@ -3060,7 +3133,10 @@ saveGraphicsSettings = function()
     if okJson and type(encoded) == "string" then
         ENV.Kato_Shader_SavedConfig = encoded
         if type(writefile) == "function" then pcall(writefile, CONFIG.SAVE_FILE, encoded) end
-        State.saveStatusUntil = tick() + 1.8
+        State.saveStatusUntil = tick() + 1.6
+        task.delay(1.65, function()
+            if alive and refreshUI then pcall(refreshUI) end
+        end)
     end
     if refreshUI then pcall(refreshUI) end
 end
@@ -3093,7 +3169,6 @@ local function loadGraphicsSettings()
     if type(data.aiRimLight) == "boolean" then State.aiRimLight = data.aiRimLight end
     if type(data.dlss5Lighting) == "boolean" then State.dlss5Lighting = data.dlss5Lighting end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
-    if type(data.safeSky) == "boolean" then State.safeSky = data.safeSky end
     if type(data.autoTone) == "string" then State.autoTone = data.autoTone end
     if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
     if type(data.robloxGfxAuto) == "boolean" then applyRobloxGraphics(data.robloxGfxAuto, tonumber(data.robloxGfxLevel) or State.robloxGfxLevel) end
@@ -3234,7 +3309,6 @@ local function actSafeSky()
             pcall(applyTech)
         end
     end
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
 end
 
@@ -4404,6 +4478,7 @@ local function applyAutoScanProfile(m, saveSnap)
     State.safeSky = useSafeSky
     if not useSafeSky then
         Fx.userTouchedAtmo = true
+        Fx.savedUserTouchedAtmo = true
         pcall(ensureAtmosphere)
     end
     if useSafeSky then
@@ -4805,23 +4880,30 @@ local cardInfo = makeCard(scroll, 1, 134)
 makeCardHeader(cardInfo, "GAME & TÀI KHOẢN", C.gold)
 local lblInfo = makeRichLabel(cardInfo, 14, 38, 386, 86, 12)
 
-local cardCtrl = makeCard(scroll, 3, 276)
-local btnPower = makeActionButton(cardCtrl, "", 10, 10, 186, 36, C.on, actToggle, 15)
-local btnMode  = makeActionButton(cardCtrl, "", 204, 10, 190, 36, C.sel, actMode, 15)
+local cardCtrl = makeCard(scroll, 3, 286)
+makeCardHeader(cardCtrl, "ĐIỀU KHIỂN NHANH", C.onStroke)
+local btnPower = makeActionButton(cardCtrl, "", 10, 40, 192, 38, C.onSolid, actToggle, 13)
+local btnMode  = makeActionButton(cardCtrl, "", 212, 40, 192, 38, C.sel, actMode, 13)
 
+-- Segmented track for Scenery 1/2/3
+local sceneTrack = new("Frame", { Position = UDim2.fromOffset(10, 86), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, cardCtrl)
+new("UICorner", { CornerRadius = UDim.new(0, 9) }, sceneTrack)
+new("UIStroke", { Color = Color3.fromRGB(36, 44, 62), Thickness = 1 }, sceneTrack)
 local sceneButtons = {}
 for i = 1, 3 do
-    sceneButtons[i] = makeActionButton(cardCtrl, "Scenery " .. i, 10 + (i - 1) * 130, 54, 124, 36, C.btn, function() actScenery(i) end, 14)
+    sceneButtons[i] = makeActionButton(sceneTrack, "Cấp " .. i, 4 + (i - 1) * 130, 4, 126, 26, C.btn, function() actScenery(i) end, 12)
 end
-local btnLock = makeActionButton(cardCtrl, "", 10, 54, 384, 36, C.btn, actLock, 15)
+local btnLock = makeSwitchRow(cardCtrl, "Khóa sáng (Combat)", 10, 86, 394, 34, actLock, 12)
 
-local btnReset = makeActionButton(cardCtrl, "", 10, 98, 248, 38, C.reset, actReset, 14)
-makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 98, 128, 38, C.btn, actHide, 13)
+local btnRescanSunset = makeActionButton(cardCtrl, "Quét hoàng hôn", 10, 128, 192, 34, C.sel, actRescanSunset, 12)
+local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 212, 128, 192, 34, C.save, saveGraphicsSettings, 12)
 
-local btnRescanSunset = makeActionButton(cardCtrl, "Quét hoàng hôn", 10, 144, 186, 38, C.sel, actRescanSunset, 14)
-local btnSaveGfx = makeActionButton(cardCtrl, "Lưu đồ họa", 204, 144, 190, 38, C.save, saveGraphicsSettings, 14)
-local btnAutoLoad = makeActionButton(cardCtrl, "", 10, 190, 384, 34, C.btn, actAutoLoad, 14)
-local btnSafeSky = makeActionButton(cardCtrl, "", 10, 232, 384, 34, C.btn, actSafeSky, 14)
+local btnReset = makeActionButton(cardCtrl, "", 10, 170, 248, 32, C.reset, actReset, 12)
+makeActionButton(cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
+
+-- Modern sliding switches for Auto Load & Safe Sky (completely decoupled from Save Graphics!)
+local btnAutoLoad = makeSwitchRow(cardCtrl, "Auto Load Server khi đổi map", 10, 210, 394, 32, actAutoLoad, 12)
+local btnSafeSky = makeSwitchRow(cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
 
 local combatStepDefs = {
     { field = "bright", name = "Độ sáng", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
@@ -4847,31 +4929,50 @@ local sceneryStepDefs = {
 }
 
 do
-    local cardDlss5 = makeCard(scroll, 4, 432)
+    local cardDlss5 = makeCard(scroll, 4, 444)
     Fx.cardDlss5Ref = cardDlss5
-    new("TextLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(380, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "DLSS 5 • 3D NEURAL RENDERING", }, cardDlss5)
-    Fx.btnDlss5 = makeActionButton(cardDlss5, "", 10, 34, 189, 34, C.btn, Fx.actDlss5, 13)
-    Fx.btnDlss5Preset = makeActionButton(cardDlss5, "", 205, 34, 189, 34, C.sel, Fx.actDlss5Preset, 13)
-    Fx.btnDlss5Mat = makeActionButton(cardDlss5, "", 10, 74, 189, 32, C.btn, Fx.actDlss5Material, 13)
-    Fx.btnDlss5Light = makeActionButton(cardDlss5, "", 205, 74, 189, 32, C.btn, Fx.actDlss5Lighting, 13)
-    new("TextLabel", { Position = UDim2.fromOffset(12, 112), Size = UDim2.fromOffset(146, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 14, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Cường độ DLSS 5", }, cardDlss5)
-    makeActionButton(cardDlss5, "-", 162, 110, 42, 28, C.btn, function()
+    makeCardHeader(cardDlss5, "DLSS 5 • NEURAL RENDERING & AI", Color3.fromRGB(96, 165, 250))
+
+    Fx.btnDlss5 = makeSwitchRow(cardDlss5, "DLSS 5 Neural", 10, 40, 192, 34, Fx.actDlss5, 12)
+    Fx.btnDlss5Preset = makeActionButton(cardDlss5, "", 212, 40, 192, 34, C.sel, Fx.actDlss5Preset, 12)
+
+    Fx.btnDlss5Mat = makeSwitchRow(cardDlss5, "Vật liệu 3D", 10, 80, 192, 32, Fx.actDlss5Material, 11)
+    Fx.btnDlss5Light = makeSwitchRow(cardDlss5, "Ánh sáng GI", 212, 80, 192, 32, Fx.actDlss5Lighting, 11)
+
+    -- Clean pill row for DLSS5 Strength
+    local strRow = new("Frame", { Position = UDim2.fromOffset(10, 118), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, cardDlss5)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, strRow)
+    new("UIStroke", { Color = Color3.fromRGB(36, 44, 62), Thickness = 1 }, strRow)
+    new("TextLabel", { Position = UDim2.fromOffset(12, 0), Size = UDim2.fromOffset(170, 34), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Cường độ DLSS 5" }, strRow)
+    makeActionButton(strRow, "−", 204, 4, 38, 26, C.btn, function()
         Fx.setDlss5Strength((State.dlss5Strength or 0.75) - 0.05)
-    end, 18)
-    local box = new("TextBox", { Position = UDim2.fromOffset(208, 110), Size = UDim2.fromOffset(104, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 14, TextColor3 = Color3.fromRGB(147, 197, 253), ClearTextOnFocus = false, Text = "0.75", }, cardDlss5)
+    end, 16)
+    local box = new("TextBox", { Position = UDim2.fromOffset(248, 4), Size = UDim2.fromOffset(92, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, TextColor3 = Color3.fromRGB(147, 197, 253), ClearTextOnFocus = false, Text = "0.75" }, strRow)
     new("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
-    new("UIStroke", { Color = Color3.fromRGB(72, 82, 112), Thickness = 1 }, box)
+    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, box)
     track(box.FocusLost:Connect(function()
         if not alive then return end
         Fx.setDlss5Strength(box.Text)
     end))
     Fx.dlss5Box = box
-    makeActionButton(cardDlss5, "+", 316, 110, 66, 28, C.btn, function()
+    makeActionButton(strRow, "+", 346, 4, 38, 26, C.btn, function()
         Fx.setDlss5Strength((State.dlss5Strength or 0.75) + 0.05)
-    end, 18)
-    Fx.btnDlss5FullRef = makeActionButton(cardDlss5, "", 10, 144, 189, 32, C.btn, Fx.actDlss5FullReflect, 12)
-    Fx.btnDlss5RT = makeActionButton(cardDlss5, "", 205, 144, 189, 32, C.btn, Fx.actDlss5RayTrace, 12)
-    Fx.btnDlss5Compare = makeActionButton(cardDlss5, "Giữ để xem Gốc (So sánh Trước/Sau)", 10, 182, 384, 32, C.sel, function() end, 12)
+    end, 16)
+
+    Fx.btnDlss5FullRef = makeSwitchRow(cardDlss5, "RTX Phản chiếu", 10, 158, 192, 32, Fx.actDlss5FullReflect, 11)
+    Fx.btnDlss5RT = makeSwitchRow(cardDlss5, "Ray-Tracing GI", 212, 158, 192, 32, Fx.actDlss5RayTrace, 11)
+
+    Fx.btnAiParticles = makeSwitchRow(cardDlss5, "Hạt không khí 3D", 10, 196, 192, 32, Fx.actAiParticles, 11)
+    Fx.btnAiRim = makeSwitchRow(cardDlss5, "Viền sáng 3D", 212, 196, 192, 32, Fx.actAiRimLight, 11)
+
+    Fx.btnDlss5PbrReal = makeSwitchRow(cardDlss5, "Khử nhựa • PBR Thực tế", 10, 234, 394, 32, Fx.actDlss5PbrReal, 11)
+    Fx.btnDlss5AiAuto = makeSwitchRow(cardDlss5, "AI Thích ứng (Auto Bối cảnh)", 10, 272, 394, 32, Fx.actDlss5AiAuto, 11)
+
+    Fx.btnEcoReal = makeSwitchRow(cardDlss5, "Eco Real • 75 FPS", 10, 310, 192, 32, Fx.actEcoReal, 11)
+    Fx.btnEcoCombat = makeSwitchRow(cardDlss5, "Eco Combat • 90", 212, 310, 192, 32, Fx.actEcoCombat, 11)
+    Fx.btnSightsee = makeSwitchRow(cardDlss5, "Ngắm cảnh • Max FPS", 10, 348, 394, 32, Fx.actSightsee, 11)
+
+    Fx.btnDlss5Compare = makeActionButton(cardDlss5, "Giữ để xem Gốc (So sánh Trước / Sau)", 10, 386, 394, 28, C.sel, function() end, 11)
     do
         local wasEnabledBeforeCmp = false
         track(Fx.btnDlss5Compare.MouseButton1Down:Connect(function()
@@ -4890,14 +4991,7 @@ do
         track(Fx.btnDlss5Compare.MouseButton1Up:Connect(endCompare))
         track(Fx.btnDlss5Compare.MouseLeave:Connect(endCompare))
     end
-    Fx.btnAiParticles = makeActionButton(cardDlss5, "", 10, 220, 189, 32, C.btn, Fx.actAiParticles, 12)
-    Fx.btnAiRim = makeActionButton(cardDlss5, "", 205, 220, 189, 32, C.btn, Fx.actAiRimLight, 12)
-    Fx.btnDlss5PbrReal = makeActionButton(cardDlss5, "", 10, 256, 384, 32, C.btn, Fx.actDlss5PbrReal, 12)
-    Fx.btnDlss5AiAuto = makeActionButton(cardDlss5, "", 10, 292, 384, 32, C.btn, Fx.actDlss5AiAuto, 12)
-    Fx.btnEcoReal = makeActionButton(cardDlss5, "Eco Real • 75 FPS: OFF", 10, 328, 189, 32, C.btn, Fx.actEcoReal, 12)
-    Fx.btnEcoCombat = makeActionButton(cardDlss5, "Eco Combat • 90 FPS: OFF", 205, 328, 189, 32, C.btn, Fx.actEcoCombat, 12)
-    Fx.btnSightsee = makeActionButton(cardDlss5, "Ngắm cảnh • Max FPS: OFF", 10, 364, 384, 32, C.btn, Fx.actSightsee, 12)
-    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(10, 402), Size = UDim2.fromOffset(384, 22), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI: Sẵn sàng", }, cardDlss5)
+    Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(12, 418), Size = UDim2.fromOffset(390, 20), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "AI: Sẵn sàng" }, cardDlss5)
 end
 
 local cardAdjust = makeCard(scroll, 5, 430)
@@ -4909,28 +5003,30 @@ for idx, def in ipairs(sceneryStepDefs) do
     buildNumberRow(cardAdjust, "Scenery", def, 34 + (idx - 1) * 36)
 end
 
-local cardFx = makeCard(scroll, 6, 266)
+local cardFx = makeCard(scroll, 6, 316)
 
-local cardAutoScan = makeCard(scroll, 2, 180)
+local cardAutoScan = makeCard(scroll, 2, 188)
 do
     local s = cardAutoScan:FindFirstChildOfClass("UIStroke")
-    if s then s.Color = Color3.fromRGB(82, 144, 228); s.Transparency = 0.28 end
+    if s then s.Color = C.selStroke; s.Transparency = 0.55 end
 end
-new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 16), BackgroundColor3 = Color3.fromRGB(96, 165, 250), BorderSizePixel = 0 }, cardAutoScan)
-new("TextLabel", { Position = UDim2.fromOffset(19, 8), Size = UDim2.fromOffset(240, 22), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 13, TextColor3 = Color3.fromRGB(224, 236, 255), TextXAlignment = Enum.TextXAlignment.Left, Text = "AI QUÉT GAME • KHÔNG GIỚI HẠN" }, cardAutoScan)
-local lblAutoScanBadge = new("TextLabel", { Position = UDim2.fromOffset(262, 9), Size = UDim2.fromOffset(132, 20), BackgroundColor3 = Color3.fromRGB(26, 36, 56), BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextTruncate = Enum.TextTruncate.AtEnd, Text = "Sẵn sàng" }, cardAutoScan)
+makeCardHeader(cardAutoScan, "AI QUÉT GAME • KHÔNG GIỚI HẠN", C.selStroke)
+local lblAutoScanBadge = new("TextLabel", { Position = UDim2.fromOffset(264, 7), Size = UDim2.fromOffset(140, 19), BackgroundColor3 = C.sel, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.selText, TextTruncate = Enum.TextTruncate.AtEnd, Text = "Sẵn sàng" }, cardAutoScan)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, lblAutoScanBadge)
-local autoScanSummaryBox = new("Frame", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(384, 52), BackgroundColor3 = Color3.fromRGB(11, 14, 21), BackgroundTransparency = 0.15, BorderSizePixel = 0 }, cardAutoScan)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, autoScanSummaryBox)
-new("UIStroke", { Color = Color3.fromRGB(52, 64, 88), Thickness = 1, Transparency = 0.5 }, autoScanSummaryBox)
-local lblAutoScan = new("TextLabel", { Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(368, 44), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, Text = AutoScan.summary }, autoScanSummaryBox)
+local autoScanSummaryBox = new("Frame", { Position = UDim2.fromOffset(10, 38), Size = UDim2.fromOffset(394, 52), BackgroundColor3 = C.input, BorderSizePixel = 0 }, cardAutoScan)
+new("UICorner", { CornerRadius = UDim.new(0, 9) }, autoScanSummaryBox)
+new("UIStroke", { Color = Color3.fromRGB(38, 48, 70), Thickness = 1 }, autoScanSummaryBox)
+local lblAutoScan = new("TextLabel", { Position = UDim2.fromOffset(10, 4), Size = UDim2.fromOffset(374, 44), BackgroundTransparency = 1, Font = FONT, TextSize = 11, LineHeight = 1.2, TextColor3 = C.sub, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, Text = AutoScan.summary }, autoScanSummaryBox)
+local toneTrack = new("Frame", { Position = UDim2.fromOffset(10, 98), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, cardAutoScan)
+new("UICorner", { CornerRadius = UDim.new(0, 9) }, toneTrack)
+new("UIStroke", { Color = Color3.fromRGB(36, 44, 62), Thickness = 1 }, toneTrack)
 local autoScanToneBtns = {}
 for i, lbl in ipairs(AutoScan.toneLabels) do
-    local bx = 10 + (i - 1) * 77
-    autoScanToneBtns[i] = makeActionButton(cardAutoScan, lbl, bx, 92, 73, 30, C.btn, function() actSelectAutoScanTone(i) end, 11)
+    local bx = 4 + (i - 1) * 78
+    autoScanToneBtns[i] = makeActionButton(toneTrack, lbl, bx, 4, 74, 26, C.btn, function() actSelectAutoScanTone(i) end, 11)
 end
-local btnAutoScanRun = makeActionButton(cardAutoScan, "Quét & Tự chỉnh Game", 10, 130, 236, 36, C.on, actRunAutoScan, 13)
-local btnAutoScanRevert = makeActionButton(cardAutoScan, "Hoàn tác quét", 254, 130, 140, 36, C.off, actRevertAutoScan, 13)
+local btnAutoScanRun = makeActionButton(cardAutoScan, "Quét & Tự chỉnh Game", 10, 140, 250, 36, C.onSolid, actRunAutoScan, 13)
+local btnAutoScanRevert = makeActionButton(cardAutoScan, "Hoàn tác", 268, 140, 136, 36, C.off, actRevertAutoScan, 12)
 
 local tabApplyFn
 do
@@ -4994,63 +5090,76 @@ end
 makeCardHeader(cardFx, "HỆ THỐNG HIỆU ỨNG & ÁNH SÁNG", Color3.fromRGB(167, 139, 250))
 
 local combatToggles = {
-    { key = "bloom", name = "Bloom", x = 10, y = 34, w = 124 },
-    { key = "rays", name = "Tia nắng", x = 140, y = 34, w = 124 },
-    { key = "color", name = "Màu sắc", x = 270, y = 34, w = 124 },
-    { key = "atmo", name = "Sương mù", x = 10, y = 72, w = 124 },
-    { key = "shadows", name = "Bóng đổ", x = 140, y = 72, w = 124 },
-    { key = "tame", name = "Giảm chói", x = 270, y = 72, w = 124 },
-    { key = "skillLightOn", name = "Sáng chiêu", x = 10, y = 110, w = 124 },
-    { key = "skillDetailOn", name = "Chi tiết", x = 140, y = 110, w = 124 },
-    { key = "sunset", name = "Hoàng hôn", x = 270, y = 110, w = 124 },
-    { key = "nightVision", name = "Nhìn đêm", x = 10, y = 148, w = 384 },
+    { key = "bloom", name = "Bloom", x = 10, y = 40, w = 192 },
+    { key = "rays", name = "Tia nắng", x = 212, y = 40, w = 192 },
+    { key = "color", name = "Màu sắc", x = 10, y = 78, w = 192 },
+    { key = "atmo", name = "Sương mù", x = 212, y = 78, w = 192 },
+    { key = "shadows", name = "Bóng đổ", x = 10, y = 116, w = 192 },
+    { key = "tame", name = "Giảm chói", x = 212, y = 116, w = 192 },
+    { key = "skillLightOn", name = "Sáng chiêu", x = 10, y = 154, w = 192 },
+    { key = "skillDetailOn", name = "Chi tiết chiêu", x = 212, y = 154, w = 192 },
+    { key = "sunset", name = "Hoàng hôn", x = 10, y = 192, w = 192 },
+    { key = "nightVision", name = "Nhìn đêm", x = 212, y = 192, w = 192 },
 }
 for _, d in ipairs(combatToggles) do
-    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Combat", d.key) end, 13)
+    d.button = makeSwitchRow(cardFx, d.name, d.x, d.y, d.w, 32, function() actFeature("Combat", d.key) end, 11)
 end
 
 local sceneryToggles = {
-    { key = "bloom", name = "Bloom 4K", x = 10, y = 34, w = 124 },
-    { key = "rays", name = "Nắng vàng", x = 140, y = 34, w = 124 },
-    { key = "color", name = "Màu sắc", x = 270, y = 34, w = 124 },
-    { key = "atmo", name = "Sương mù", x = 10, y = 72, w = 124 },
-    { key = "shadows", name = "Đổ bóng", x = 140, y = 72, w = 124 },
-    { key = "reflect", name = "Phản chiếu", x = 270, y = 72, w = 124 },
-    { key = "aa", name = "Khử răng cưa", x = 10, y = 110, w = 124 },
-    { key = "sunset", name = "Hoàng hôn", x = 140, y = 110, w = 124 },
-    { key = "nightVision", name = "Nhìn đêm", x = 270, y = 110, w = 124 },
+    { key = "bloom", name = "Bloom 4K", x = 10, y = 40, w = 192 },
+    { key = "rays", name = "Nắng vàng", x = 212, y = 40, w = 192 },
+    { key = "color", name = "Màu sắc", x = 10, y = 78, w = 192 },
+    { key = "atmo", name = "Sương mù", x = 212, y = 78, w = 192 },
+    { key = "shadows", name = "Đổ bóng", x = 10, y = 116, w = 192 },
+    { key = "reflect", name = "Phản chiếu", x = 212, y = 116, w = 192 },
+    { key = "aa", name = "Khử răng cưa", x = 10, y = 154, w = 192 },
+    { key = "sunset", name = "Hoàng hôn", x = 212, y = 154, w = 192 },
+    { key = "nightVision", name = "Nhìn đêm", x = 10, y = 192, w = 394 },
 }
 for _, d in ipairs(sceneryToggles) do
-    d.button = makeActionButton(cardFx, "", d.x, d.y, d.w, 32, C.btn, function() actFeature("Scenery", d.key) end, 13)
+    d.button = makeSwitchRow(cardFx, d.name, d.x, d.y, d.w, 32, function() actFeature("Scenery", d.key) end, 11)
 end
 
-local btnFuture = makeActionButton(cardFx, "", 10, 186, 384, 32, C.btn, actFuture, 15)
-local btnWarmSunFixed = makeActionButton(cardFx, "", 10, 224, 189, 32, C.btn, function() actFeature(State.mode, "warmSunFixed") end, 12)
-local btnBlueMoonFixed = makeActionButton(cardFx, "", 205, 224, 189, 32, C.btn, function() actFeature(State.mode, "blueMoonFixed") end, 12)
+local btnFuture = makeSwitchRow(cardFx, "Future Lighting (" .. CONFIG.KEYS.Future.Name .. ")", 10, 232, 394, 34, actFuture, 12)
+local btnWarmSunFixed = makeSwitchRow(cardFx, "Ánh nắng ấm", 10, 272, 192, 32, function() actFeature(State.mode, "warmSunFixed") end, 11)
+local btnBlueMoonFixed = makeSwitchRow(cardFx, "Trăng xanh tỏa", 212, 272, 192, 32, function() actFeature(State.mode, "blueMoonFixed") end, 11)
 btnWarmSunFixed.Visible = true
 btnBlueMoonFixed.Visible = true
 
-local cardStats = makeCard(rightPanel, 1, 206)
-makeCardHeader(cardStats, "HIỆU NĂNG", C.onStroke)
-local lblPerfSum = makeRichLabel(cardStats, 12, 36, 186, 94, 11)
+local cardStats = makeCard(rightPanel, 1, 224)
+makeCardHeader(cardStats, "HIỆU NĂNG HỆ THỐNG", C.onStroke)
+
+local function makeKpiTile(parent, x, label, accent)
+    local f = new("Frame", { Position = UDim2.fromOffset(x, 38), Size = UDim2.fromOffset(60, 46), BackgroundColor3 = C.row, BorderSizePixel = 0 }, parent)
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, f)
+    new("UIStroke", { Color = Color3.fromRGB(38, 46, 66), Thickness = 1 }, f)
+    new("TextLabel", { Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 9, TextColor3 = C.dim, Text = label }, f)
+    local val = new("TextLabel", { Position = UDim2.fromOffset(2, 18), Size = UDim2.new(1, -4, 0, 24), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = accent, Text = "—" }, f)
+    return val
+end
+local kpiFpsVal = makeKpiTile(cardStats, 10, "FPS", Color3.fromRGB(74, 222, 128))
+local kpiPingVal = makeKpiTile(cardStats, 75, "PING", Color3.fromRGB(96, 165, 250))
+local kpiRamVal = makeKpiTile(cardStats, 140, "RAM", C.gold)
+
+local lblPerfSum = makeRichLabel(cardStats, 12, 90, 186, 62, 11)
 
 local fpsDropdownOpen = false
-local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 134), Size = UDim2.fromOffset(150, 30), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, cardStats)
+local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 156), Size = UDim2.fromOffset(150, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, cardStats)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, fpsCustomBox)
 new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, fpsCustomBox)
 
-local btnFpsArrow = makeActionButton(cardStats, "▼", 166, 134, 34, 30, C.btn, function()
+local btnFpsArrow = makeActionButton(cardStats, "▼", 166, 156, 34, 28, C.btn, function()
     fpsDropdownOpen = not fpsDropdownOpen
     refreshUI()
-end, 12)
+end, 11)
 
 local fpsPresetButtons = {}
 for idx, val in ipairs(CONFIG.FPS_PRESETS) do
-    local b = makeActionButton(cardStats, val .. " FPS", 10, 170 + (idx - 1) * 28, 190, 24, C.btn, function()
+    local b = makeActionButton(cardStats, val .. " FPS", 10, 190 + (idx - 1) * 28, 190, 24, C.btn, function()
         applyCustomFps(val, true)
         fpsDropdownOpen = false
         refreshUI()
-    end, 12)
+    end, 11)
     b.Visible = false
     fpsPresetButtons[idx] = b
 end
@@ -5477,12 +5586,18 @@ refreshStats = function()
     local selectedFpsLine = State.fpsCustomActive and State.customFps
         and ("FPS đã chọn: " .. col(GREEN, tostring(State.customFps) .. "(ON)"))
         or ("FPS đã chọn: " .. col(YELLOW, "OFF (theo game)"))
+    if kpiFpsVal then
+        kpiFpsVal.Text = ("%.0f"):format(State.fps)
+        kpiFpsVal.TextColor3 = State.fps >= 30 and Color3.fromRGB(74, 222, 128) or (State.fps >= 15 and Color3.fromRGB(251, 191, 36) or Color3.fromRGB(248, 113, 113))
+    end
+    if kpiPingVal then
+        kpiPingVal.Text = ("%d"):format(State.ping)
+        kpiPingVal.TextColor3 = State.ping <= 90 and Color3.fromRGB(74, 222, 128) or (State.ping <= 180 and Color3.fromRGB(251, 191, 36) or Color3.fromRGB(248, 113, 113))
+    end
+    if kpiRamVal then
+        kpiRamVal.Text = ("%d"):format(State.ram)
+    end
     local nextPerfText = table.concat({
-        ("FPS: %s  •  Ping: %s  •  RAM: %sM"):format(
-            col(fpsColor, ("%.0f"):format(State.fps)),
-            col(pingColor, ("%d ms"):format(State.ping)),
-            col(BLUE, ("%d"):format(State.ram))
-        ),
         selectedFpsLine,
         ("Đã sửa: %s  |  Tăng: %s  |  Giảm: %s"):format(
             col(BLUE, Count.changed), col(GREEN, Count.up), col(RED, Count.down)),
@@ -5513,24 +5628,24 @@ refreshUI = function()
     local combat = State.mode == "Combat"
     local savedFlash = tick() < State.saveStatusUntil
     local toggleKeyLabel = (CONFIG.KEYS.Toggle == Enum.KeyCode.LeftControl) and "LeftCtrl" or CONFIG.KEYS.Toggle.Name
-    btnPower.Text = "Script: " .. (State.enabled and "BẬT" or "TẮT") .. " (" .. toggleKeyLabel .. ")"
-    btnPower.BackgroundColor3 = State.enabled and C.on or C.off
-    btnMode.Text = "Chế độ: " .. (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
+    btnPower.Text = "Shader: " .. (State.enabled and "ĐANG BẬT" or "ĐANG TẮT") .. " (" .. toggleKeyLabel .. ")"
+    btnPower.BackgroundColor3 = State.enabled and C.onSolid or C.off
+    btnMode.Text = (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
     btnMode.BackgroundColor3 = C.sel
     btnLock.Visible = combat
-    btnLock.Text = "Khóa sáng: " .. (State.Combat.lock and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Lock.Name .. ")"
-    btnLock.BackgroundColor3 = State.Combat.lock and C.on or C.btn
+    setSwitchVisual(btnLock, State.Combat.lock, C.onSolid)
+    sceneTrack.Visible = not combat
     for i, b in ipairs(sceneButtons) do
         b.Visible = not combat
         b.Text = "Cấp " .. i .. (i == 1 and (" (" .. CONFIG.KEYS.Scenery.Name .. ")") or "")
-        b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btn
+        b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btnMuted
+        b.TextColor3 = (not combat and State.Scenery.scenery == i) and C.selText or C.sub
     end
-    btnReset.Text = "RESET cài đặt đã sửa (" .. CONFIG.KEYS.Reset.Name .. ")"
+    btnReset.Text = "RESET đã sửa (" .. CONFIG.KEYS.Reset.Name .. ")"
     btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
-    btnSaveGfx.BackgroundColor3 = savedFlash and C.on or C.save
-    btnAutoLoad.Text = "Auto Load Server: " .. (State.autoLoad and "ON" or "OFF")
-    btnSafeSky.Text = "Chế độ An Toàn (Chống nháy trời): " .. (State.safeSky and "ON" or "OFF")
-    btnSafeSky.BackgroundColor3 = State.safeSky and C.on or C.btn
+    btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
+    setSwitchVisual(btnAutoLoad, State.autoLoad, C.onSolid)
+    setSwitchVisual(btnSafeSky, State.safeSky, C.resetStroke)
     if lblAutoScan then lblAutoScan.Text = AutoScan.summary end
     if lblAutoScanBadge then
         lblAutoScanBadge.Text = AutoScan.scanning and "Đang quét..." or AutoScan.profileName
@@ -5540,7 +5655,7 @@ refreshUI = function()
     if autoScanToneBtns then
         for i, b in ipairs(autoScanToneBtns) do
             local on = (AutoScan.toneIdx == i)
-            b.BackgroundColor3 = on and (AutoScan.toneColors[i] or C.sel) or Color3.fromRGB(24, 29, 41)
+            b.BackgroundColor3 = on and (AutoScan.toneColors[i] or C.sel) or C.btnMuted
             b.TextColor3 = on and Color3.fromRGB(255, 255, 255) or C.sub
         end
     end
@@ -5554,7 +5669,6 @@ refreshUI = function()
         btnAutoScanRevert.TextTransparency = hasBak and 0 or 0.5
         btnAutoScanRevert.Active = hasBak
     end
-    btnAutoLoad.BackgroundColor3 = State.autoLoad and C.on or C.btn
     syncStepList(combatStepDefs, combat, "Combat")
     syncStepList(sceneryStepDefs, not combat, "Scenery")
     local activeRows = combat and #combatStepDefs or #sceneryStepDefs
@@ -5563,72 +5677,35 @@ refreshUI = function()
     for _, d in ipairs(combatToggles) do
         d.button.Visible = combat
         if combat then
-            local on = State.Combat.features[d.key]
-            d.button.Text = d.name .. ": " .. (on and "ON" or "OFF")
-            d.button.BackgroundColor3 = on and C.on or C.btnMuted
+            setSwitchVisual(d.button, State.Combat.features[d.key], C.onSolid)
         end
     end
     for _, d in ipairs(sceneryToggles) do
         d.button.Visible = not combat
         if not combat then
-            local on = State.Scenery.features[d.key]
-            d.button.Text = d.name .. ": " .. (on and "ON" or "OFF")
-            d.button.BackgroundColor3 = on and C.on or C.btnMuted
+            setSwitchVisual(d.button, State.Scenery.features[d.key], C.onSolid)
         end
     end
     local curF = activeCfg().features
     btnWarmSunFixed.Visible = true
     btnBlueMoonFixed.Visible = true
-    btnWarmSunFixed.Text = "Ánh nắng ấm: " .. (curF.warmSunFixed and "ON" or "OFF")
-    btnWarmSunFixed.BackgroundColor3 = curF.warmSunFixed and C.on or C.btnMuted
-    btnBlueMoonFixed.Text = "Trăng xanh tỏa: " .. (curF.blueMoonFixed and "ON" or "OFF")
-    btnBlueMoonFixed.BackgroundColor3 = curF.blueMoonFixed and C.on or C.btnMuted
-    btnFuture.Text = "Future Lighting: " .. (State.future and "ON" or "OFF") .. " (" .. CONFIG.KEYS.Future.Name .. ")"
-    btnFuture.BackgroundColor3 = State.future and C.on or C.btnMuted
-    Fx.btnDlss5.Text = "DLSS 5 Neural: " .. (State.dlss5 and "ON" or "OFF")
-    Fx.btnDlss5.BackgroundColor3 = State.dlss5 and C.on or C.btnMuted
+    setSwitchVisual(btnWarmSunFixed, curF.warmSunFixed, C.resetStroke)
+    setSwitchVisual(btnBlueMoonFixed, curF.blueMoonFixed, C.selStroke)
+    setSwitchVisual(btnFuture, State.future, C.onSolid)
+    setSwitchVisual(Fx.btnDlss5, State.dlss5, C.selStroke)
     Fx.btnDlss5Preset.Text = "Preset: " .. (State.dlss5Preset or "Default")
-    Fx.btnDlss5Preset.BackgroundColor3 = State.dlss5 and C.sel or C.btn
-    Fx.btnDlss5Mat.Text = "Vật liệu 3D: " .. (State.dlss5Material and "ON" or "OFF")
-    Fx.btnDlss5Mat.BackgroundColor3 = State.dlss5Material and C.on or C.btnMuted
-    if Fx.btnDlss5PbrReal then
-        Fx.btnDlss5PbrReal.Text = "Khử nhựa / PBR Thực: " .. (State.dlss5PbrReal and "ON" or "OFF")
-        Fx.btnDlss5PbrReal.BackgroundColor3 = State.dlss5PbrReal and C.on or C.btn
-    end
-    if Fx.btnDlss5FullRef then
-        Fx.btnDlss5FullRef.Text = "RTX Phản chiếu: " .. (State.dlss5FullReflect and "ON" or "OFF")
-        Fx.btnDlss5FullRef.BackgroundColor3 = State.dlss5FullReflect and C.on or C.btnMuted
-    end
-    if Fx.btnDlss5RT then
-        Fx.btnDlss5RT.Text = "Ray-Tracing GI: " .. (State.dlss5RayTrace and "ON" or "OFF")
-        Fx.btnDlss5RT.BackgroundColor3 = State.dlss5RayTrace and C.on or C.btnMuted
-    end
-    if Fx.btnAiParticles then
-        Fx.btnAiParticles.Text = "Hạt không khí 3D: " .. (State.aiParticles and "ON" or "OFF")
-        Fx.btnAiParticles.BackgroundColor3 = State.aiParticles and C.on or C.btnMuted
-    end
-    if Fx.btnAiRim then
-        Fx.btnAiRim.Text = "Viền sáng 3D: " .. (State.aiRimLight and "ON" or "OFF")
-        Fx.btnAiRim.BackgroundColor3 = State.aiRimLight and C.on or C.btnMuted
-    end
-    if Fx.btnDlss5AiAuto then
-        Fx.btnDlss5AiAuto.Text = "AI Thích ứng (Auto Bối cảnh): " .. (State.dlss5AiAuto and "ON" or "OFF")
-        Fx.btnDlss5AiAuto.BackgroundColor3 = State.dlss5AiAuto and C.on or C.btnMuted
-    end
-    if Fx.btnEcoReal then
-        Fx.btnEcoReal.Text = "Eco Real • 75 FPS: " .. (State.ecoReal and "ON" or "OFF")
-        Fx.btnEcoReal.BackgroundColor3 = State.ecoReal and C.on or C.btn
-    end
-    if Fx.btnSightsee then
-        Fx.btnSightsee.Text = "Ngắm cảnh • Max FPS: " .. (State.sightsee and "ON" or "OFF")
-        Fx.btnSightsee.BackgroundColor3 = State.sightsee and C.sel or C.btn
-    end
-    if Fx.btnEcoCombat then
-        Fx.btnEcoCombat.Text = "Eco Combat • 90 FPS: " .. (State.ecoCombat and "ON" or "OFF")
-        Fx.btnEcoCombat.BackgroundColor3 = State.ecoCombat and C.on or C.btn
-    end
-    Fx.btnDlss5Light.Text = "Ánh sáng GI: " .. (State.dlss5Lighting and "ON" or "OFF")
-    Fx.btnDlss5Light.BackgroundColor3 = State.dlss5Lighting and C.on or C.btnMuted
+    Fx.btnDlss5Preset.BackgroundColor3 = State.dlss5 and C.sel or C.btnMuted
+    setSwitchVisual(Fx.btnDlss5Mat, State.dlss5Material, C.onSolid)
+    setSwitchVisual(Fx.btnDlss5PbrReal, State.dlss5PbrReal, C.onSolid)
+    setSwitchVisual(Fx.btnDlss5FullRef, State.dlss5FullReflect, C.selStroke)
+    setSwitchVisual(Fx.btnDlss5RT, State.dlss5RayTrace, C.selStroke)
+    setSwitchVisual(Fx.btnAiParticles, State.aiParticles, C.onSolid)
+    setSwitchVisual(Fx.btnAiRim, State.aiRimLight, C.onSolid)
+    setSwitchVisual(Fx.btnDlss5AiAuto, State.dlss5AiAuto, C.selStroke)
+    setSwitchVisual(Fx.btnEcoReal, State.ecoReal, C.onSolid)
+    setSwitchVisual(Fx.btnSightsee, State.sightsee, C.selStroke)
+    setSwitchVisual(Fx.btnEcoCombat, State.ecoCombat, C.onSolid)
+    setSwitchVisual(Fx.btnDlss5Light, State.dlss5Lighting, C.onSolid)
     if not Fx.dlss5Box:IsFocused() then Fx.dlss5Box.Text = ("%.2f"):format(State.dlss5Strength or 0.75) end
     if not fpsCustomBox:IsFocused() then
         if State.fpsCustomActive and State.customFps then
@@ -5642,7 +5719,7 @@ refreshUI = function()
         local val = CONFIG.FPS_PRESETS[idx]
         b.BackgroundColor3 = (State.fpsCustomActive and State.customFps == val) and C.sel or C.btn
     end
-    local targetStatsSize = UDim2.new(1, 0, 0, fpsDropdownOpen and (172 + #CONFIG.FPS_PRESETS * 28) or 172)
+    local targetStatsSize = UDim2.new(1, 0, 0, fpsDropdownOpen and (196 + #CONFIG.FPS_PRESETS * 28) or 194)
     if cardStats.Size ~= targetStatsSize then cardStats.Size = targetStatsSize end
     if headerStatusPill and headerStatusDot and headerStatusLbl then
         headerStatusPill.BackgroundColor3 = State.enabled and C.onSoft or C.offSoft
@@ -5662,20 +5739,14 @@ refreshUI = function()
     btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
     gfxLevelLbl.Text = State.robloxGfxAuto and "Auto" or (tostring(State.robloxGfxLevel) .. " / 10")
     if mainSizeLbl then mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
-    -- Sync glassmorphic button border accents dynamically
+    -- Sync action button border accents (switches are styled by setSwitchVisual)
     local accentButtons = {
-        btnPower, btnMode, btnLock, btnReset, btnSaveGfx, btnAutoLoad, btnSafeSky,
-        btnAutoScanRun, btnAutoScanRevert, btnFuture, btnWarmSunFixed, btnBlueMoonFixed,
-        Fx.btnDlss5, Fx.btnDlss5Preset, Fx.btnDlss5Mat, Fx.btnDlss5Light,
-        Fx.btnDlss5PbrReal, Fx.btnDlss5FullRef, Fx.btnDlss5RT, Fx.btnAiParticles,
-        Fx.btnAiRim, Fx.btnDlss5AiAuto, Fx.btnEcoReal, Fx.btnEcoCombat, Fx.btnSightsee,
-        btnGfxMode,
+        btnPower, btnMode, btnReset, btnSaveGfx, btnAutoScanRun, btnAutoScanRevert,
+        Fx.btnDlss5Preset, btnGfxMode,
     }
     for _, b in ipairs(accentButtons) do
         if b then syncBtnAccent(b, b.BackgroundColor3) end
     end
-    for _, d in ipairs(combatToggles) do if d.button then syncBtnAccent(d.button, d.button.BackgroundColor3) end end
-    for _, d in ipairs(sceneryToggles) do if d.button then syncBtnAccent(d.button, d.button.BackgroundColor3) end end
     for _, b in ipairs(sceneButtons) do syncBtnAccent(b, b.BackgroundColor3) end
 end
 
