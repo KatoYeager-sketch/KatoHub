@@ -447,6 +447,7 @@ local function restoreTech()
     end
     if Fx.techOn and type(setfflag) == "function" then
         pcall(function() setfflag("DebugForceFutureIsBrightPhase3", "False") end)
+        pcall(function() setfflag("RenderFIntDebugForceFutureIsBrightPhase", "0") end)
     end
 
     if Fx.dlss5BounceLight then
@@ -458,7 +459,7 @@ local function restoreTech()
 end
 
 local function applyTech()
-    if State.future or (State.enabled and State.dlss5 and State.dlss5Lighting) then
+    if State.enabled and (State.future or (State.dlss5 and State.dlss5Lighting)) then
         if Fx.techOrig == nil and type(gethiddenproperty) == "function" then
             local ok, v = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
             if ok and v ~= nil then Fx.techOrig = v end
