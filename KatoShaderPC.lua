@@ -1052,31 +1052,33 @@ local function applyAll(fromUserAction)
         if Fx.dlss5CC then
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
+                local nightConScale = 1 - math.clamp(nightFactor * 0.65, 0, 0.68)
+                local nightBrightBias = math.clamp(nightFactor * 0.024, 0, 0.024)
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = -0.014 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.12 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Brightness = (-0.010 + nightBrightBias) * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.12 + aiFoliage * 0.02) * nightConScale * dlss5Boost
                     Fx.dlss5CC.Saturation = (0.04 + aiFoliage * 0.02) * dlss5Boost
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(236, 242, 250) or Color3.fromRGB(246, 245, 240)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = -0.020 * dlss5Boost
+                    Fx.dlss5CC.Brightness = (-0.012 + nightBrightBias) * dlss5Boost
                     Fx.dlss5CC.Saturation = (0.07 + aiFoliage * 0.03 + aiWater * 0.02) * dlss5Boost
                     local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = (0.20 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.18 + aiFoliage * 0.02) * nightConScale * dlss5Boost
                     Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(248, 232, 210) or ((nightFactor > 0.4) and Color3.fromRGB(228, 238, 250) or Color3.fromRGB(246, 244, 238))
                 else
-                    Fx.dlss5CC.Brightness = -0.016 * dlss5Boost
-                    Fx.dlss5CC.Contrast = (0.16 + aiFoliage * 0.02) * dlss5Boost
+                    Fx.dlss5CC.Brightness = (-0.011 + nightBrightBias) * dlss5Boost
+                    Fx.dlss5CC.Contrast = (0.15 + aiFoliage * 0.02) * nightConScale * dlss5Boost
                     Fx.dlss5CC.Saturation = (0.05 + aiFoliage * 0.02 + aiWater * 0.02) * dlss5Boost
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(232, 240, 250) or Color3.fromRGB(246, 245, 242)
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.010
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - closeZoom * 0.12)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.008
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - closeZoom * 0.10)
                 end
                 if d5Indoor > 0 then
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + d5Indoor * 0.010 * dlss5Boost
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - d5Indoor * 0.48)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + d5Indoor * 0.008 * dlss5Boost
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - d5Indoor * 0.22)
                 end
             else
                 Fx.dlss5CC.Enabled = false
@@ -1113,8 +1115,9 @@ local function applyAll(fromUserAction)
         put(sky, "MoonAngularSize", (blueMoonFactor > 0.03) and 12 or 10)
         if f.atmo and (nightFactor > 0.03 or combat) then
             local weight = combat and math.max(nightFactor, 0.35) or nightFactor
-            local countVal = math.floor(math.max(starBase, starBase + (starTarget - starBase) * weight))
-            put(sky, "StarCount", math.clamp(countVal, 0, 5000))
+            local cappedTarget = math.min(starTarget, math.max(starBase, 2400))
+            local countVal = math.floor(math.max(starBase, starBase + (cappedTarget - starBase) * weight))
+            put(sky, "StarCount", math.clamp(countVal, 0, 3200))
             put(sky, "CelestialBodiesShown", true)
         elseif so then
             pcall(function()
@@ -1145,14 +1148,20 @@ local function applyAll(fromUserAction)
                     fogCol = fogCol:Lerp(skyHarm, (nightFactor > 0.4 and 0.54 or 0.22) * dlss5Boost)
                     decayCol = decayCol:Lerp((nightFactor > 0.4) and Color3.fromRGB(16, 30, 74) or Color3.fromRGB(204, 216, 234), (nightFactor > 0.4 and 0.54 or 0.20) * dlss5Boost)
                 end
-                local altDensMult = (dlss5Boost > 0) and (1 - aiAlt * 0.22) or 1
-                local altHazeMult = (dlss5Boost > 0) and (1 - aiAlt * 0.26) or 1
+                local ao = Orig[Fx.atm]
+                if not Fx.atmOwn and ao and nightFactor > 0.35 and sunsetFactor <= 0.03 and blueMoonFactor <= 0.03 then
+                    if ao.Color then fogCol = ao.Color:Lerp(fogCol, 0.35) end
+                    if ao.Decay then decayCol = ao.Decay:Lerp(decayCol, 0.35) end
+                    if tonumber(ao.Density) then dens = math.max(dens, tonumber(ao.Density) * 0.90) end
+                    if tonumber(ao.Haze) then hz = math.max(hz, tonumber(ao.Haze) * 0.90) end
+                end
+                local altDensMult = (dlss5Boost > 0) and (1 - aiAlt * 0.10) or 1
+                local altHazeMult = (dlss5Boost > 0) and (1 - aiAlt * 0.12) or 1
                 put(Fx.atm, "Density", math.clamp(dens * altDensMult, 0, 1))
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
-                local sunGlare = sunsetFactor * (0.03 + 0.02 * sceneLevel)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.12) * altHazeMult, 0, 3.8))
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.10) * altHazeMult, 0, 3.8))
                 put(Fx.atm, "Glare", (sunsetFactor > 0.1) and (0.03 * sunsetFactor) or 0)
             else
                 local fogRaw = math.clamp(cfg.atmDensity / 1.5, 0, 1)
@@ -1630,8 +1639,8 @@ function Fx.dlss5Probe(fpsMin)
             scale = math.min(1, scale + 0.12)
         end
     end
-    local alpha = Fx.dlss5ProbedOnce and 0.48 or 1.0
-    local alphaIn = Fx.dlss5ProbedOnce and 0.65 or 1.0
+    local alpha = Fx.dlss5ProbedOnce and 0.22 or 1.0
+    local alphaIn = Fx.dlss5ProbedOnce and 0.26 or 1.0
     local sIndoor = (Fx.dlss5Indoor or 0) + (indoor - (Fx.dlss5Indoor or 0)) * alphaIn
     local sWater = (Fx.aiWater or 0) + (aiWater - (Fx.aiWater or 0)) * alpha
     local sBright = (Fx.aiBrightSurface or 0) + (aiBright - (Fx.aiBrightSurface or 0)) * alpha
@@ -4094,10 +4103,10 @@ startMainLoop = function()
                 local curB = tonumber(Lighting.Brightness)
                 local curC = Lighting.ClockTime
                 local curA = Lighting.Ambient
-                local ambDrift = Fx.lastAppliedAmb and curA and (math.abs(curA.R - Fx.lastAppliedAmb.R) + math.abs(curA.G - Fx.lastAppliedAmb.G) + math.abs(curA.B - Fx.lastAppliedAmb.B)) > 0.16
-                if (Fx.lastAppliedBright and curB and math.abs(curB - Fx.lastAppliedBright) > 0.35)
+                local ambDrift = Fx.lastAppliedAmb and curA and (math.abs(curA.R - Fx.lastAppliedAmb.R) + math.abs(curA.G - Fx.lastAppliedAmb.G) + math.abs(curA.B - Fx.lastAppliedAmb.B)) > 0.26
+                if (Fx.lastAppliedBright and curB and math.abs(curB - Fx.lastAppliedBright) > 0.55)
                     or ambDrift
-                    or (Fx.lastAppliedClock and math.abs(curC - Fx.lastAppliedClock) >= 0.25) then
+                    or (Fx.lastAppliedClock and math.abs(curC - Fx.lastAppliedClock) >= 0.50) then
                     pcall(applyAll, false)
                 end
             end
