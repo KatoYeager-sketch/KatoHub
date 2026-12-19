@@ -1231,20 +1231,25 @@ local function applyAll(fromUserAction)
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
         local baseBloomCap = combat and cBloomCap or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.14 or 0.12) or ((nightFactor > 0.35) and 0.14 or 0.11))
-        local bloomCap = math.clamp(baseBloomCap + math.max(0, sharedBloomAdd), 0.05, 0.70)
-        local bloomTarget = (combat and (bloomInt + math.max(0, cBloomCap - 0.28) * 0.65) or bloomInt) + sharedBloomAdd
-        if dlss5Boost > 0 and not combat then bloomTarget = math.min(bloomTarget, bloomCap) end
+        local futBloomAdd = State.ultraFuture and 0.34 or (State.future and 0.14 or 0)
+        local futThrCut = State.ultraFuture and 0.95 or (State.future and 0.42 or 0)
+        local bloomCap = math.clamp(baseBloomCap + math.max(0, sharedBloomAdd) + futBloomAdd, 0.05, 0.85)
+        local bloomTarget = (combat and (bloomInt + math.max(0, cBloomCap - 0.28) * 0.65) or bloomInt) + sharedBloomAdd + (futBloomAdd * 0.72)
+        if dlss5Boost > 0 and not combat and not State.ultraFuture then bloomTarget = math.min(bloomTarget, bloomCap) end
         Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomTarget, 0.10) or bloomTarget, 0, bloomCap)
         local baseBloomSize = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
-        Fx.bloom.Size = State.fxCyberNeon and 18 or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)
+        Fx.bloom.Size = State.ultraFuture and 22 or (State.fxCyberNeon and 18 or (State.future and math.max(baseBloomSize + 3, 16) or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)))
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
-        local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.10 or 2.40) or ((nightFactor > 0.35) and 2.15 or 2.50)) - combatThrCut + sharedThrDelta, 0.90, 3.00)
-        Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta)
+        local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.10 or 2.40) or ((nightFactor > 0.35) and 2.15 or 2.50)) - combatThrCut + sharedThrDelta - futThrCut, 0.80, 3.00)
+        Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut)
         Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
         local cNightEff = combat and (cNightB * (0.28 + 0.72 * math.max(nightFactor, duskFactor * 0.75))) or 0
-        Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005)) + cNightEff * 0.22 + sharedBriAdd
-        Fx.cc.Contrast = math.clamp(contrastVal + cSharpDelta * 0.32 + sharedConAdd, -0.95, 0.85)
-        Fx.cc.Saturation = math.clamp(satVal + cSharpDelta * 0.08 + sharedSatAdd, -1, 1)
+        local futCcBri = (dlss5Boost == 0) and (State.ultraFuture and 0.035 or (State.future and 0.015 or 0)) or 0
+        local futCcCon = (dlss5Boost == 0) and (State.ultraFuture and 0.24 or (State.future and 0.11 or 0)) or 0
+        local futCcSat = (dlss5Boost == 0) and (State.ultraFuture and 0.22 or (State.future and 0.11 or 0)) or 0
+        Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005)) + cNightEff * 0.22 + sharedBriAdd + futCcBri
+        Fx.cc.Contrast = math.clamp(contrastVal + cSharpDelta * 0.32 + sharedConAdd + futCcCon, -0.95, 0.85)
+        Fx.cc.Saturation = math.clamp(satVal + cSharpDelta * 0.08 + sharedSatAdd + futCcSat, -1, 1)
         local tintCol = p.tint
         if not combat and f.rays and p.sunGold then tintCol = tintCol:Lerp(p.sunGold, 0.07 * math.clamp(dayFactor + duskFactor * 0.6, 0, 1)) end
         if not combat then
@@ -1373,17 +1378,28 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + d5Indoor * 0.008 * dlss5Boost
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - d5Indoor * 0.22)
                 end
+                if State.ultraFuture then
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.035
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.26
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.24
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 246, 232), 0.18)
+                elseif State.future then
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.015
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.12
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.12
+                end
             else
                 Fx.dlss5CC.Enabled = false
             end
         end
         local ghRayBoost = State.fxGoldenHour and 0.10 or 0
-        Fx.rays.Enabled = (f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25 or State.fxGoldenHour) and (raysInt + ghRayBoost >= 0.02 or warmSunFixed or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
-        local rayCap = (not combat) and math.clamp(0.08 * math.max(sRayMult, 0.25) + ghRayBoost, 0.02, 0.40) or ((dlss5Boost > 0) and 0.07 or 0.06) + ghRayBoost
-        local rayTarget = (not combat) and (raysInt + ghRayBoost) or ((dlss5Boost > 0) and math.min(raysInt, 0.045 * (1 - nightFactor * 0.90)) + ghRayBoost or raysInt + ghRayBoost)
+        local futRayAdd = State.ultraFuture and 0.22 or (State.future and 0.09 or 0)
+        Fx.rays.Enabled = (State.ultraFuture or f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25 or State.fxGoldenHour or State.ultraFuture) and (raysInt + ghRayBoost + futRayAdd >= 0.02 or warmSunFixed or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
+        local rayCap = (not combat) and math.clamp(0.08 * math.max(sRayMult, 0.25) + ghRayBoost + futRayAdd, 0.02, 0.55) or ((dlss5Boost > 0) and 0.07 or 0.06) + ghRayBoost + futRayAdd
+        local rayTarget = (not combat) and (raysInt + ghRayBoost + futRayAdd * 0.78) or ((dlss5Boost > 0) and math.min(raysInt, 0.045 * (1 - nightFactor * 0.90)) + ghRayBoost + futRayAdd * 0.65 or raysInt + ghRayBoost + futRayAdd * 0.70)
         Fx.rays.Intensity = math.clamp(rayTarget, 0, rayCap)
         local raySpreadShift = (not combat) and math.clamp(sRayMult - 1.0, -0.20, 0.35) * 0.18 or 0
-        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.42 or (p.raysSpread or 0.48)) + sunsetFactor * 0.05 + raySpreadShift + (State.fxGoldenHour and 0.14 or 0), 0.15, 0.85)
+        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.42 or (p.raysSpread or 0.48)) + sunsetFactor * 0.05 + raySpreadShift + (State.fxGoldenHour and 0.14 or 0) + (State.ultraFuture and 0.24 or (State.future and 0.12 or 0)), 0.15, 0.92)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
