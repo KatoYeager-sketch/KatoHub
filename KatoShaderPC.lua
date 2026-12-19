@@ -3514,8 +3514,7 @@ Fx.UI.syncAutoLoadGame = function()
             for _, lp in ipairs(loaderPaths) do
                 if type(isfile) == "function" then
                     local okEx, ex = pcall(isfile, lp)
-                    if okEx and ex then pcall(writefile, lp, "-- KatoShader AutoLoad Game: OFF
-") end
+                    if okEx and ex then pcall(writefile, lp, "-- KatoShader AutoLoad Game: OFF\n") end
                 end
             end
         end
