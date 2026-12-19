@@ -21,6 +21,7 @@ local CONFIG = {
     DAY_BRIGHT_DEFAULT = -0.04,
     NIGHT_BRIGHT_DEFAULT = 0.20,
     SAVE_FILE = "KatoShader_Config.json",
+    KEYS_SAVE_FILE = "KatoShader_Keybinds.json",
     SCRIPT_FILE = "KatoShaderPC.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
@@ -3301,15 +3302,6 @@ saveGraphicsSettings = function()
         robloxGfxLevel = State.robloxGfxLevel,
         fpsCustomActive = State.fpsCustomActive,
         customFps = State.customFps,
-        keybinds = {
-            Toggle = CONFIG.KEYS.Toggle.Name,
-            Mode = CONFIG.KEYS.Mode.Name,
-            Hide = CONFIG.KEYS.Hide.Name,
-            Scenery = CONFIG.KEYS.Scenery.Name,
-            Lock = CONFIG.KEYS.Lock.Name,
-            Future = CONFIG.KEYS.Future.Name,
-            Reset = CONFIG.KEYS.Reset.Name,
-        },
         Combat = serializeMode(State.Combat),
         Scenery = serializeMode(State.Scenery),
     }
@@ -3361,16 +3353,6 @@ local function loadGraphicsSettings()
     if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
     if type(data.robloxGfxAuto) == "boolean" then applyRobloxGraphics(data.robloxGfxAuto, tonumber(data.robloxGfxLevel) or State.robloxGfxLevel) end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then applyCustomFps(tonumber(data.customFps), data.fpsCustomActive) end
-    if type(data.keybinds) == "table" then
-        for kName, enumName in pairs(data.keybinds) do
-            if CONFIG.KEYS[kName] ~= nil and type(enumName) == "string" then
-                local okE, kc = pcall(function() return Enum.KeyCode[enumName] end)
-                if okE and typeof(kc) == "EnumItem" and kc ~= Enum.KeyCode.Unknown then
-                    CONFIG.KEYS[kName] = kc
-                end
-            end
-        end
-    end
     applyLoadedMode(State.Combat, data.Combat)
     applyLoadedMode(State.Scenery, data.Scenery)
     if fit then pcall(fit) end
@@ -5841,9 +5823,57 @@ for idx, hk in ipairs(Fx.UI.hkDefs) do
     end))
     Fx.UI.hkBtns[hk.key] = b
 end
+-- Lưu / tải phím tắt hoàn toàn tách riêng với cài đặt đồ họa chính
+Fx.UI.saveKeybinds = function()
+    local payload = {
+        Toggle = CONFIG.KEYS.Toggle.Name,
+        Mode = CONFIG.KEYS.Mode.Name,
+        Hide = CONFIG.KEYS.Hide.Name,
+        Scenery = CONFIG.KEYS.Scenery.Name,
+        Lock = CONFIG.KEYS.Lock.Name,
+        Future = CONFIG.KEYS.Future.Name,
+        Reset = CONFIG.KEYS.Reset.Name,
+    }
+    local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+    if okJson and type(encoded) == "string" then
+        ENV.Kato_Shader_SavedKeybinds = encoded
+        if type(writefile) == "function" then
+            pcall(writefile, CONFIG.KEYS_SAVE_FILE, encoded)
+        end
+    end
+end
+
+Fx.UI.loadKeybinds = function()
+    local raw = nil
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local okEx, ex = pcall(isfile, CONFIG.KEYS_SAVE_FILE)
+        if okEx and ex then
+            local okR, content = pcall(readfile, CONFIG.KEYS_SAVE_FILE)
+            if okR and type(content) == "string" and #content > 0 then
+                raw = content
+            end
+        end
+    end
+    if not raw and type(ENV.Kato_Shader_SavedKeybinds) == "string" then
+        raw = ENV.Kato_Shader_SavedKeybinds
+    end
+    if not raw then return end
+    local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not okDec or type(data) ~= "table" then return end
+    for kName, enumName in pairs(data) do
+        if CONFIG.KEYS[kName] ~= nil and type(enumName) == "string" then
+            local okE, kc = pcall(function() return Enum.KeyCode[enumName] end)
+            if okE and typeof(kc) == "EnumItem" and kc ~= Enum.KeyCode.Unknown then
+                CONFIG.KEYS[kName] = kc
+            end
+        end
+    end
+end
+
 makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 178, 190, 24, C.btnMuted, function()
     Fx.UI.rebindingKey = nil
     for k, v in pairs(Fx.UI.DEFAULT_KEYS) do CONFIG.KEYS[k] = v end
+    pcall(Fx.UI.saveKeybinds)
     if refreshUI then pcall(refreshUI) end
 end, 10)
 
@@ -6176,6 +6206,7 @@ track(UserInputService.InputBegan:Connect(function(input)
     if Fx.UI.rebindingKey then
         if k ~= Enum.KeyCode.Escape and k ~= Enum.KeyCode.Unknown then
             CONFIG.KEYS[Fx.UI.rebindingKey] = k
+            if Fx.UI.saveKeybinds then pcall(Fx.UI.saveKeybinds) end
         end
         Fx.UI.rebindingKey = nil
         if refreshUI then pcall(refreshUI) end
@@ -6562,5 +6593,6 @@ startMainLoop()
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
+if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
 setEnabled(State.desiredEnabled)
 pcall(refreshUI)
