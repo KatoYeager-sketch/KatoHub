@@ -3,15 +3,6 @@ if ENV.Kato_Shader and type(ENV.Kato_Shader.Destroy) == "function" then pcall(EN
 ENV.Kato_Shader = nil
 
 local CONFIG = {
-    KEYS = {
-        Toggle  = Enum.KeyCode.LeftControl,
-        Mode    = Enum.KeyCode.P,
-        Hide    = Enum.KeyCode.PageDown,
-        Scenery = Enum.KeyCode.K,
-        Lock    = Enum.KeyCode.L,
-        Future  = Enum.KeyCode.M,
-        Reset   = Enum.KeyCode.U,
-    },
     SKILL_RADIUS = 85,
     LIGHT_CAP = 0.65,
     LAMP_CAP = 2.6,
@@ -21,7 +12,7 @@ local CONFIG = {
     DAY_BRIGHT_DEFAULT = -0.04,
     NIGHT_BRIGHT_DEFAULT = 0.20,
     SAVE_FILE = "KatoShaderMobile_Config.json",
-    SCRIPT_FILE = "KatoShaderPC.lua",
+    SCRIPT_FILE = "KatoShaderMobile.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
 }
@@ -167,6 +158,7 @@ local State = {
     mode = "Combat",
     hidden = false,
     future = false,
+    ultraFuture = false,
     dlss5 = false,
     dlss5Preset = "Default",
     dlss5Strength = 0.75,
@@ -475,11 +467,12 @@ local function restoreTech()
         Fx.dlss5BounceLight = nil
     end
     Fx.techOn = false
+    if Fx.restoreFutureMapLights then pcall(Fx.restoreFutureMapLights) end
     Fx.techOrig = nil
 end
 
 local function applyTech()
-    if State.enabled and (not State.safeSky) and (State.future or (State.dlss5 and State.dlss5Lighting)) then
+    if State.enabled and (not State.safeSky) and (State.future or State.ultraFuture or (State.dlss5 and State.dlss5Lighting)) then
         if Fx.techOrig == nil and type(gethiddenproperty) == "function" then
             local ok, v = pcall(function() return gethiddenproperty(Lighting, "Technology") end)
             if ok and v ~= nil then Fx.techOrig = v end
@@ -493,8 +486,70 @@ local function applyTech()
             end
         end
         if forceFutureTechnology() then Fx.techOn = true end
+        pcall(function() Lighting.GlobalShadows = true end)
     else
         restoreTech()
+    end
+end
+
+Fx.futureLightOrig = Fx.futureLightOrig or {}
+Fx.restoreFutureMapLights = function()
+    for light, orig in pairs(Fx.futureLightOrig) do
+        if light and light.Parent then
+            pcall(function()
+                if orig.Shadows ~= nil then light.Shadows = orig.Shadows end
+                if orig.Brightness ~= nil then light.Brightness = orig.Brightness end
+                if orig.Range ~= nil then light.Range = orig.Range end
+            end)
+        end
+    end
+    Fx.futureLightOrig = {}
+end
+
+Fx.applyFutureMapLights = function()
+    if not (State.enabled and (not State.safeSky) and (State.future or State.ultraFuture)) then
+        if next(Fx.futureLightOrig) ~= nil then Fx.restoreFutureMapLights() end
+        return
+    end
+    local cam = workspace.CurrentCamera
+    local camPos = cam and cam.CFrame.Position or Vector3.new(0, 0, 0)
+    local isUltra = (State.ultraFuture == true)
+    local maxDist = isUltra and 360 or 220
+    local maxLights = isUltra and 120 or 70
+    local bMult = isUltra and 1.32 or 1.15
+    local rMult = isUltra and 1.35 or 1.18
+    local bCap = isUltra and 6.0 or 4.5
+    local rCap = isUltra and 48 or 36
+    local applied = 0
+    for _, inst in ipairs(workspace:GetDescendants()) do
+        if applied >= maxLights then break end
+        if inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+            local p = inst.Parent
+            local pos = nil
+            if p and p:IsA("BasePart") then
+                pos = p.Position
+            elseif p and p:IsA("Attachment") then
+                pos = p.WorldPosition
+            end
+            if pos and (pos - camPos).Magnitude <= maxDist then
+                if not Fx.futureLightOrig[inst] then
+                    Fx.futureLightOrig[inst] = {
+                        Shadows = inst.Shadows,
+                        Brightness = inst.Brightness,
+                        Range = inst.Range,
+                    }
+                end
+                local orig = Fx.futureLightOrig[inst]
+                pcall(function()
+                    if inst:IsA("PointLight") or inst:IsA("SpotLight") then
+                        inst.Shadows = true
+                    end
+                    inst.Brightness = math.min(math.max(orig.Brightness, 0.1) * bMult, bCap)
+                    inst.Range = math.min(math.max(orig.Range, 2) * rMult, rCap)
+                end)
+                applied = applied + 1
+            end
+        end
     end
 end
 
@@ -683,7 +738,11 @@ local function applyAll(fromUserAction)
     local sceneLevel = State.Scenery.scenery
     local sceneSunsetMult = (sceneLevel == 1 and 0.78) or (sceneLevel == 2 and 1.00) or 1.24
     local futureBoost = 0
-    if State.future then futureBoost = combat and 0.25 or ((sceneLevel == 1 and 0.35) or (sceneLevel == 2 and 0.425) or 0.50) end
+    if State.ultraFuture then
+        futureBoost = 2.00
+    elseif State.future then
+        futureBoost = combat and 0.35 or ((sceneLevel == 1 and 0.42) or (sceneLevel == 2 and 0.50) or 0.70)
+    end
     local futureMult = 1 + futureBoost
     local effBright = getEffectiveBright(cfg)
     local b = p.bright + effBright
@@ -729,15 +788,28 @@ local function applyAll(fromUserAction)
         warmMixVal = math.clamp(warmMixVal + duskFactor * 0.10 + sunsetFactor * 0.34 * sceneSunsetMult + fpFactor * 0.05, 0, 0.80)
     end
     if futureBoost > 0 then
-        b = b * (1 + futureBoost * 0.08) + futureBoost * 0.10
-        e = e + futureBoost * 0.04
-        contrastVal = contrastVal + futureBoost * 0.14
-        satVal = satVal + futureBoost * 0.11
-        bloomInt = math.clamp(bloomInt * (1 + futureBoost * 0.55), 0.10, 0.40)
-        bloomThrVal = math.max(1.18, bloomThrVal - futureBoost * 0.14)
-        raysInt = raysInt * (1 + futureBoost * 0.65)
-        ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.85)
-        warmMixVal = math.clamp(warmMixVal * futureMult, 0, 0.90)
+        local fbEff = math.min(futureBoost, 2.00)
+        if State.ultraFuture then
+            b = math.clamp(b * 1.18 + 0.16, -0.5, 1.35)
+            e = math.clamp(e + 0.09, -0.8, 0.95)
+            contrastVal = math.clamp(contrastVal + 0.24, -0.4, 0.58)
+            satVal = math.clamp(satVal + 0.22, -0.4, 0.62)
+            bloomInt = math.clamp(bloomInt * 1.85, 0.16, 0.56)
+            bloomThrVal = math.max(0.95, bloomThrVal - 0.30)
+            raysInt = math.min(raysInt * 2.15, 0.38)
+            ambMixVal = math.clamp(ambMixVal * 1.65, 0, 0.92)
+            warmMixVal = math.clamp(warmMixVal * 1.55, 0, 0.94)
+        else
+            b = b * (1 + fbEff * 0.08) + fbEff * 0.10
+            e = e + fbEff * 0.04
+            contrastVal = contrastVal + fbEff * 0.14
+            satVal = satVal + fbEff * 0.11
+            bloomInt = math.clamp(bloomInt * (1 + fbEff * 0.55), 0.10, 0.46)
+            bloomThrVal = math.max(1.12, bloomThrVal - fbEff * 0.14)
+            raysInt = raysInt * (1 + fbEff * 0.65)
+            ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.88)
+            warmMixVal = math.clamp(warmMixVal * futureMult, 0, 0.92)
+        end
     end
     local dlss5Boost = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
     local dlss5Mode = State.dlss5Preset or "Default"
@@ -1053,11 +1125,22 @@ local function applyAll(fromUserAction)
             local wSpecDelta = sWaterRef and ((sWaterRef - 0.70) * 0.45) or 0
             put(Lighting, "EnvironmentDiffuseScale", math.clamp((baseDiff * (1 - nightFactor * 0.06) + nvBoost + 0.16 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0, 1))
             put(Lighting, "EnvironmentSpecularScale", math.clamp((baseSpec + nvBoost * 0.3 + (0.32 + aiWater * 0.14) * dlss5Boost + fullRefBoost + fxSpecBoost + wSpecDelta) * futureMult * d5m, 0, 1))
+        elseif State.ultraFuture or State.future then
+            put(Lighting, "EnvironmentDiffuseScale", State.ultraFuture and 1.0 or math.clamp((p.envDiff + 0.25) * futureMult, 0.55, 1))
+            put(Lighting, "EnvironmentSpecularScale", State.ultraFuture and 1.0 or math.clamp((p.envSpec + 0.30) * futureMult, 0.55, 1))
         elseif o then
             pcall(function()
                 if o.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale end
                 if o.EnvironmentSpecularScale ~= nil then Lighting.EnvironmentSpecularScale = o.EnvironmentSpecularScale end
             end)
+        end
+        if State.ultraFuture then
+            put(Lighting, "GlobalShadows", true)
+            put(Lighting, "EnvironmentDiffuseScale", 1.0)
+            put(Lighting, "EnvironmentSpecularScale", 1.0)
+            put(Lighting, "ShadowSoftness", math.min(Lighting.ShadowSoftness, 0.05))
+        elseif State.future then
+            put(Lighting, "GlobalShadows", true)
         end
     end
     local terrain = workspace:FindFirstChildOfClass("Terrain")
@@ -1066,7 +1149,7 @@ local function applyAll(fromUserAction)
             backup(terrain, TERRAIN_PROPS)
             Fx.terrainBacked = true
         end
-        if not combat and State.dlss5 and State.dlss5Material then put(terrain, "Decoration", true) end
+        if (not combat and State.dlss5 and State.dlss5Material) or State.future or State.ultraFuture then put(terrain, "Decoration", true) end
         if not combat and f.reflect then
             local wRef = ((sceneLevel == 3 and 0.92) or (sceneLevel == 2 and 0.80) or 0.65) * (1 + futureBoost * 0.08)
             local wTrans = (sceneLevel == 3 and 0.86) or (sceneLevel == 2 and 0.78) or 0.70
@@ -1085,6 +1168,12 @@ local function applyAll(fromUserAction)
                 put(terrain, "WaterColor", Color3.fromRGB(14, 48, 72))
             end
             if sWaterRef then wRef = sWaterRef end
+            if State.ultraFuture then
+                wRef = 1.0
+                wTrans = math.max(wTrans, 0.88)
+                wWave = math.max(wWave, 0.30)
+                wSpeed = math.max(wSpeed, 16)
+            end
             put(terrain, "WaterReflectance", math.clamp(wRef, 0, 1))
             put(terrain, "WaterTransparency", wTrans)
             put(terrain, "WaterWaveSize", wWave)
@@ -2229,13 +2318,13 @@ local function setEnabled(on)
         end
         -- Áp dụng ngay lập tức (đồng bộ) để tránh kẹt đồ họa gốc khi bấm OFF -> ON
         pcall(applyAll, true)
-        if not State.safeSky and (State.future or (State.dlss5 and State.dlss5Lighting)) then
+        if not State.safeSky and (State.future or State.ultraFuture or (State.dlss5 and State.dlss5Lighting)) then
             pcall(applyTech)
         end
         task.defer(function()
             if alive and State.enabled and toggleToken == myToggleTok then
                 pcall(applyAll, true)
-                if not State.safeSky and (State.future or (State.dlss5 and State.dlss5Lighting)) then
+                if not State.safeSky and (State.future or State.ultraFuture or (State.dlss5 and State.dlss5Lighting)) then
                     pcall(applyTech)
                 end
                 if State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) then
@@ -3121,14 +3210,6 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
     new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
     local st = new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.65 }, b)
     syncBtnAccent(b, bgCol or C.btn)
-    track(b.MouseEnter:Connect(function()
-        if not alive then return end
-        st.Transparency = 0.18
-    end))
-    track(b.MouseLeave:Connect(function()
-        if not alive then return end
-        syncBtnAccent(b, b.BackgroundColor3)
-    end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b
 end
@@ -3195,8 +3276,6 @@ local function makeSwitchRow(parent, labelText, x, y, w, h, onClick, textSize)
         BorderSizePixel = 0,
     }, swTrack)
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, swTrack.SwitchKnob)
-    track(b.MouseEnter:Connect(function() if alive then st.Transparency = 0.15 end end))
-    track(b.MouseLeave:Connect(function() if alive then st.Transparency = 0.35 end end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b, lbl
 end
@@ -3280,6 +3359,7 @@ saveGraphicsSettings = function()
         enabled = State.enabled,
         mode = State.mode,
         future = State.future,
+        ultraFuture = State.ultraFuture,
         dlss5 = State.dlss5,
         dlss5Preset = State.dlss5Preset,
         dlss5Strength = State.dlss5Strength,
@@ -3334,6 +3414,7 @@ local function loadGraphicsSettings()
     if type(data.enabled) == "boolean" then State.desiredEnabled = data.enabled end
     if data.mode == "Combat" or data.mode == "Scenery" then State.mode = data.mode end
     if type(data.future) == "boolean" then State.future = data.future end
+    if type(data.ultraFuture) == "boolean" then State.ultraFuture = data.ultraFuture end
     if type(data.dlss5) == "boolean" then State.dlss5 = data.dlss5 end
     if data.dlss5Preset == "Default" or data.dlss5Preset == "Balance" or data.dlss5Preset == "Natural" or data.dlss5Preset == "Cinematic" then State.dlss5Preset = data.dlss5Preset end
     if tonumber(data.dlss5Strength) then State.dlss5Strength = math.clamp(math.floor(tonumber(data.dlss5Strength) * 100 + 0.5) / 100, 0.1, 1) end
@@ -3585,8 +3666,26 @@ local function actRescanSunset()
 end
 
 local function actFuture()
-    State.future = not State.future
+    local nextVal = not State.future
+    State.future = nextVal
+    if nextVal then State.ultraFuture = false end
     applyTech()
+    if Fx.applyFutureMapLights then task.spawn(function() pcall(Fx.applyFutureMapLights) end) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll) end
+        end)
+    end
+end
+
+Fx.UI = Fx.UI or {}
+Fx.UI.actUltraFuture = function()
+    local nextVal = not State.ultraFuture
+    State.ultraFuture = nextVal
+    if nextVal then State.future = false end
+    applyTech()
+    if Fx.applyFutureMapLights then task.spawn(function() pcall(Fx.applyFutureMapLights) end) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then
         task.defer(function()
@@ -3735,6 +3834,7 @@ local function snapshotPresetState()
             mode = State.mode,
             scenery = State.Scenery.scenery,
             future = State.future,
+        ultraFuture = State.ultraFuture,
             dlss5 = State.dlss5,
             dlss5Preset = State.dlss5Preset,
             dlss5Strength = State.dlss5Strength,
@@ -4144,6 +4244,7 @@ local function captureAutoScanBackup()
         autoTone = State.autoTone,
         userTouchedAtmo = Fx.userTouchedAtmo,
         future = State.future,
+        ultraFuture = State.ultraFuture,
     }
 end
 
@@ -5745,7 +5846,8 @@ for _, d in ipairs(Fx.UI.sceneryToggles) do
     d.button = makeSwitchRow(Fx.UI.cardFx, d.name, d.x, d.y, d.w, 32, function() actFeature("Scenery", d.key) end, 11)
 end
 
-Fx.UI.btnFuture = makeSwitchRow(Fx.UI.cardFx, "Future Lighting", 10, 232, 394, 34, actFuture, 12)
+Fx.UI.btnFuture = makeSwitchRow(Fx.UI.cardFx, "Future Lighting", 10, 232, 192, 34, actFuture, 11)
+Fx.UI.btnUltraFuture = makeSwitchRow(Fx.UI.cardFx, "Ultra Future 200%", 212, 232, 192, 34, Fx.UI.actUltraFuture, 11)
 Fx.UI.btnWarmSunFixed = makeSwitchRow(Fx.UI.cardFx, "Ánh nắng ấm", 10, 272, 192, 32, function() actFeature(State.mode, "warmSunFixed") end, 11)
 Fx.UI.btnBlueMoonFixed = makeSwitchRow(Fx.UI.cardFx, "Trăng xanh tỏa", 212, 272, 192, 32, function() actFeature(State.mode, "blueMoonFixed") end, 11)
 Fx.UI.btnWarmSunFixed.Visible = true
@@ -5879,7 +5981,7 @@ new("TextLabel", {
         '- <b><font color="#34d399">Chỉnh sửa:</font></b> Hiện tại đang là phiên bản mới nhất',
         '- Combat: Chế độ phù hợp cho game có nhiều hiệu ứng chiêu thức, game đối kháng có kỹ năng, v.v',
         '- Scenery: Chế độ dành riêng cho game theo hướng cảnh quan, phong cảnh, game kinh dị, v.v',
-        '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 25%/ Scenery 4K - cấp 1 + 35%, cấp 2 + 42,5%, cấp 3 + 50%).',
+        '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 35% / Scenery 4K - cấp 1 + 42%, cấp 2 + 50%, cấp 3 + 70% ). Thêm nút Ultra Future Lighting tăng tối đa đồ họa toàn game lên mức 200%.',
         '- Tính năng quét "HOÀNG HÔN" chỉ hoạt động khi bấm "ON": có công dụng tạo ánh nắng vàng dịu ấm trông giống thật và có 2 cấp độ hoàng hôn.',
         '- Về 2 cấp độ lần lượt là:',
         '- Cấp 1: Mốc cố định',
@@ -6328,6 +6430,7 @@ refreshUI = function()
     setSwitchVisual(Fx.UI.btnWarmSunFixed, curF.warmSunFixed, C.resetStroke)
     setSwitchVisual(Fx.UI.btnBlueMoonFixed, curF.blueMoonFixed, C.selStroke)
     setSwitchVisual(Fx.UI.btnFuture, State.future, C.onSolid)
+    if Fx.UI.btnUltraFuture then setSwitchVisual(Fx.UI.btnUltraFuture, State.ultraFuture, Color3.fromRGB(244, 114, 182)) end
     setSwitchVisual(Fx.UI.btnFxGolden, State.fxGoldenHour, C.resetStroke)
     setSwitchVisual(Fx.UI.btnFxNeon, State.fxCyberNeon, Color3.fromRGB(168, 85, 247))
     setSwitchVisual(Fx.UI.btnFxSoft, State.fxSoftCinema, Color3.fromRGB(251, 191, 36))
@@ -6422,8 +6525,9 @@ startMainLoop = function()
                     pcall(applyAll, false)
                 end
             end
-            if State.enabled and (not State.safeSky) and (State.future or (State.dlss5 and State.dlss5Lighting)) and tickCount % 20 == 0 then
+            if State.enabled and (not State.safeSky) and (State.future or State.ultraFuture or (State.dlss5 and State.dlss5Lighting)) and tickCount % 20 == 0 then
                 pcall(applyTech)
+                if (State.future or State.ultraFuture) and Fx.applyFutureMapLights then pcall(Fx.applyFutureMapLights) end
             end
             if State.enabled and State.dlss5 and State.dlss5Lighting then
                 if State.dlss5AiAuto then
