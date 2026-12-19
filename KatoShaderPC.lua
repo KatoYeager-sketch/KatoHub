@@ -910,6 +910,25 @@ local function applyAll(fromUserAction)
             local baseAmb = floorColor(o.Ambient, transAmbFloor)
             local effAmbMix = (d5Indoor > 0 and dlss5Boost > 0) and math.max(ambMixVal, math.clamp(d5Indoor * 0.65 * dlss5Boost, 0, 0.78)) or ambMixVal
             local finalAmb = floorColor(baseAmb:Lerp(targetAmb, effAmbMix), ambFloor)
+            if State.fxGoldenHour then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(255, 196, 126), 0.36)
+            elseif State.fxCyberNeon then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(76, 98, 178), 0.46)
+            elseif State.fxSoftCinema then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(148, 140, 134), 0.40)
+            elseif State.fxCrispHDR then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(82, 94, 118), 0.28)
+            end
+            local _tAmb = State.autoTone or "Tự động"
+            if _tAmb == "Ấm áp" then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(255, 198, 128), 0.28)
+            elseif _tAmb == "Lạnh sâu" then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(82, 118, 196), 0.36)
+            elseif _tAmb == "Trong trẻo" then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(218, 238, 255), 0.26)
+            elseif _tAmb == "Rực rỡ" then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(255, 224, 210), 0.14)
+            end
             Fx.lastAppliedAmb = finalAmb
             put(Lighting, "Ambient", finalAmb)
         end
@@ -917,7 +936,27 @@ local function applyAll(fromUserAction)
             local baseOut = floorColor(o.OutdoorAmbient, transOutFloor)
             local outCol = baseOut:Lerp(targetOutAmb, ambMixVal)
             if rtBounce then outCol = outCol:Lerp(rtBounce, 0.18 * dlss5Boost) end
-            put(Lighting, "OutdoorAmbient", floorColor(outCol, ambFloor))
+            local finalOut = floorColor(outCol, ambFloor)
+            if State.fxGoldenHour then
+                finalOut = finalOut:Lerp(Color3.fromRGB(255, 206, 138), 0.40)
+            elseif State.fxCyberNeon then
+                finalOut = finalOut:Lerp(Color3.fromRGB(96, 138, 224), 0.46)
+            elseif State.fxSoftCinema then
+                finalOut = finalOut:Lerp(Color3.fromRGB(156, 148, 140), 0.38)
+            elseif State.fxCrispHDR then
+                finalOut = finalOut:Lerp(Color3.fromRGB(122, 138, 162), 0.28)
+            end
+            local _tOut = State.autoTone or "Tự động"
+            if _tOut == "Ấm áp" then
+                finalOut = finalOut:Lerp(Color3.fromRGB(255, 210, 142), 0.34)
+            elseif _tOut == "Lạnh sâu" then
+                finalOut = finalOut:Lerp(Color3.fromRGB(106, 152, 228), 0.40)
+            elseif _tOut == "Trong trẻo" then
+                finalOut = finalOut:Lerp(Color3.fromRGB(228, 246, 255), 0.30)
+            elseif _tOut == "Rực rỡ" then
+                finalOut = finalOut:Lerp(Color3.fromRGB(255, 234, 220), 0.16)
+            end
+            put(Lighting, "OutdoorAmbient", finalOut)
         end
         if o.ColorShift_Top then
             local nightShift = combat and Color3.fromRGB(116, 158, 240) or Color3.fromRGB(108, 148, 232)
@@ -939,6 +978,25 @@ local function applyAll(fromUserAction)
                     or (State.sightsee and Color3.fromRGB(255, 238, 212) or Color3.fromRGB(255, 242, 220))
                 topCol = topCol:Lerp(keyCol, (State.sightsee and 0.42 or 0.34) * dlss5Boost)
             end
+            if State.fxGoldenHour then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 170, 92), 0.62)
+            elseif State.fxCyberNeon then
+                topCol = topCol:Lerp(Color3.fromRGB(110, 210, 255), 0.68)
+            elseif State.fxSoftCinema then
+                topCol = topCol:Lerp(Color3.fromRGB(242, 226, 206), 0.45)
+            elseif State.fxCrispHDR then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 252, 246), 0.55)
+            end
+            local _tTop = State.autoTone or "Tự động"
+            if _tTop == "Ấm áp" then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 178, 102), 0.52)
+            elseif _tTop == "Lạnh sâu" then
+                topCol = topCol:Lerp(Color3.fromRGB(132, 188, 255), 0.58)
+            elseif _tTop == "Trong trẻo" then
+                topCol = topCol:Lerp(Color3.fromRGB(246, 253, 255), 0.48)
+            elseif _tTop == "Rực rỡ" then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 236, 212), 0.28)
+            end
             put(Lighting, "ColorShift_Top", topCol)
         end
         if o.ColorShift_Bottom then
@@ -953,6 +1011,15 @@ local function applyAll(fromUserAction)
                 botCol = botCol:Lerp(fillCol, (State.sightsee and 0.44 or 0.32) * dlss5Boost)
             end
             if rtBounce then botCol = botCol:Lerp(rtBounce, 0.36 * dlss5Boost) end
+            if State.fxGoldenHour then
+                botCol = botCol:Lerp(Color3.fromRGB(214, 146, 124), 0.42)
+            elseif State.fxCyberNeon then
+                botCol = botCol:Lerp(Color3.fromRGB(186, 102, 245), 0.56)
+            elseif State.fxSoftCinema then
+                botCol = botCol:Lerp(Color3.fromRGB(144, 138, 136), 0.38)
+            elseif State.fxCrispHDR then
+                botCol = botCol:Lerp(Color3.fromRGB(126, 164, 218), 0.48)
+            end
             put(Lighting, "ColorShift_Bottom", botCol)
         end
     end
@@ -969,7 +1036,7 @@ local function applyAll(fromUserAction)
         end)
     end
     if not State.safeSky then
-        local fxSpecBoost = (State.fxCrispHDR and 0.24) or (State.fxCyberNeon and 0.14) or (State.fxGoldenHour and 0.06) or 0
+        local fxSpecBoost = (State.fxCrispHDR and 0.32) or (State.fxCyberNeon and 0.22) or (State.fxGoldenHour and 0.10) or 0
         if combat then
             local nvC = f.nightVision and (nightFactor * 0.06) or 0
             local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.44 + d5Indoor * 0.16)) or 0)
@@ -1048,11 +1115,18 @@ local function applyAll(fromUserAction)
         end
     end
     pcall(function()
-        local sharedBloomAdd = (State.fxCyberNeon and 0.10) or (State.fxGoldenHour and 0.05) or (State.fxCrispHDR and 0.03) or (State.fxSoftCinema and -0.02) or 0
-        local sharedThrDelta = (State.fxCyberNeon and -0.55) or (State.fxGoldenHour and -0.25) or (State.fxCrispHDR and -0.15) or (State.fxSoftCinema and 0.15) or 0
-        local sharedConAdd = (State.fxCrispHDR and 0.16) or (State.fxCyberNeon and 0.12) or (State.fxGoldenHour and 0.04) or (State.fxSoftCinema and -0.05) or 0
-        local sharedSatAdd = (State.fxCyberNeon and 0.22) or (State.fxCrispHDR and 0.12) or (State.fxGoldenHour and 0.10) or (State.fxSoftCinema and -0.12) or 0
-        local sharedBriAdd = (State.fxGoldenHour and 0.02) or (State.fxSoftCinema and 0.025) or (State.fxCyberNeon and -0.02) or (State.fxCrispHDR and 0.01) or 0
+        local _toneNow = State.autoTone or "Tự động"
+        local toneBloomAdd = (_toneNow == "Rực rỡ" and 0.05) or (_toneNow == "Ấm áp" and 0.03) or 0
+        local toneThrDelta = (_toneNow == "Rực rỡ" and -0.22) or (_toneNow == "Ấm áp" and -0.12) or 0
+        local toneConAdd = (_toneNow == "Lạnh sâu" and 0.22) or (_toneNow == "Rực rỡ" and 0.20) or (_toneNow == "Ấm áp" and 0.08) or (_toneNow == "Trong trẻo" and -0.06) or 0
+        local toneSatAdd = (_toneNow == "Rực rỡ" and 0.52) or (_toneNow == "Ấm áp" and 0.20) or (_toneNow == "Trong trẻo" and 0.14) or (_toneNow == "Lạnh sâu" and -0.10) or 0
+        local toneBriAdd = (_toneNow == "Trong trẻo" and 0.065) or (_toneNow == "Ấm áp" and 0.03) or (_toneNow == "Rực rỡ" and 0.02) or (_toneNow == "Lạnh sâu" and -0.04) or 0
+
+        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
+        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
+        local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
+        local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
+        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
         local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
@@ -1061,7 +1135,8 @@ local function applyAll(fromUserAction)
         local bloomTarget = (combat and (bloomInt + math.max(0, cBloomCap - 0.28) * 0.65) or bloomInt) + sharedBloomAdd
         if dlss5Boost > 0 and not combat then bloomTarget = math.min(bloomTarget, bloomCap) end
         Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomTarget, 0.10) or bloomTarget, 0, bloomCap)
-        Fx.bloom.Size = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
+        local baseBloomSize = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
+        Fx.bloom.Size = State.fxCyberNeon and 18 or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
         local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.10 or 2.40) or ((nightFactor > 0.35) and 2.15 or 2.50)) - combatThrCut + sharedThrDelta, 0.90, 3.00)
         Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta)
@@ -1071,15 +1146,6 @@ local function applyAll(fromUserAction)
         Fx.cc.Contrast = math.clamp(contrastVal + cSharpDelta * 0.32 + sharedConAdd, -0.95, 0.85)
         Fx.cc.Saturation = math.clamp(satVal + cSharpDelta * 0.08 + sharedSatAdd, -1, 1)
         local tintCol = p.tint
-        if State.fxGoldenHour then
-            tintCol = tintCol:Lerp(Color3.fromRGB(255, 208, 152), 0.34)
-        elseif State.fxCyberNeon then
-            tintCol = tintCol:Lerp(Color3.fromRGB(178, 212, 255), 0.28)
-        elseif State.fxSoftCinema then
-            tintCol = tintCol:Lerp(Color3.fromRGB(246, 236, 224), 0.22)
-        elseif State.fxCrispHDR then
-            tintCol = tintCol:Lerp(Color3.fromRGB(248, 251, 255), 0.14)
-        end
         if not combat and f.rays and p.sunGold then tintCol = tintCol:Lerp(p.sunGold, 0.07 * math.clamp(dayFactor + duskFactor * 0.6, 0, 1)) end
         if not combat then
             tintCol = tintCol:Lerp(Color3.fromRGB(204, 220, 250), effNight * 0.24)
@@ -1109,15 +1175,24 @@ local function applyAll(fromUserAction)
                 tintCol = tintCol:Lerp(Color3.fromRGB(245, 249, 255), 0.16 * dlss5Boost)
             end
         end
+        if State.fxGoldenHour then
+            tintCol = tintCol:Lerp(Color3.fromRGB(255, 198, 130), 0.58)
+        elseif State.fxCyberNeon then
+            tintCol = tintCol:Lerp(Color3.fromRGB(154, 198, 255), 0.55)
+        elseif State.fxSoftCinema then
+            tintCol = tintCol:Lerp(Color3.fromRGB(244, 228, 208), 0.46)
+        elseif State.fxCrispHDR then
+            tintCol = tintCol:Lerp(Color3.fromRGB(240, 248, 255), 0.38)
+        end
         local _autoTone = State.autoTone or "Tự động"
         if _autoTone == "Ấm áp" then
-            tintCol = tintCol:Lerp(Color3.fromRGB(255, 214, 158), 0.42)
+            tintCol = tintCol:Lerp(Color3.fromRGB(255, 200, 134), 0.52)
         elseif _autoTone == "Lạnh sâu" then
-            tintCol = tintCol:Lerp(Color3.fromRGB(168, 212, 255), 0.46)
+            tintCol = tintCol:Lerp(Color3.fromRGB(142, 196, 255), 0.58)
         elseif _autoTone == "Trong trẻo" then
-            tintCol = tintCol:Lerp(Color3.fromRGB(234, 248, 255), 0.34)
+            tintCol = tintCol:Lerp(Color3.fromRGB(224, 246, 255), 0.46)
         elseif _autoTone == "Rực rỡ" then
-            tintCol = tintCol:Lerp(Color3.fromRGB(255, 240, 224), 0.24)
+            tintCol = tintCol:Lerp(Color3.fromRGB(255, 238, 218), 0.28)
         end
         Fx.cc.TintColor = tintCol
         if Fx.dlss5CC then
@@ -1148,25 +1223,46 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(236, 242, 250) or Color3.fromRGB(252, 248, 242)
                 end
                 if _autoTone == "Ấm áp" then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 206, 146), 0.72)
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.015
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.05
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.14
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 198, 132), 0.68)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.02
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.06
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.18
                 elseif _autoTone == "Lạnh sâu" then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(164, 210, 255), 0.75)
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness - 0.025
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.09
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.05
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(140, 196, 255), 0.72)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness - 0.035
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.16
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.08
                 elseif _autoTone == "Trong trẻo" then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(228, 246, 255), 0.65)
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.045
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast - 0.03
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.07
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(224, 248, 255), 0.65)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.055
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast - 0.05
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.10
                 elseif _autoTone == "Rực rỡ" then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 244, 232), 0.40)
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.012
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.10
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 242, 226), 0.38)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.015
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.16
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.42
+                end
+                if State.fxGoldenHour then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 198, 128), 0.68)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.02
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.08
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.16
+                elseif State.fxCyberNeon then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(148, 196, 255), 0.65)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness - 0.03
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.18
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.28
+                elseif State.fxSoftCinema then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(244, 226, 204), 0.55)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.035
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast - 0.14
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.22
+                elseif State.fxCrispHDR then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(240, 248, 255), 0.42)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.01
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.20
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.18
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
@@ -1181,13 +1277,13 @@ local function applyAll(fromUserAction)
                 Fx.dlss5CC.Enabled = false
             end
         end
-        local ghRayBoost = State.fxGoldenHour and 0.06 or 0
+        local ghRayBoost = State.fxGoldenHour and 0.10 or 0
         Fx.rays.Enabled = (f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25 or State.fxGoldenHour) and (raysInt + ghRayBoost >= 0.02 or warmSunFixed or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
         local rayCap = (not combat) and math.clamp(0.08 * math.max(sRayMult, 0.25) + ghRayBoost, 0.02, 0.40) or ((dlss5Boost > 0) and 0.07 or 0.06) + ghRayBoost
         local rayTarget = (not combat) and (raysInt + ghRayBoost) or ((dlss5Boost > 0) and math.min(raysInt, 0.045 * (1 - nightFactor * 0.90)) + ghRayBoost or raysInt + ghRayBoost)
         Fx.rays.Intensity = math.clamp(rayTarget, 0, rayCap)
         local raySpreadShift = (not combat) and math.clamp(sRayMult - 1.0, -0.20, 0.35) * 0.18 or 0
-        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.42 or (p.raysSpread or 0.48)) + sunsetFactor * 0.05 + raySpreadShift + (State.fxGoldenHour and 0.08 or 0), 0.15, 0.85)
+        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.42 or (p.raysSpread or 0.48)) + sunsetFactor * 0.05 + raySpreadShift + (State.fxGoldenHour and 0.14 or 0), 0.15, 0.85)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
@@ -3999,9 +4095,24 @@ local AI_KEYWORDS = {
         "kung fu", "martial", "melee", "war", "clash", "showdown", "slay", "doi khang", "danh nhau",
     },
     survivalMeta = {
-        "survival", "survive", "zombie", "zombies", "horror", "apocalypse", "mutant", "monster",
-        "monsters", "craft", "crafting", "scavenge", "camp", "campfire", "shelter", "outbreak",
-        "infected", "escape", "backrooms", "entity", "sinh ton", "kinh di",
+        "survival", "survive", "zombie", "zombies", "apocalypse", "mutant",
+        "craft", "crafting", "scavenge", "camp", "campfire", "shelter", "outbreak",
+        "infected", "sinh ton",
+    },
+    horrorMeta = {
+        "horror", "scary", "jumpscare", "jump scare", "screamer", "ghost", "haunted",
+        "demon", "cursed", "nightmare", "terror", "creepy", "spooky", "asylum", "mansion",
+        "doors", "mimic", "apeirophobia", "backrooms", "phasmophobia", "fnaf", "slender",
+        "granny", "scp", "entity", "stalker", "monster", "morgue", "paranormal", "evade",
+        "kinh di", "ma quai", "am anh", "hu hon", "nhat gan", "benh vien", "nha hoang",
+    },
+    horrorNames = {
+        "jumpscare", "screamer", "horror", "ghost", "spirit", "demon", "entity", "stalker",
+        "monster", "creepy", "scary", "blood", "corpse", "coffin", "grave", "skull",
+        "flashlight", "torch", "lantern", "candle", "sanity", "heartbeat", "chase", "lockpick",
+        "keycard", "basement", "attic", "hallway", "corridor", "locker", "closet", "wardrobe",
+        "asylum", "morgue", "altar", "ritual", "doll", "clown", "puppet", "mimic", "scp",
+        "figure", "seek", "screech", "vignette", "static", "battery", "scream", "whisper",
     },
     gunNames = {
         "gun", "rifle", "pistol", "sniper", "shotgun", "smg", "glock", "revolver", "ak47", "m4a1",
@@ -4171,6 +4282,13 @@ local function aiClassifyGame(m)
     local metaSkill = m.metaSkill or 0
     local metaAction = m.metaAction or 0
     local metaSurvival = m.metaSurvival or 0
+    local metaHorror = m.metaHorror or 0
+    local horrorProps = m.horrorProps or 0
+    local horrorTools = m.horrorTools or 0
+    local horrorSounds = m.horrorSounds or 0
+    local horrorUi = m.horrorUi or 0
+    local horrorRemotes = m.horrorRemotes or 0
+    local isDarkLighting = m.isDarkLighting and true or false
 
     local realWeaponTotal = realGuns + realMelee + realSkillTools
     local combatDensity = (realWeaponTotal * 4 + combatRemotes * 2 + combatUi * 3 + enemyNpcs * 2 + combatVfx * 0.5) / kScale
@@ -4219,7 +4337,22 @@ local function aiClassifyGame(m)
             + log1p(survival) * 0.70
             + log1p(enemyNpcs) * 0.65
             + (isNight and 0.6 or 0)
+            - metaHorror * 1.2
             - metaScenery * 0.6,
+
+        horror = -1.5
+            + metaHorror * 4.4
+            + horrorTools * 2.2
+            + log1p(horrorSounds) * 1.9
+            + log1p(horrorRemotes) * 1.8
+            + log1p(horrorUi) * 1.6
+            + log1p(horrorProps) * 0.75
+            + (isNight and 1.1 or 0)
+            + (isDarkLighting and 1.4 or 0)
+            + (m.indoor and 0.9 or 0)
+            - metaScenery * 1.5
+            - realGuns * 1.2
+            - ((metaHorror == 0 and horrorSounds == 0 and horrorRemotes == 0 and horrorTools == 0 and horrorUi == 0) and 2.5 or 0),
 
         neon_city = -0.8
             + log1p(neon) * 0.95
@@ -4318,13 +4451,13 @@ local function applyAutoScanProfile(m, saveSnap)
     State.autoTone = tone
     local tBright, tCon, tVib = 0, 0, 0
     if tone == "Ấm áp" then
-        tBright, tCon, tVib = 0.05, 0.08, 0.14
+        tBright, tCon, tVib = 0.06, 0.10, 0.20
     elseif tone == "Lạnh sâu" then
-        tBright, tCon, tVib = -0.06, 0.13, -0.06
+        tBright, tCon, tVib = -0.08, 0.18, -0.10
     elseif tone == "Trong trẻo" then
-        tBright, tCon, tVib = 0.10, -0.05, 0.08
+        tBright, tCon, tVib = 0.12, -0.06, 0.12
     elseif tone == "Rực rỡ" then
-        tBright, tCon, tVib = 0.03, 0.12, 0.22
+        tBright, tCon, tVib = 0.04, 0.18, 0.38
     end
 
     local isNight = (m.clock < 6.0 or m.clock >= 18.5)
@@ -4408,6 +4541,27 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.07
         s.dofFar = 0.04
         s.atmDensity = 0.12
+    elseif bestKey == "horror" then
+        profile = "Kinh dị • Jumpscare"
+        bestMode = "Scenery"
+        preset = "Cinematic"
+        d5Str = 0.86
+        useSafeSky = true
+        c.bright = math.clamp(0.14 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.11 + tCon, -0.4, 0.45)
+        c.vibrance = math.clamp(0.04 + tVib, -0.4, 0.5)
+        c.shadowSoft = 0.08
+        c.lampCap = 3.2
+        c.lightCap = 0.72
+        c.atmDensity = 0.14
+        s.bright = math.clamp(0.12 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.12 + tCon, -0.4, 0.45)
+        s.vibrance = math.clamp(0.05 + tVib, -0.4, 0.5)
+        s.scenery = 3
+        s.envReflect = 0.70
+        s.shadowSoft = 0.08
+        s.dofFar = 0.03
+        s.atmDensity = 0.18
     elseif bestKey == "survival" then
         profile = "Sinh tồn • Phiêu lưu"
         bestMode = "Scenery"
@@ -4643,10 +4797,12 @@ local function actRunAutoScan()
         local metaSkill = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.skillMeta)
         local metaAction = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.actionMeta)
         local metaSurvival = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.survivalMeta)
+        local metaHorror = aiCountMetaHits(metaText, metaTokens, AI_KEYWORDS.horrorMeta)
 
         local neon, lights, foliage, water, metalGlass = 0, 0, 0, 0, 0
         local skills, guns, action, survival = 0, 0, 0, 0
         local realGuns, realMelee, realSkillTools, realSurvTools = 0, 0, 0, 0
+        local horrorProps, horrorTools, horrorSounds, horrorUi, horrorRemotes = 0, 0, 0, 0, 0
         local combatVfx, sceneryVfx = 0, 0
         local combatUi, sceneryUi, hasCrosshairUi = 0, 0, false
         local combatRemotes, enemyNpcs = 0, 0
@@ -4670,6 +4826,8 @@ local function actRunAutoScan()
                 if isRealContainer then realMelee = realMelee + 1 else action = action + 1 end
             elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.skillNames) then
                 if isRealContainer then realSkillTools = realSkillTools + 1 else skills = skills + 1 end
+            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.horrorNames) then
+                if isRealContainer then horrorTools = horrorTools + 1 else horrorProps = horrorProps + 1 end
             elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.survivalNames) then
                 if isRealContainer then realSurvTools = realSurvTools + 1 else survival = survival + 1 end
             end
@@ -4757,6 +4915,11 @@ local function actRunAutoScan()
                 or aiHasTokenFromRaw(rawName, AI_KEYWORDS.ambientVfx)
             if not isSceneryObj then
                 local inRealWeaponFolder = inst:IsA("Tool") or aiIsInContainer(inst, AI_KEYWORDS.gunNames) or aiIsInContainer(inst, AI_KEYWORDS.skillNames)
+                if inst:IsA("Sound") and aiHasTokenFromRaw(rawName, AI_KEYWORDS.horrorNames) then
+                    horrorSounds = horrorSounds + 1
+                elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.horrorNames) then
+                    horrorProps = horrorProps + 0.5
+                end
                 if aiHasTokenFromRaw(rawName, AI_KEYWORDS.gunNames) then
                     guns = guns + (inRealWeaponFolder and 1 or 0.25)
                 elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.skillNames) then
@@ -4807,6 +4970,9 @@ local function actRunAutoScan()
                     if item:IsA("Tool") then
                         classifyTool(item, true)
                     elseif item:IsA("RemoteEvent") or item:IsA("RemoteFunction") then
+                        if aiHasTokenFromRaw(item.Name, AI_KEYWORDS.horrorNames) then
+                            horrorRemotes = horrorRemotes + 1
+                        end
                         if aiHasTokenFromRaw(item.Name, AI_KEYWORDS.combatRemotes) then
                             combatRemotes = combatRemotes + 1
                         end
@@ -4834,6 +5000,9 @@ local function actRunAutoScan()
                         local key = item.Name:lower()
                         if not seenUi[key] then
                             seenUi[key] = true
+                            if aiHasTokenFromRaw(item.Name, AI_KEYWORDS.horrorNames) then
+                                horrorUi = horrorUi + 1
+                            end
                             if aiHasTokenFromRaw(item.Name, AI_KEYWORDS.combatUi) then
                                 combatUi = combatUi + 1
                                 if key:find("crosshair") or key:find("reticle") then
@@ -4896,6 +5065,15 @@ local function actRunAutoScan()
             if okR and hit and hit.Instance then indoor = true end
         end
 
+        pcall(function()
+            local ss = game:GetService("SoundService")
+            for _, sObj in ipairs(ss:GetDescendants()) do
+                if sObj:IsA("Sound") and aiHasTokenFromRaw(sObj.Name, AI_KEYWORDS.horrorNames) then
+                    horrorSounds = horrorSounds + 1
+                end
+            end
+        end)
+
         local m = {
             clock = clock,
             postFx = postFx,
@@ -4924,6 +5102,13 @@ local function actRunAutoScan()
             metaSkill = metaSkill,
             metaAction = metaAction,
             metaSurvival = metaSurvival,
+            metaHorror = metaHorror,
+            horrorProps = math.floor(horrorProps + 0.5),
+            horrorTools = horrorTools,
+            horrorSounds = horrorSounds,
+            horrorUi = horrorUi,
+            horrorRemotes = horrorRemotes,
+            isDarkLighting = (Lighting.Brightness <= 1.25) or ((Lighting.Ambient.R + Lighting.Ambient.G + Lighting.Ambient.B) < 0.72),
             indoor = indoor,
             scanned = scanned,
         }
