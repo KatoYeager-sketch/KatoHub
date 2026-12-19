@@ -110,6 +110,9 @@ local function makeModeSettings(modeName)
             lampCap = CONFIG.LAMP_CAP,
             shadowSoft = PRESETS.Combat.shadowSoft,
             atmDensity = PRESETS.Combat.atmDensity,
+            bloomCap = 0.28,
+            nightBoost = 0.00,
+            sharpness = 1.00,
             lock = false,
             features = {
                 bloom = true,
@@ -137,6 +140,11 @@ local function makeModeSettings(modeName)
         atmDensity = PRESETS[1].atmDensity,
         envReflect = 0.45,
         dofFar = 0.08,
+        sunRays = 1.00,
+        waterReflect = 0.70,
+        cloudCover = 0.62,
+        fogHaze = 1.00,
+        starBoost = 1.00,
         features = {
             bloom = true,
             rays = true,
@@ -684,11 +692,14 @@ local function applyAll(fromUserAction)
     local warmMixVal = p.warmMix
     local nightClear = f.nightVision and nightFactor or 0
     if combat then
-        b = b + dayFactor * 0.04 + nightFactor * (f.nightVision and 0.08 or -0.02) - duskFactor * 0.02 + sunsetFactor * 0.06
-        e = e + dayFactor * 0.01 + nightClear * 0.14 + sunsetFactor * 0.02
-        contrastVal = contrastVal + nightFactor * 0.04 + sunsetFactor * 0.03
+        local cNightB = tonumber(cfg.nightBoost) or 0
+        local cSharp = tonumber(cfg.sharpness) or 1.0
+        local cBloomCap = math.clamp(tonumber(cfg.bloomCap) or 0.28, 0.05, 0.60)
+        b = b + dayFactor * 0.04 + nightFactor * ((f.nightVision and 0.08 or -0.02) + cNightB) - duskFactor * 0.02 + sunsetFactor * 0.06
+        e = e + dayFactor * 0.01 + nightClear * 0.14 + nightFactor * (cNightB * 0.35) + sunsetFactor * 0.02
+        contrastVal = (contrastVal + nightFactor * 0.04 + sunsetFactor * 0.03) * math.clamp(cSharp, 0.5, 1.8)
         satVal = satVal + dayFactor * 0.03 + nightFactor * 0.05 + sunsetFactor * 0.09
-        bloomInt = math.clamp(bloomInt + nightFactor * 0.02 + sunsetFactor * 0.04, 0.08, 0.30)
+        bloomInt = math.clamp(bloomInt + nightFactor * 0.02 + sunsetFactor * 0.04, 0.05, cBloomCap)
         bloomThrVal = math.max(1.42, bloomThrVal - nightFactor * 0.06 - sunsetFactor * 0.05)
         raysInt = math.max(raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1), sunsetFactor * 0.11)
         ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.26 or 0.06) + sunsetFactor * 0.10, 0, 0.62)
@@ -700,10 +711,11 @@ local function applyAll(fromUserAction)
         satVal = satVal + duskFactor * 0.04 + nightFactor * 0.04 + sunsetFactor * 0.11 * sceneSunsetMult + fpFactor * 0.07
         bloomInt = math.clamp(bloomInt + nightFactor * 0.03 + sunsetFactor * 0.05 * sceneSunsetMult + fpFactor * 0.02, 0.08, 0.34)
         bloomThrVal = math.max(1.36, bloomThrVal - nightFactor * 0.08 - sunsetFactor * 0.06 * sceneSunsetMult)
+        local sRayMult = math.clamp(tonumber(cfg.sunRays) or 1.0, 0, 2.5)
         raysInt = math.max(
             raysInt * math.clamp(dayFactor + duskFactor * 0.55, 0.18, 1) * (1 + fpFactor * 0.18),
             sunsetFactor * (0.09 + 0.05 * sceneLevel)
-        )
+        ) * sRayMult
         ambMixVal = math.clamp(ambMixVal + nightFactor * (f.nightVision and 0.28 or 0.05) + sunsetFactor * 0.14 * sceneSunsetMult, 0, 0.68)
         warmMixVal = math.clamp(warmMixVal + duskFactor * 0.10 + sunsetFactor * 0.34 * sceneSunsetMult + fpFactor * 0.05, 0, 0.80)
     end
@@ -994,6 +1006,8 @@ local function applyAll(fromUserAction)
                 wSpeed = math.max(wSpeed, 16)
                 put(terrain, "WaterColor", Color3.fromRGB(14, 48, 72))
             end
+            local sWater = (not combat) and tonumber(cfg.waterReflect) or nil
+            if sWater then wRef = sWater end
             put(terrain, "WaterReflectance", math.clamp(wRef, 0, 1))
             put(terrain, "WaterTransparency", wTrans)
             put(terrain, "WaterWaveSize", wWave)
@@ -1173,7 +1187,8 @@ local function applyAll(fromUserAction)
             local weight = combat and math.max(nightFactor, 0.35) or nightFactor
             local cappedTarget = math.min(starTarget, math.max(starBase, 2400))
             local countVal = math.floor(math.max(starBase, starBase + (cappedTarget - starBase) * weight))
-            put(sky, "StarCount", math.clamp(countVal, 0, 3200))
+            local sStar = (not combat) and math.clamp(tonumber(cfg.starBoost) or 1.0, 0.2, 2.5) or 1.0
+        put(sky, "StarCount", math.clamp(math.floor(countVal * sStar), 0, 4800))
             put(sky, "CelestialBodiesShown", true)
         elseif so then
             pcall(function()
@@ -1219,7 +1234,8 @@ local function applyAll(fromUserAction)
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
-                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.10) * altHazeMult, 0, 3.8))
+                local sFogH = (not combat) and math.clamp(tonumber(cfg.fogHaze) or 1.0, 0, 2.5) or 1.0
+                put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.10) * altHazeMult * sFogH, 0, 4.5))
                 put(Fx.atm, "Glare", (sunsetFactor > 0.1) and (0.03 * sunsetFactor) or 0)
             else
                 local fogRaw = math.clamp(cfg.atmDensity / 1.5, 0, 1)
@@ -2789,6 +2805,20 @@ local tabBar = new("Frame", {
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
 }, sidebar)
+
+-- Compact Status Card filling the sidebar void nicely
+local sideQuickCard = new("Frame", {
+    Position = UDim2.new(0, 10, 1, -172),
+    Size = UDim2.new(1, -20, 0, 82),
+    BackgroundColor3 = C.row,
+    BorderSizePixel = 0,
+}, sidebar)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, sideQuickCard)
+new("UIStroke", { Color = Color3.fromRGB(38, 46, 66), Thickness = 1 }, sideQuickCard)
+new("TextLabel", { Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 14), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 9, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "TÓM TẮT NHANH" }, sideQuickCard)
+local sideDlssLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 26), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(96, 165, 250), TextXAlignment = Enum.TextXAlignment.Left, Text = "DLSS 5: ON" }, sideQuickCard)
+local sideAiLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 44), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "AI Quét: Chờ" }, sideQuickCard)
+local sideFpsLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 61), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(134, 239, 172), TextXAlignment = Enum.TextXAlignment.Left, Text = "FPS: Theo game" }, sideQuickCard)
 
 local sideFooter = new("Frame", {
     Position = UDim2.new(0, 10, 1, -80),
@@ -4499,10 +4529,14 @@ local function applyAutoScanProfile(m, saveSnap)
     end
     AutoScan.applied = true
     AutoScan.profileName = profile
-    AutoScan.summary = ("AI %d%% → %s • %s • DLSS5:%s\nQuét %d obj | Súng:%d Skill:%d Đánh:%d ST:%d | Cây:%d Nước:%d Đèn:%d"):format(
-        confidence, profile, bestMode, preset, m.scanned or 0,
-        (m.realGuns or 0) + guns, (m.realSkillTools or 0) + skills, (m.realMelee or 0) + action, (m.realSurvTools or 0) + survival,
-        m.foliage, m.water, m.lights
+    local realWpn = (m.realGuns or 0) + (m.realMelee or 0) + (m.realSkillTools or 0)
+    local reasonTxt = (bestMode == "Combat")
+        and ("Vũ khí thật:%d • Remote:%d • NPC:%d"):format(realWpn, m.combatRemotes or 0, m.enemyNpcs or 0)
+        or ((m.foliage >= 40 and "Rừng/Cây dày • ") or (m.water >= 20 and "Nước/Biển rộng • ") or (m.neon >= 12 and "Đèn Neon cao • ") or "Môi trường dịu • ")
+            .. ("Vũ khí thật:%d"):format(realWpn)
+    AutoScan.summary = ("AI %d%% → %s (%s) • DLSS5:%s\n%s | %d obj | Cây:%d Nước:%d Đèn:%d"):format(
+        confidence, profile, bestMode, preset, reasonTxt,
+        m.scanned or 0, m.foliage, m.water, m.lights
     )
     if State.enabled then
         pcall(applyAll, true)
@@ -4649,16 +4683,22 @@ local function actRunAutoScan()
                 classifyTool(inst, isInPlayer)
             end
 
-            -- Tên object dùng tách từ chính xác, tránh nhận nhầm chuỗi con
+            -- Chỉ đếm tên object khi không phải cảnh quan/đèn/cây/trang trí môi trường (giảm mạnh báo giả như Skill:528)
             local rawName = inst.Name
-            if aiHasTokenFromRaw(rawName, AI_KEYWORDS.gunNames) then
-                guns = guns + 1
-            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.skillNames) then
-                skills = skills + 1
-            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.actionNames) then
-                action = action + 1
-            elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.survivalNames) then
-                survival = survival + 1
+            local isSceneryObj = aiHasTokenFromRaw(rawName, AI_KEYWORDS.foliageNames)
+                or aiHasTokenFromRaw(rawName, AI_KEYWORDS.waterNames)
+                or aiHasTokenFromRaw(rawName, AI_KEYWORDS.ambientVfx)
+            if not isSceneryObj then
+                local inRealWeaponFolder = inst:IsA("Tool") or aiIsInContainer(inst, AI_KEYWORDS.gunNames) or aiIsInContainer(inst, AI_KEYWORDS.skillNames)
+                if aiHasTokenFromRaw(rawName, AI_KEYWORDS.gunNames) then
+                    guns = guns + (inRealWeaponFolder and 1 or 0.25)
+                elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.skillNames) then
+                    skills = skills + (inRealWeaponFolder and 1 or 0.15)
+                elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.actionNames) then
+                    action = action + 0.5
+                elseif aiHasTokenFromRaw(rawName, AI_KEYWORDS.survivalNames) then
+                    survival = survival + 0.5
+                end
             end
 
             if scanned % 256 == 0 then
@@ -4878,7 +4918,7 @@ end
 
 local cardInfo = makeCard(scroll, 1, 134)
 makeCardHeader(cardInfo, "GAME & TÀI KHOẢN", C.gold)
-local lblInfo = makeRichLabel(cardInfo, 14, 38, 386, 86, 12)
+local lblInfo = makeRichLabel(cardInfo, 14, 38, 386, 88, 13)
 
 local cardCtrl = makeCard(scroll, 3, 286)
 makeCardHeader(cardCtrl, "ĐIỀU KHIỂN NHANH", C.onStroke)
@@ -4906,9 +4946,12 @@ local btnAutoLoad = makeSwitchRow(cardCtrl, "Auto Load Server khi đổi map", 1
 local btnSafeSky = makeSwitchRow(cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
 
 local combatStepDefs = {
-    { field = "bright", name = "Độ sáng", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
+    { field = "bright", name = "Độ sáng Combat", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
     { field = "contrast", name = "Tương phản", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
     { field = "vibrance", name = "Rực rỡ", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
+    { field = "sharpness", name = "Độ sắc chiêu ★", step = 0.05, lo = 0.5, hi = 1.8, dec = 2, fmt = "%.2f" },
+    { field = "nightBoost", name = "Bù sáng đêm ★", step = 0.05, lo = -0.3, hi = 0.5, dec = 2, fmt = "%+.2f" },
+    { field = "bloomCap", name = "Trần Bloom ★", step = 0.02, lo = 0.05, hi = 0.6, dec = 2, fmt = "%.2f" },
     { field = "skillLight", name = "Độ sáng chiêu", step = 0.1, lo = 0, hi = 3, dec = 2, fmt = "%.2f" },
     { field = "skillDetail", name = "Chi tiết chiêu", step = 0.1, lo = 0.25, hi = 3, dec = 2, fmt = "%.2f" },
     { field = "skillRadius", name = "Bán kính chiêu", step = 5, lo = 10, hi = 250, dec = 0, fmt = "%.0f" },
@@ -4922,6 +4965,11 @@ local sceneryStepDefs = {
     { field = "bright", name = "Độ sáng 4K", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
     { field = "contrast", name = "Tương phản 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
     { field = "vibrance", name = "Rực rỡ 4K", step = 0.05, lo = -0.8, hi = 0.8, dec = 2, fmt = "%+.2f" },
+    { field = "sunRays", name = "Tia nắng ★", step = 0.1, lo = 0, hi = 2.5, dec = 2, fmt = "%.2f" },
+    { field = "waterReflect", name = "Phản chiếu nước ★", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
+    { field = "cloudCover", name = "Mật độ mây ★", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
+    { field = "fogHaze", name = "Độ mờ khí quyển ★", step = 0.1, lo = 0, hi = 2.5, dec = 2, fmt = "%.2f" },
+    { field = "starBoost", name = "Mật độ sao đêm ★", step = 0.2, lo = 0.2, hi = 2.5, dec = 2, fmt = "%.2f" },
     { field = "atmDensity", name = "Sương mù 4K", step = 0.05, lo = 0, hi = 2, dec = 2, fmt = "%.2f" },
     { field = "shadowSoft", name = "Độ mềm bóng", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
     { field = "envReflect", name = "Phản chiếu 4K", step = 0.05, lo = 0, hi = 1, dec = 2, fmt = "%.2f" },
@@ -4994,13 +5042,25 @@ do
     Fx.lblAiStatus = new("TextLabel", { Position = UDim2.fromOffset(12, 418), Size = UDim2.fromOffset(390, 20), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(167, 243, 208), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "AI: Sẵn sàng" }, cardDlss5)
 end
 
-local cardAdjust = makeCard(scroll, 5, 430)
-makeCardHeader(cardAdjust, "THÔNG SỐ CHI TIẾT  (GÕ SỐ HOẶC +/−)", Color3.fromRGB(125, 211, 252))
+local cardAdjust = makeCard(scroll, 5, 520)
+makeCardHeader(cardAdjust, "TINH CHỈNH THÔNG SỐ  (★ = MỤC MỚI RIÊNG)", Color3.fromRGB(125, 211, 252))
+
+-- Mode status bar right inside Tinh chỉnh: displays active mode + inline Scenery 1/2/3 or quick Combat switch!
+local adjustModeBar = new("Frame", { Position = UDim2.fromOffset(10, 38), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, cardAdjust)
+new("UICorner", { CornerRadius = UDim.new(0, 9) }, adjustModeBar)
+new("UIStroke", { Color = C.selStroke, Thickness = 1, Transparency = 0.55 }, adjustModeBar)
+local lblAdjustMode = new("TextLabel", { Position = UDim2.fromOffset(12, 0), Size = UDim2.fromOffset(170, 34), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 12, TextColor3 = C.selText, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "Đang ở: Combat" }, adjustModeBar)
+local adjSceneBtns = {}
+for i = 1, 3 do
+    adjSceneBtns[i] = makeActionButton(adjustModeBar, "Cấp " .. i, 182 + (i - 1) * 44, 5, 40, 24, C.btnMuted, function() actScenery(i) end, 11)
+end
+local btnAdjSwitch = makeActionButton(adjustModeBar, "Đổi chế độ", 316, 5, 72, 24, C.sel, actMode, 10)
+
 for idx, def in ipairs(combatStepDefs) do
-    buildNumberRow(cardAdjust, "Combat", def, 34 + (idx - 1) * 36)
+    buildNumberRow(cardAdjust, "Combat", def, 80 + (idx - 1) * 38)
 end
 for idx, def in ipairs(sceneryStepDefs) do
-    buildNumberRow(cardAdjust, "Scenery", def, 34 + (idx - 1) * 36)
+    buildNumberRow(cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
 local cardFx = makeCard(scroll, 6, 316)
@@ -5141,7 +5201,7 @@ local kpiFpsVal = makeKpiTile(cardStats, 10, "FPS", Color3.fromRGB(74, 222, 128)
 local kpiPingVal = makeKpiTile(cardStats, 75, "PING", Color3.fromRGB(96, 165, 250))
 local kpiRamVal = makeKpiTile(cardStats, 140, "RAM", C.gold)
 
-local lblPerfSum = makeRichLabel(cardStats, 12, 90, 186, 62, 11)
+local lblPerfSum = makeRichLabel(cardStats, 12, 90, 186, 62, 12)
 
 local fpsDropdownOpen = false
 local fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 156), Size = UDim2.fromOffset(150, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, cardStats)
@@ -5202,6 +5262,24 @@ makeActionButton(cardUiSize, "-", 78, 34, 32, 26, C.btn, function() adjustShader
 mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 34), Size = UDim2.fromOffset(52, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "100%" }, cardUiSize)
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, mainSizeLbl)
 makeActionButton(cardUiSize, "+", 168, 34, 32, 26, C.btn, function() adjustShaderScale(0.05) end, 15)
+
+local cardHotkeys = makeCard(rightPanel, 4, 158)
+makeCardHeader(cardHotkeys, "PHÍM TẮT NHANH", Color3.fromRGB(167, 139, 250))
+local hkLines = {
+    { "Bật / Tắt", CONFIG.KEYS.Toggle.Name == "LeftControl" and "LCtrl" or CONFIG.KEYS.Toggle.Name },
+    { "Đổi chế độ", CONFIG.KEYS.Mode.Name },
+    { "Cấp Scenery", CONFIG.KEYS.Scenery.Name },
+    { "Khóa sáng", CONFIG.KEYS.Lock.Name },
+    { "Future Light", CONFIG.KEYS.Future.Name },
+    { "Ẩn / Hiện UI", CONFIG.KEYS.Hide.Name },
+    { "Reset cài đặt", CONFIG.KEYS.Reset.Name },
+}
+for idx, hk in ipairs(hkLines) do
+    local hy = 36 + (idx - 1) * 17
+    new("TextLabel", { Position = UDim2.fromOffset(12, hy), Size = UDim2.fromOffset(112, 16), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Text = hk[1] }, cardHotkeys)
+    local pill = new("TextLabel", { Position = UDim2.fromOffset(132, hy), Size = UDim2.fromOffset(66, 15), BackgroundColor3 = C.row, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.gold, Text = hk[2] }, cardHotkeys)
+    new("UICorner", { CornerRadius = UDim.new(0, 4) }, pill)
+end
 
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
 local cardNotes = makeCard(scroll, 7, 0)
@@ -5500,7 +5578,7 @@ end
 
 local function syncStepList(list, active, modeName)
     for idx, def in ipairs(list) do
-        local y = 38 + (idx - 1) * 38
+        local y = 80 + (idx - 1) * 38
         if def.rowBg then def.rowBg.Visible = active end
         def.label.Visible = active
         def.btnMinus.Visible = active
@@ -5669,10 +5747,23 @@ refreshUI = function()
         btnAutoScanRevert.TextTransparency = hasBak and 0 or 0.5
         btnAutoScanRevert.Active = hasBak
     end
+    if lblAdjustMode then
+        lblAdjustMode.Text = combat and "Đang ở: COMBAT" or ("SCENERY 4K • Cấp " .. tostring(State.Scenery.scenery))
+        lblAdjustMode.TextColor3 = combat and Color3.fromRGB(254, 205, 211) or Color3.fromRGB(167, 243, 208)
+    end
+    for i, b in ipairs(adjSceneBtns) do
+        b.Visible = not combat
+        b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btnMuted
+        b.TextColor3 = (not combat and State.Scenery.scenery == i) and C.selText or C.sub
+        syncBtnAccent(b, b.BackgroundColor3)
+    end
+    if btnAdjSwitch then
+        btnAdjSwitch.Text = combat and "→ Scenery" or "→ Combat"
+    end
     syncStepList(combatStepDefs, combat, "Combat")
     syncStepList(sceneryStepDefs, not combat, "Scenery")
     local activeRows = combat and #combatStepDefs or #sceneryStepDefs
-    local targetAdjustSize = UDim2.new(1, 0, 0, 48 + activeRows * 38)
+    local targetAdjustSize = UDim2.new(1, 0, 0, 88 + activeRows * 38)
     if cardAdjust.Size ~= targetAdjustSize then cardAdjust.Size = targetAdjustSize end
     for _, d in ipairs(combatToggles) do
         d.button.Visible = combat
@@ -5734,6 +5825,16 @@ refreshUI = function()
     end
     if sideGameLbl then
         sideGameLbl.Text = tostring(State.gameName or "Roblox")
+    end
+    if sideDlssLbl then
+        sideDlssLbl.Text = "DLSS 5: " .. (State.dlss5 and ("ON (" .. (State.dlss5Preset or "Default") .. ")") or "OFF")
+        sideDlssLbl.TextColor3 = State.dlss5 and Color3.fromRGB(96, 165, 250) or C.dim
+    end
+    if sideAiLbl then
+        sideAiLbl.Text = AutoScan.applied and ("AI: " .. (AutoScan.profileName or "Đã quét")) or "AI Quét: Chưa chạy"
+    end
+    if sideFpsLbl then
+        sideFpsLbl.Text = (State.fpsCustomActive and State.customFps) and ("FPS Mục tiêu: " .. tostring(State.customFps)) or "FPS: Theo game"
     end
     btnGfxMode.Text = "Graphics Mode: " .. (State.robloxGfxAuto and "Automatic" or "Manual")
     btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
