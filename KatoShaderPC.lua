@@ -395,7 +395,6 @@ local function makeFx()
     ensure("rays", "SunRaysEffect", "KATO_Rays")
     ensure("dof", "DepthOfFieldEffect", "KATO_AA_DOF")
     ensure("dlss5CC", "ColorCorrectionEffect", "KATO_DLSS5_CC")
-    ensureAtmosphere()
 end
 
 local function destroyFx()
@@ -1106,7 +1105,8 @@ local function applyAll(fromUserAction)
         end
     end)
     local sky = Lighting:FindFirstChildOfClass("Sky")
-    if sky then
+    local allowSkyEdit = Fx.userTouchedAtmo or warmSunFixed or blueMoonFixed
+    if sky and allowSkyEdit then
         backup(sky, SKY_PROPS)
         local so = Orig[sky]
         local starTarget = combat and 2500 or ((State.Scenery.scenery == 3 and 4800) or (State.Scenery.scenery == 2 and 3400) or 2200)
@@ -1126,8 +1126,10 @@ local function applyAll(fromUserAction)
             end)
         end
     end
-    ensureAtmosphere()
-    if Fx.atm then
+    if allowSkyEdit or aiSubmerged > 0.5 then
+        ensureAtmosphere()
+    end
+    if Fx.atm and (allowSkyEdit or aiSubmerged > 0.5) then
         if aiSubmerged > 0.5 then
             put(Fx.atm, "Density", 0.62)
             put(Fx.atm, "Offset", 0)
@@ -3264,6 +3266,7 @@ local function setFieldValue(modeName, field, rawVal, lo, hi, decimals)
     if field == "bright" then cfg.brightAuto = false end
     cfg[field] = clamped
     if field == "atmDensity" then
+        Fx.userTouchedAtmo = true
         ensureAtmosphere()
         if clamped > 0.005 and cfg.features then cfg.features.atmo = true end
     end
