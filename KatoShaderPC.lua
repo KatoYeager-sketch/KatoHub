@@ -185,6 +185,7 @@ local State = {
     fxCyberNeon = false,
     fxSoftCinema = false,
     fxCrispHDR = false,
+    fxCinema4K = false,
     dlss5Lighting = true,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
@@ -518,7 +519,10 @@ Fx.restoreFutureMapLights = function()
     Fx.futureLightOrig = {}
 end
 
+Fx.futureLightToken = 0
 Fx.applyFutureMapLights = function()
+    Fx.futureLightToken = (Fx.futureLightToken or 0) + 1
+    local myTok = Fx.futureLightToken
     if not (State.enabled and (not State.safeSky) and (State.future or State.ultraFuture)) then
         if next(Fx.futureLightOrig) ~= nil then Fx.restoreFutureMapLights() end
         return
@@ -532,9 +536,9 @@ Fx.applyFutureMapLights = function()
     local rMult = isUltra and 1.35 or 1.18
     local bCap = isUltra and 6.0 or 4.5
     local rCap = isUltra and 48 or 36
-    local applied = 0
-    for _, inst in ipairs(workspace:GetDescendants()) do
-        if applied >= maxLights then break end
+    local applied, checked = 0, 0
+    local function handleLight(inst)
+        if applied >= maxLights then return end
         if inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
             local p = inst.Parent
             local pos = nil
@@ -561,6 +565,21 @@ Fx.applyFutureMapLights = function()
                 end)
                 applied = applied + 1
             end
+        end
+    end
+    for _, ch in ipairs(workspace:GetChildren()) do
+        if not alive or myTok ~= Fx.futureLightToken or applied >= maxLights then break end
+        handleLight(ch)
+        checked = checked + 1
+        if ch:IsA("Model") or ch:IsA("Folder") or ch:IsA("BasePart") then
+            for _, inst in ipairs(ch:GetDescendants()) do
+                if not alive or myTok ~= Fx.futureLightToken or applied >= maxLights then break end
+                handleLight(inst)
+                checked = checked + 1
+                if checked % 450 == 0 then task.wait() end
+            end
+        elseif checked % 450 == 0 then
+            task.wait()
         end
     end
 end
@@ -1002,6 +1021,8 @@ local function applyAll(fromUserAction)
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(148, 140, 134), 0.40)
             elseif State.fxCrispHDR then
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(82, 94, 118), 0.28)
+            elseif State.fxCinema4K then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(112, 128, 156), 0.20)
             end
             local _tAmb = State.autoTone or "Tự động"
             if _tAmb == "Ấm áp" then
@@ -1029,6 +1050,8 @@ local function applyAll(fromUserAction)
                 finalOut = finalOut:Lerp(Color3.fromRGB(156, 148, 140), 0.38)
             elseif State.fxCrispHDR then
                 finalOut = finalOut:Lerp(Color3.fromRGB(122, 138, 162), 0.28)
+            elseif State.fxCinema4K then
+                finalOut = finalOut:Lerp(Color3.fromRGB(172, 182, 198), 0.16)
             end
             local _tOut = State.autoTone or "Tự động"
             if _tOut == "Ấm áp" then
@@ -1070,6 +1093,8 @@ local function applyAll(fromUserAction)
                 topCol = topCol:Lerp(Color3.fromRGB(242, 226, 206), 0.45)
             elseif State.fxCrispHDR then
                 topCol = topCol:Lerp(Color3.fromRGB(255, 252, 246), 0.55)
+            elseif State.fxCinema4K then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 240, 222), 0.26)
             end
             local _tTop = State.autoTone or "Tự động"
             if _tTop == "Ấm áp" then
@@ -1103,6 +1128,8 @@ local function applyAll(fromUserAction)
                 botCol = botCol:Lerp(Color3.fromRGB(144, 138, 136), 0.38)
             elseif State.fxCrispHDR then
                 botCol = botCol:Lerp(Color3.fromRGB(126, 164, 218), 0.48)
+            elseif State.fxCinema4K then
+                botCol = botCol:Lerp(Color3.fromRGB(118, 148, 198), 0.28)
             end
             put(Lighting, "ColorShift_Bottom", botCol)
         end
@@ -1120,7 +1147,7 @@ local function applyAll(fromUserAction)
         end)
     end
     if not State.safeSky then
-        local fxSpecBoost = (State.fxCrispHDR and 0.32) or (State.fxCyberNeon and 0.22) or (State.fxGoldenHour and 0.10) or 0
+        local fxSpecBoost = (State.fxCinema4K and 0.36) or (State.fxCrispHDR and 0.32) or (State.fxCyberNeon and 0.22) or (State.fxGoldenHour and 0.10) or 0
         if combat then
             local nvC = f.nightVision and (nightFactor * 0.06) or 0
             local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.44 + d5Indoor * 0.16)) or 0)
@@ -1228,7 +1255,7 @@ local function applyAll(fromUserAction)
         local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
         local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
         local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
-        local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR
+        local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
         local baseBloomCap = combat and cBloomCap or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.14 or 0.12) or ((nightFactor > 0.35) and 0.14 or 0.11))
@@ -1289,6 +1316,8 @@ local function applyAll(fromUserAction)
             tintCol = tintCol:Lerp(Color3.fromRGB(244, 228, 208), 0.46)
         elseif State.fxCrispHDR then
             tintCol = tintCol:Lerp(Color3.fromRGB(240, 248, 255), 0.38)
+        elseif State.fxCinema4K then
+            tintCol = tintCol:Lerp(Color3.fromRGB(248, 251, 255), 0.22)
         end
         local _autoTone = State.autoTone or "Tự động"
         if _autoTone == "Ấm áp" then
@@ -1366,6 +1395,10 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.22
                 elseif State.fxCrispHDR then
                     Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(240, 248, 255), 0.42)
+                elseif State.fxCinema4K then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(246, 250, 255), 0.26)
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.08
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.06
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.01
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.20
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.18
@@ -1898,7 +1931,8 @@ function Fx.dlss5Probe(fpsMin)
         else
             aiFocus = 140
         end
-        if State.dlss5RayTrace then
+        local lowFpsSkipBounce = (tonumber(State.fps) or 60) > 5 and (tonumber(State.fps) or 60) < 35
+        if State.dlss5RayTrace and not lowFpsSkipBounce then
             if okS and typeof(sd) == "Vector3" and sd.Y > 0.04 then
                 local okSun, hitSun = pcall(function() return workspace:Raycast(camPos, sd * 140, Fx.dlss5RayParams) end)
                 if okSun and hitSun and hitSun.Instance then rtBlocked = 1 end
@@ -1949,15 +1983,16 @@ function Fx.dlss5Probe(fpsMin)
     local scale = Fx.dlss5FpsScale or 1
     if fps > 5 then
         if fps < (fpsMin or 40) - 10 then
-            scale = math.max(0.65, scale - 0.18)
+            scale = math.max(0.62, scale - 0.18)
         elseif fps < (fpsMin or 40) then
-            scale = math.max(0.80, scale - 0.10)
+            scale = math.max(0.78, scale - 0.10)
         elseif fps >= (fpsMin or 40) + 8 then
-            scale = math.min(1, scale + 0.12)
+            scale = math.min(1, scale + 0.08)
         end
     end
     local alpha = Fx.dlss5ProbedOnce and 0.18 or 1.0
-    local alphaIn = Fx.dlss5ProbedOnce and 0.20 or 1.0
+    local indoorJump = math.abs(indoor - (Fx.dlss5Indoor or 0))
+    local alphaIn = Fx.dlss5ProbedOnce and (indoorJump > 0.45 and 0.35 or 0.20) or 1.0
     local sIndoor = (Fx.dlss5Indoor or 0) + (indoor - (Fx.dlss5Indoor or 0)) * alphaIn
     local sWater = (Fx.aiWater or 0) + (aiWater - (Fx.aiWater or 0)) * alpha
     local sBright = (Fx.aiBrightSurface or 0) + (aiBright - (Fx.aiBrightSurface or 0)) * alpha
@@ -2624,9 +2659,16 @@ track(RunService.Heartbeat:Connect(function()
         local cam = workspace.CurrentCamera
         if cam then
             local camCF = cam.CFrame
-            local okF, hitF = pcall(function() return workspace:Raycast(camCF.Position, camCF.LookVector * 200, Fx.dlss5RayParams) end)
-            local targetDist = (okF and hitF) and math.clamp(hitF.Distance, 10, 180) or 140
-            Fx.aiFocusDist = targetDist
+            local cp, cl = camCF.Position, camCF.LookVector
+            local moved = (not Fx.hbLastCamPos) or (cp - Fx.hbLastCamPos).Magnitude > 1.5 or (not Fx.hbLastCamLook) or cl:Dot(Fx.hbLastCamLook) < 0.9985
+            local targetDist = Fx.aiFocusDist or 140
+            if moved then
+                Fx.hbLastCamPos = cp
+                Fx.hbLastCamLook = cl
+                local okF, hitF = pcall(function() return workspace:Raycast(cp, cl * 200, Fx.dlss5RayParams) end)
+                targetDist = (okF and hitF) and math.clamp(hitF.Distance, 10, 180) or 140
+                Fx.aiFocusDist = targetDist
+            end
             local ch = LocalPlayer and LocalPlayer.Character
             local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
             local spd = (hrp and hrp.AssemblyLinearVelocity) and hrp.AssemblyLinearVelocity.Magnitude or 0
@@ -3443,6 +3485,7 @@ saveGraphicsSettings = function()
         fxCyberNeon = State.fxCyberNeon,
         fxSoftCinema = State.fxSoftCinema,
         fxCrispHDR = State.fxCrispHDR,
+        fxCinema4K = State.fxCinema4K,
         dlss5Lighting = State.dlss5Lighting,
         autoLoad = State.autoLoad,
         autoLoadGame = State.autoLoadGame,
@@ -3498,6 +3541,7 @@ local function loadGraphicsSettings()
     if type(data.fxCyberNeon) == "boolean" then State.fxCyberNeon = data.fxCyberNeon end
     if type(data.fxSoftCinema) == "boolean" then State.fxSoftCinema = data.fxSoftCinema end
     if type(data.fxCrispHDR) == "boolean" then State.fxCrispHDR = data.fxCrispHDR end
+    if type(data.fxCinema4K) == "boolean" then State.fxCinema4K = data.fxCinema4K end
     if type(data.dlss5Lighting) == "boolean" then State.dlss5Lighting = data.dlss5Lighting end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if type(data.autoLoadGame) == "boolean" then State.autoLoadGame = data.autoLoadGame end
@@ -5745,7 +5789,7 @@ for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
-Fx.UI.cardFx = makeCard(scroll, 6, 396)
+Fx.UI.cardFx = makeCard(scroll, 6, 434)
 
 Fx.UI.cardAutoScan = makeCard(scroll, 2, 188)
 do
@@ -5943,6 +5987,7 @@ Fx.UI.actSharedFx = function(field)
     State.fxCyberNeon = false
     State.fxSoftCinema = false
     State.fxCrispHDR = false
+    State.fxCinema4K = false
     State[field] = nextVal
     if field == "fxGoldenHour" and nextVal and not State.safeSky then
         Fx.userTouchedAtmo = true
@@ -5958,6 +6003,21 @@ Fx.UI.btnFxGolden = makeSwitchRow(Fx.UI.cardFx, "Giờ vàng điện ảnh", 10,
 Fx.UI.btnFxNeon = makeSwitchRow(Fx.UI.cardFx, "Neon tương phản", 212, 312, 192, 32, function() Fx.UI.actSharedFx("fxCyberNeon") end, 11)
 Fx.UI.btnFxSoft = makeSwitchRow(Fx.UI.cardFx, "Điện ảnh dịu mắt", 10, 350, 192, 32, function() Fx.UI.actSharedFx("fxSoftCinema") end, 11)
 Fx.UI.btnFxHdr = makeSwitchRow(Fx.UI.cardFx, "Tương phản HDR+", 212, 350, 192, 32, function() Fx.UI.actSharedFx("fxCrispHDR") end, 11)
+Fx.UI.btnFxCinema4K = makeSwitchRow(Fx.UI.cardFx, "Điện ảnh 4K Thực", 10, 388, 192, 32, function() Fx.UI.actSharedFx("fxCinema4K") end, 11)
+Fx.UI.clearSharedFx = function()
+    State.fxGoldenHour = false
+    State.fxCyberNeon = false
+    State.fxSoftCinema = false
+    State.fxCrispHDR = false
+    State.fxCinema4K = false
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then
+        task.defer(function()
+            if alive and State.enabled then pcall(applyAll, true) end
+        end)
+    end
+end
+Fx.UI.btnFxClear = makeActionButton(Fx.UI.cardFx, "Tắt lọc màu nhanh", 212, 388, 192, 32, C.btnMuted, Fx.UI.clearSharedFx, 11)
 
 Fx.UI.cardStats = makeCard(rightPanel, 1, 224)
 makeCardHeader(Fx.UI.cardStats, "HIỆU NĂNG HỆ THỐNG", C.onStroke)
@@ -6157,6 +6217,131 @@ makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 198, 190, 
 end, 10)
 
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
+
+Fx.UI.cardQuickTools = makeCard(rightPanel, 6, 146)
+makeCardHeader(Fx.UI.cardQuickTools, "TIỆN ÍCH NHANH", Color3.fromRGB(56, 189, 248))
+Fx.UI.compareOrigOn = false
+Fx.UI.slotSaveMode = false
+Fx.UI.presetFile = "KatoShader_Presets.json"
+Fx.UI.loadSlots = function()
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local okE, ex = pcall(isfile, Fx.UI.presetFile)
+        if okE and ex then
+            local okR, raw = pcall(readfile, Fx.UI.presetFile)
+            if okR and type(raw) == "string" and #raw > 0 then
+                local okD, d = pcall(function() return HttpService:JSONDecode(raw) end)
+                if okD and type(d) == "table" then return d end
+            end
+        end
+    end
+    return (type(ENV.Kato_Shader_Slots) == "table") and ENV.Kato_Shader_Slots or {}
+end
+Fx.UI.saveSlots = function(slots)
+    ENV.Kato_Shader_Slots = slots
+    if type(writefile) == "function" then
+        local okJ, enc = pcall(function() return HttpService:JSONEncode(slots) end)
+        if okJ and type(enc) == "string" then pcall(writefile, Fx.UI.presetFile, enc) end
+    end
+end
+Fx.UI.snapLook = function()
+    return {
+        mode = State.mode,
+        future = State.future == true,
+        ultraFuture = State.ultraFuture == true,
+        fxGoldenHour = State.fxGoldenHour == true,
+        fxCyberNeon = State.fxCyberNeon == true,
+        fxSoftCinema = State.fxSoftCinema == true,
+        fxCrispHDR = State.fxCrispHDR == true,
+        fxCinema4K = State.fxCinema4K == true,
+        autoTone = State.autoTone or "Tự động",
+        dlss5 = State.dlss5 == true,
+        dlss5Preset = State.dlss5Preset or "Default",
+    }
+end
+Fx.UI.applySlot = function(slotIdx)
+    local slots = Fx.UI.loadSlots()
+    local k = "S" .. tostring(slotIdx)
+    if Fx.UI.slotSaveMode then
+        slots[k] = Fx.UI.snapLook()
+        Fx.UI.saveSlots(slots)
+        Fx.UI.slotSaveMode = false
+        if Fx.UI.btnSlotSave then Fx.UI.btnSlotSave.Text = "Lưu" end
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đã lưu Slot " .. slotIdx end
+        return
+    end
+    local s = slots[k]
+    if type(s) ~= "table" then
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Slot " .. slotIdx .. " trống (bấm Lưu trước)" end
+        return
+    end
+    if s.mode == "Combat" or s.mode == "Scenery" then State.mode = s.mode end
+    State.future = s.future == true
+    State.ultraFuture = s.ultraFuture == true
+    State.fxGoldenHour = s.fxGoldenHour == true
+    State.fxCyberNeon = s.fxCyberNeon == true
+    State.fxSoftCinema = s.fxSoftCinema == true
+    State.fxCrispHDR = s.fxCrispHDR == true
+    State.fxCinema4K = s.fxCinema4K == true
+    if type(s.autoTone) == "string" then State.autoTone = s.autoTone end
+    State.dlss5 = s.dlss5 == true
+    if type(s.dlss5Preset) == "string" then State.dlss5Preset = s.dlss5Preset end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+    if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đã tải Slot " .. slotIdx end
+end
+Fx.UI.actCompareOrig = function()
+    if not Fx.UI.compareOrigOn then
+        if not State.enabled then
+            if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Shader đang tắt" end
+            return
+        end
+        Fx.UI.compareOrigOn = true
+        State.enabled = false
+        pcall(restoreAll)
+        if Fx.UI.btnCompareOrig then Fx.UI.btnCompareOrig.Text = "Bật lại Shader" end
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đang xem đồ họa gốc" end
+    else
+        Fx.UI.compareOrigOn = false
+        State.enabled = true
+        if Fx.UI.btnCompareOrig then Fx.UI.btnCompareOrig.Text = "Xem gốc" end
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đã bật lại Shader" end
+        task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end)
+    end
+    if refreshUI then pcall(refreshUI) end
+end
+Fx.UI.actCleanShot = function()
+    local prevMain = main and main.Visible or false
+    local prevMini = Fx.UI.mini and Fx.UI.mini.Visible or false
+    if main then main.Visible = false end
+    if Fx.UI.mini then Fx.UI.mini.Visible = false end
+    task.delay(5, function()
+        if not alive then return end
+        if main then main.Visible = prevMain end
+        if Fx.UI.mini then Fx.UI.mini.Visible = prevMini end
+    end)
+end
+Fx.UI.actCopyCfg = function()
+    local okJ, enc = pcall(function() return HttpService:JSONEncode(Fx.UI.snapLook()) end)
+    if okJ and type(enc) == "string" and type(setclipboard) == "function" then
+        pcall(setclipboard, enc)
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đã copy JSON vào Clipboard" end
+    else
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Executor không hỗ trợ copy" end
+    end
+end
+Fx.UI.btnCompareOrig = makeActionButton(Fx.UI.cardQuickTools, "Xem gốc", 10, 34, 92, 26, C.btn, Fx.UI.actCompareOrig, 10)
+makeActionButton(Fx.UI.cardQuickTools, "Chụp ảnh 5s", 108, 34, 92, 26, C.btn, Fx.UI.actCleanShot, 10)
+makeActionButton(Fx.UI.cardQuickTools, "S1", 10, 66, 44, 24, C.row, function() Fx.UI.applySlot(1) end, 10)
+makeActionButton(Fx.UI.cardQuickTools, "S2", 58, 66, 44, 24, C.row, function() Fx.UI.applySlot(2) end, 10)
+makeActionButton(Fx.UI.cardQuickTools, "S3", 106, 66, 44, 24, C.row, function() Fx.UI.applySlot(3) end, 10)
+Fx.UI.btnSlotSave = makeActionButton(Fx.UI.cardQuickTools, "Lưu", 154, 66, 46, 24, C.sel, function()
+    Fx.UI.slotSaveMode = not Fx.UI.slotSaveMode
+    Fx.UI.btnSlotSave.Text = Fx.UI.slotSaveMode and "Chọn..." or "Lưu"
+    if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = Fx.UI.slotSaveMode and "Bấm S1/S2/S3 để lưu" or "Đã hủy chế độ lưu" end
+end, 10)
+makeActionButton(Fx.UI.cardQuickTools, "Copy JSON", 10, 96, 190, 22, C.btnMuted, Fx.UI.actCopyCfg, 10)
+Fx.UI.quickStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 121), Size = UDim2.fromOffset(190, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "Sẵn sàng" }, Fx.UI.cardQuickTools)
+
 Fx.UI.cardNotes = makeCard(scroll, 7, 0)
 Fx.cardNotesRef = Fx.UI.cardNotes
 Fx.UI.cardNotes.Visible = false
@@ -6447,10 +6632,16 @@ Fx.UI.syncShiftLockPassthrough = function()
             rightPanel.ScrollingEnabled = true
         end
         if gui then
-            for _, inst in ipairs(gui:GetDescendants()) do
-                if inst ~= Fx.UI.modalUnlockBtn and (inst:IsA("TextButton") or inst:IsA("TextBox")) then
-                    inst.Active = true
+            if not Fx.UI.cachedActiveCtrls then
+                Fx.UI.cachedActiveCtrls = {}
+                for _, inst in ipairs(gui:GetDescendants()) do
+                    if inst ~= Fx.UI.modalUnlockBtn and (inst:IsA("TextButton") or inst:IsA("TextBox")) then
+                        Fx.UI.cachedActiveCtrls[#Fx.UI.cachedActiveCtrls + 1] = inst
+                    end
                 end
+            end
+            for _, inst in ipairs(Fx.UI.cachedActiveCtrls) do
+                if inst and inst.Parent then inst.Active = true end
             end
         end
         return
@@ -6803,6 +6994,7 @@ refreshUI = function()
     setSwitchVisual(Fx.UI.btnFxNeon, State.fxCyberNeon, Color3.fromRGB(168, 85, 247))
     setSwitchVisual(Fx.UI.btnFxSoft, State.fxSoftCinema, Color3.fromRGB(251, 191, 36))
     setSwitchVisual(Fx.UI.btnFxHdr, State.fxCrispHDR, Color3.fromRGB(56, 189, 248))
+    if Fx.UI.btnFxCinema4K then setSwitchVisual(Fx.UI.btnFxCinema4K, State.fxCinema4K, Color3.fromRGB(52, 211, 153)) end
     setSwitchVisual(Fx.btnDlss5, State.dlss5, C.selStroke)
     Fx.btnDlss5Preset.Text = "Preset: " .. (State.dlss5Preset or "Default")
     Fx.btnDlss5Preset.BackgroundColor3 = State.dlss5 and C.sel or C.btnMuted
