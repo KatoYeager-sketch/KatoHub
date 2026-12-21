@@ -80,6 +80,7 @@ local State = {
     plasticSkills = false,
     fullBright = false,
     noFog = false,
+    render3dTheme = "BLACK",
     level = CONFIG.DEFAULT_LEVEL,
     fpsMode = CONFIG.DEFAULT_FPS_MODE,
     customFps = CONFIG.DEFAULT_CUSTOM,
@@ -300,6 +301,7 @@ end
 local function setRender3D(v)
     State.render3d = v and true or false
     pcall(function() RunService:Set3dRenderingEnabled(State.render3d) end)
+    if LowGfx.syncOverlay3D then pcall(LowGfx.syncOverlay3D) end
 end
 
 LowGfx.CustomSkyObj = nil
@@ -1189,6 +1191,321 @@ local function muteLightingChild(e)
 end
 
 
+
+local Overlay3D = {
+    gui = nil,
+    bg = nil,
+    card = nil,
+    divider = nil,
+    title = nil,
+    hint = nil,
+    leftLabels = {},
+    rightLabels = {},
+    gameName = "Đang tải...",
+    startTime = os.clock(),
+    lastUpdate = 0,
+    normalObj = nil,
+    normalMeta = nil,
+    specialObj = nil,
+    specialMeta = nil,
+    scanned = false,
+}
+
+local function fmtCompactNum(n)
+    n = tonumber(n) or 0
+    local neg = n < 0
+    n = math.abs(n)
+    local s
+    if n >= 1e15 then s = string.format("%.2fQa", n / 1e15)
+    elseif n >= 1e12 then s = string.format("%.2fT", n / 1e12)
+    elseif n >= 1e9 then s = string.format("%.2fB", n / 1e9)
+    elseif n >= 1e6 then s = string.format("%.2fM", n / 1e6)
+    elseif n >= 1e3 then s = string.format("%.2fK", n / 1e3)
+    else s = tostring(math.floor(n + 0.5)) end
+    s = s:gsub("%.00([KMBT])", "%1"):gsub("(%.[0-9])0([KMBT])", "%1%2")
+    s = s:gsub("%.00Qa", "Qa"):gsub("(%.[0-9])0Qa", "%1Qa")
+    return neg and ("-" .. s) or s
+end
+
+local function fmtSessionTime(sec)
+    sec = math.max(0, math.floor(sec))
+    local h = math.floor(sec / 3600)
+    local m = math.floor((sec % 3600) / 60)
+    local sc = sec % 60
+    return string.format("%02d:%02d:%02d", h, m, sc)
+end
+
+local NORMAL_CUR_MATCH = {
+    { keys = { "beli", "berri" }, sym = "$", colDark = Color3.fromRGB(46, 224, 118), colLight = Color3.fromRGB(20, 148, 70), name = "Beli" },
+    { keys = { "yen" }, sym = "¥", colDark = Color3.fromRGB(248, 198, 60), colLight = Color3.fromRGB(178, 128, 10), name = "Yen" },
+    { keys = { "gold", "coin" }, sym = "●", colDark = Color3.fromRGB(255, 208, 56), colLight = Color3.fromRGB(182, 134, 8), name = "Gold" },
+    { keys = { "cash", "money", "dollar", "credit" }, sym = "$", colDark = Color3.fromRGB(46, 224, 118), colLight = Color3.fromRGB(20, 148, 70), name = "Cash" },
+}
+
+local SPECIAL_CUR_MATCH = {
+    { keys = { "fragment", "frag" }, sym = "ƒ", colDark = Color3.fromRGB(186, 110, 255), colLight = Color3.fromRGB(122, 42, 205), name = "Fragments" },
+    { keys = { "gem", "diamond", "ruby", "crystal" }, sym = "◆", colDark = Color3.fromRGB(70, 220, 255), colLight = Color3.fromRGB(14, 138, 185), name = "Gems" },
+    { keys = { "bounty", "honor" }, sym = "⚔", colDark = Color3.fromRGB(255, 170, 62), colLight = Color3.fromRGB(190, 108, 14), name = "Bounty" },
+    { keys = { "ectoplasm" }, sym = "◈", colDark = Color3.fromRGB(72, 232, 196), colLight = Color3.fromRGB(14, 152, 122), name = "Ectoplasm" },
+    { keys = { "bone" }, sym = "☠", colDark = Color3.fromRGB(220, 224, 234), colLight = Color3.fromRGB(78, 84, 98), name = "Bones" },
+    { keys = { "token", "shard", "soul", "candy", "point" }, sym = "★", colDark = Color3.fromRGB(195, 125, 255), colLight = Color3.fromRGB(128, 52, 205), name = "Special" },
+}
+
+local function matchCurrencyList(objName, rules)
+    local low = string.lower(objName or "")
+    for i = 1, #rules do
+        local r = rules[i]
+        for j = 1, #r.keys do
+            if low:find(r.keys[j], 1, true) then
+                return r
+            end
+        end
+    end
+    return nil
+end
+
+local function scanCurrencies()
+    local lp = Players and Players.LocalPlayer
+    if not lp then return end
+    Overlay3D.normalObj, Overlay3D.normalMeta = nil, nil
+    Overlay3D.specialObj, Overlay3D.specialMeta = nil, nil
+    local roots = {}
+    local d = lp:FindFirstChild("Data")
+    if d then roots[#roots + 1] = d end
+    local ls = lp:FindFirstChild("leaderstats")
+    if ls then roots[#roots + 1] = ls end
+    for _, root in ipairs(roots) do
+        for _, ch in ipairs(root:GetChildren()) do
+            if ch:IsA("IntValue") or ch:IsA("NumberValue") then
+                if not Overlay3D.normalObj then
+                    local m = matchCurrencyList(ch.Name, NORMAL_CUR_MATCH)
+                    if m then
+                        Overlay3D.normalObj = ch
+                        Overlay3D.normalMeta = m
+                    end
+                end
+                if not Overlay3D.specialObj then
+                    local m = matchCurrencyList(ch.Name, SPECIAL_CUR_MATCH)
+                    if m then
+                        Overlay3D.specialObj = ch
+                        Overlay3D.specialMeta = m
+                    end
+                end
+            end
+        end
+    end
+    Overlay3D.scanned = true
+end
+
+local function fetchGameNameAsync()
+    task.spawn(function()
+        local ok, info = pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+        end)
+        if ok and type(info) == "table" and type(info.Name) == "string" and #info.Name > 0 then
+            Overlay3D.gameName = info.Name
+        else
+            Overlay3D.gameName = game.Name or ("Place " .. tostring(game.PlaceId))
+        end
+    end)
+end
+
+local function createOverlay3D()
+    if Overlay3D.gui then return end
+    local og = Instance.new("ScreenGui")
+    og.Name = "KatoMonitor3DOverlay"
+    og.IgnoreGuiInset = true
+    og.ResetOnSpawn = false
+    og.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    og.DisplayOrder = 990
+    og.Enabled = false
+    pcall(function()
+        local cg = game:GetService("CoreGui")
+        og.Parent = (gethui and gethui()) or cg
+    end)
+    if not og.Parent and Players and Players.LocalPlayer then
+        og.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end
+
+    local bg = new("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BorderSizePixel = 0,
+    }, og)
+
+    local card = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(700, 310),
+        BackgroundColor3 = Color3.fromRGB(16, 18, 26),
+        BorderSizePixel = 0,
+    }, bg)
+    new("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
+    local stroke = new("UIStroke", { Color = Color3.fromRGB(58, 66, 88), Thickness = 1.5 }, card)
+    local scale = new("UIScale", { Scale = 1 }, card)
+
+    local title = new("TextLabel", {
+        Position = UDim2.fromOffset(24, 18),
+        Size = UDim2.new(1, -48, 0, 28),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold,
+        TextSize = 18,
+        TextColor3 = Color3.fromRGB(235, 240, 255),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = "KATO MONITOR  •  RENDER 3D OFF",
+    }, card)
+
+    local divider = new("Frame", {
+        Position = UDim2.new(0.54, 0, 0, 62),
+        Size = UDim2.new(0, 1, 0, 198),
+        BackgroundColor3 = Color3.fromRGB(60, 68, 92),
+        BorderSizePixel = 0,
+    }, card)
+
+    local function mkRow(parent, x, y, w, text)
+        return new("TextLabel", {
+            Position = UDim2.fromOffset(x, y),
+            Size = UDim2.fromOffset(w, 34),
+            BackgroundTransparency = 1,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 16,
+            RichText = true,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            TextColor3 = Color3.fromRGB(225, 232, 245),
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Text = text,
+        }, parent)
+    end
+
+    Overlay3D.leftLabels.game    = mkRow(card, 24,  66,  338, "Game: ...")
+    Overlay3D.leftLabels.account = mkRow(card, 24,  104, 338, "Tài khoản: ...")
+    Overlay3D.leftLabels.time    = mkRow(card, 24,  142, 338, "Giờ chơi: 00:00:00")
+    Overlay3D.leftLabels.normal  = mkRow(card, 24,  180, 338, "$: 0")
+    Overlay3D.leftLabels.special = mkRow(card, 24,  218, 338, "ƒ: 0")
+
+    Overlay3D.rightLabels.fps  = mkRow(card, 404, 66,  272, "FPS: 0")
+    Overlay3D.rightLabels.ping = mkRow(card, 404, 108, 272, "Ping: 0 ms")
+    Overlay3D.rightLabels.ram  = mkRow(card, 404, 150, 272, "RAM: 0 MB")
+    Overlay3D.rightLabels.mode = mkRow(card, 404, 192, 272, "Chế độ: Combat")
+
+    local hint = new("TextLabel", {
+        Position = UDim2.new(0, 24, 1, -34),
+        Size = UDim2.new(1, -48, 0, 22),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        TextColor3 = Color3.fromRGB(145, 155, 180),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Text = "Bật lại Render 3D để tiếp tục hiển thị game",
+    }, card)
+
+    Overlay3D.gui = og
+    Overlay3D.bg = bg
+    Overlay3D.card = card
+    Overlay3D.stroke = stroke
+    Overlay3D.scale = scale
+    Overlay3D.title = title
+    Overlay3D.divider = divider
+    Overlay3D.hint = hint
+    fetchGameNameAsync()
+    scanCurrencies()
+end
+
+local function updateOverlay3DTheme()
+    if not Overlay3D.gui then return end
+    local isWhite = (State.render3dTheme == "WHITE")
+    if isWhite then
+        Overlay3D.bg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        Overlay3D.card.BackgroundColor3 = Color3.fromRGB(244, 246, 250)
+        Overlay3D.stroke.Color = Color3.fromRGB(205, 212, 225)
+        Overlay3D.divider.BackgroundColor3 = Color3.fromRGB(205, 212, 225)
+        Overlay3D.title.TextColor3 = Color3.fromRGB(22, 28, 42)
+        Overlay3D.hint.TextColor3 = Color3.fromRGB(95, 105, 128)
+    else
+        Overlay3D.bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        Overlay3D.card.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+        Overlay3D.stroke.Color = Color3.fromRGB(58, 66, 88)
+        Overlay3D.divider.BackgroundColor3 = Color3.fromRGB(58, 66, 88)
+        Overlay3D.title.TextColor3 = Color3.fromRGB(235, 240, 255)
+        Overlay3D.hint.TextColor3 = Color3.fromRGB(145, 155, 180)
+    end
+    local vs = Overlay3D.gui.AbsoluteSize
+    if vs.X > 0 and vs.Y > 0 then
+        local s = math.min(1, (vs.X - 24) / 700, (vs.Y - 24) / 310)
+        Overlay3D.scale.Scale = math.max(0.45, s)
+    end
+end
+
+local function updateOverlay3DData()
+    if not Overlay3D.gui or not Overlay3D.gui.Enabled then return end
+    if not Overlay3D.scanned or (not Overlay3D.normalObj and not Overlay3D.specialObj) then
+        scanCurrencies()
+    end
+    local isWhite = (State.render3dTheme == "WHITE")
+    local baseCol = isWhite and Color3.fromRGB(28, 34, 48) or Color3.fromRGB(228, 234, 248)
+    local subHex = isWhite and "#4A5568" or "#9AA6C0"
+
+    local lp = Players and Players.LocalPlayer
+    local accName = lp and (lp.Name or "Unknown") or "Unknown"
+    local dispName = lp and lp.DisplayName
+    local accText = (dispName and dispName ~= accName) and (accName .. " (" .. dispName .. ")") or accName
+
+    Overlay3D.leftLabels.game.TextColor3 = baseCol
+    Overlay3D.leftLabels.account.TextColor3 = baseCol
+    Overlay3D.leftLabels.time.TextColor3 = baseCol
+    Overlay3D.leftLabels.game.Text = string.format('<font color="%s">Game:</font> %s', subHex, Overlay3D.gameName)
+    Overlay3D.leftLabels.account.Text = string.format('<font color="%s">Tài khoản:</font> %s', subHex, accText)
+    Overlay3D.leftLabels.time.Text = string.format('<font color="%s">Giờ chơi:</font> %s', subHex, fmtSessionTime(os.clock() - Overlay3D.startTime))
+
+    if Overlay3D.normalObj and Overlay3D.normalObj.Parent and Overlay3D.normalMeta then
+        local col = isWhite and Overlay3D.normalMeta.colLight or Overlay3D.normalMeta.colDark
+        local val = fmtCompactNum(Overlay3D.normalObj.Value)
+        Overlay3D.leftLabels.normal.TextColor3 = col
+        Overlay3D.leftLabels.normal.Text = string.format("<b>%s:</b> %s", Overlay3D.normalMeta.sym, val)
+    else
+        Overlay3D.leftLabels.normal.TextColor3 = isWhite and Color3.fromRGB(20, 148, 70) or Color3.fromRGB(46, 224, 118)
+        Overlay3D.leftLabels.normal.Text = "<b>$:</b> N/A"
+    end
+
+    if Overlay3D.specialObj and Overlay3D.specialObj.Parent and Overlay3D.specialMeta then
+        local col = isWhite and Overlay3D.specialMeta.colLight or Overlay3D.specialMeta.colDark
+        local val = fmtCompactNum(Overlay3D.specialObj.Value)
+        Overlay3D.leftLabels.special.TextColor3 = col
+        Overlay3D.leftLabels.special.Text = string.format("<b>%s:</b> %s", Overlay3D.specialMeta.sym, val)
+    else
+        Overlay3D.leftLabels.special.TextColor3 = isWhite and Color3.fromRGB(122, 42, 205) or Color3.fromRGB(186, 110, 255)
+        Overlay3D.leftLabels.special.Text = "<b>ƒ:</b> N/A"
+    end
+
+    local pingVal = 0
+    pcall(function()
+        pingVal = math.floor((Stats.Network.ServerStatsItem["Data Ping"]:GetValue() or 0) + 0.5)
+    end)
+    local ramVal = 0
+    pcall(function()
+        ramVal = math.floor((readStatsRam and readStatsRam() or Stats:GetTotalMemoryUsageMb()) + 0.5)
+    end)
+    local fpsVal = math.floor((State.fps or 0) + 0.5)
+
+    for _, lbl in pairs(Overlay3D.rightLabels) do lbl.TextColor3 = baseCol end
+    Overlay3D.rightLabels.fps.Text  = string.format('<font color="%s">FPS:</font> <b>%d</b>', subHex, fpsVal)
+    Overlay3D.rightLabels.ping.Text = string.format('<font color="%s">Ping:</font> <b>%d ms</b>', subHex, pingVal)
+    Overlay3D.rightLabels.ram.Text  = string.format('<font color="%s">RAM:</font> <b>%d MB</b>', subHex, ramVal)
+    Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, tostring(State.mode))
+end
+
+local function syncOverlay3D()
+    if not Overlay3D.gui then
+        if not State.render3d then createOverlay3D() else return end
+    end
+    Overlay3D.gui.Enabled = not State.render3d
+    if Overlay3D.gui.Enabled then
+        updateOverlay3DTheme()
+        updateOverlay3DData()
+    end
+end
+
+LowGfx.syncOverlay3D = syncOverlay3D
 local Boost = {
     origBright = nil,
     origFog = nil,
@@ -2799,6 +3116,7 @@ local gui
 local function destroy()
     if not alive then return end
     alive = false
+    if Overlay3D and Overlay3D.gui then pcall(function() Overlay3D.gui:Destroy() end) Overlay3D.gui = nil end
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     table.clear(connections)
     Clean.active = false
@@ -3604,6 +3922,7 @@ saveSettings = function()
         plasticSkills = State.plasticSkills,
         fullBright = State.fullBright,
         noFog = State.noFog,
+        render3dTheme = State.render3dTheme,
         gfxLevel = State.gfxLevel,
         autoLoad = State.autoLoad,
     }
@@ -3668,6 +3987,7 @@ pcall(fit)
     if type(data.plasticSkills) == "boolean" then State.plasticSkills = data.plasticSkills end
     if type(data.fullBright) == "boolean" then State.fullBright = data.fullBright end
     if type(data.noFog) == "boolean" then State.noFog = data.noFog end
+    if data.render3dTheme == "BLACK" or data.render3dTheme == "WHITE" then State.render3dTheme = data.render3dTheme end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if data.gfxLevel == "AUTO" or (type(data.gfxLevel) == "number" and data.gfxLevel >= 1 and data.gfxLevel <= 10) then
         State.gfxLevel = data.gfxLevel
@@ -3696,6 +4016,8 @@ function LowGfx.actReset()
     State.lowGfx = false
     State.plasticSkills = false
     setAllBoost(false)
+    State.render3dTheme = "BLACK"
+    pcall(updateOverlay3DTheme)
     State.uiScaleMain = 1
     State.mode = "Combat"
     State.modeSettings = {
@@ -3839,6 +4161,12 @@ end)
 LowGfx.btnBoostToggleAll = makeButton("Bật hết: OFF", 0, 746, 288, 36, function()
     local allOn = State.lowGfx and State.fullBright and State.noFog
     setAllBoost(not allOn)
+end)
+LowGfx.btnRenderTheme = makeButton("Màn 3D: Đen", 0, 786, 288, 36, function()
+    State.render3dTheme = (State.render3dTheme == "WHITE") and "BLACK" or "WHITE"
+    pcall(updateOverlay3DTheme)
+    pcall(updateOverlay3DData)
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 
 
@@ -4229,6 +4557,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         setTxt(LowGfx.btnNoFog, "Xóa sương mù: " .. (State.noFog and "ON" or "OFF"))
         setBg(LowGfx.btnNoFog, State.noFog and C.on or C.btn)
     end
+    if LowGfx.btnRenderTheme then
+        setTxt(LowGfx.btnRenderTheme, "Màn 3D: " .. (State.render3dTheme == "WHITE" and "Trắng" or "Đen"))
+        setBg(LowGfx.btnRenderTheme, State.render3dTheme == "WHITE" and C.sel or C.btn)
+    end
+    if Overlay3D and Overlay3D.gui and Overlay3D.gui.Enabled then
+        local nowT = os.clock()
+        if nowT - (Overlay3D.lastUpdate or 0) >= 0.45 then
+            Overlay3D.lastUpdate = nowT
+            pcall(updateOverlay3DData)
+        end
+    end
     if LowGfx.btnBoostToggleAll then
         local allOn = State.lowGfx and State.fullBright and State.noFog
         setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết: ON" or "Bật hết: OFF")
@@ -4250,6 +4589,7 @@ end
 LowGfx.loadSavedSettings()
 if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
+syncOverlay3D()
 if State.autoLoad then pcall(queueAutoLoad) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.4, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
 task.delay(4.0, function() if alive then LowGfx.startModeScan() end end)
