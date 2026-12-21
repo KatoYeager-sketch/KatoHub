@@ -198,11 +198,6 @@ CONFIG.EFFECT = {
 CONFIG.STRIP = {
     Decal = { "Transparency", 1 },
     Texture = { "Transparency", 1 },
-    SurfaceAppearance = { "Parent", nil },
-    Shirt = { "ShirtTemplate", "" },
-    Pants = { "PantsTemplate", "" },
-    ShirtGraphic = { "Graphic", "" },
-    MaterialVariant = { "Parent", nil },
 }
 
 CONFIG.BOSS_NAMES = {
@@ -2623,21 +2618,11 @@ local function reduce(inst)
         else
             LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, isBoss)
             if not isCharPart or isTrans then
-                if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+                
             end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) and (not State.plasticSkills or inst.CanCollide or isTrans) then
-                    local _, _, vv = inst.Color:ToHSV()
-                    if vv > (isTrans and 0.08 or 0.15) or inst.CanCollide then
-                        setProp(inst, "TextureID", "")
-                    end
-                end
-                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
-                    setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
-                end
-            end
+
             if isTrans then LowGfx.lockPlastic(inst, true) end
 
         end
@@ -2645,21 +2630,6 @@ local function reduce(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
         end
-    elseif inst:IsA("DataModelMesh") then
-        local cm2 = charModel(inst)
-        if not skipObject(inst) and (not cm2 or not Players:GetPlayerFromCharacter(cm2) or not isSelfBodyPart(inst)) then
-            pcall(function()
-                if inst:IsA("FileMesh") and inst.TextureId ~= "" then
-                    setProp(inst, "TextureId", "")
-                end
-            end)
-        end
-    elseif State.mode == "Scenery" and inst:IsA("Model") then
-        pcall(function()
-            if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
-                setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
-            end
-        end)
     end
 end
 
@@ -3059,16 +3029,10 @@ local function onAdded(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
             LowGfx.plasticize(inst, Enum.Material.SmoothPlastic)
-            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" then
-                    local _, _, vv = inst.Color:ToHSV()
-                    if vv > 0.08 then setProp(inst, "TextureID", "") end
-                end
-                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
-            end
+
             LowGfx.lockPlastic(inst, true)
             LowGfx.forceProp = prevForce
             return
@@ -3078,7 +3042,7 @@ local function onAdded(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
             if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
-            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+            
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
             LowGfx.forceProp = prevForce
@@ -5383,4 +5347,3 @@ function LowGfx.startMainLoop()
     end)
 end
 LowGfx.startMainLoop()
-
