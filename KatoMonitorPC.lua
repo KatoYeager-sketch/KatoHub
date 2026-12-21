@@ -3590,7 +3590,7 @@ local C = {
     text = Color3.fromRGB(236, 241, 252), dim = Color3.fromRGB(148, 160, 188),
 }
 LowGfx.FONT = Enum.Font.GothamMedium
-local PANEL_W, PANEL_H = 590, 360
+local PANEL_W, PANEL_H = 640, 410
 CONFIG.START_POS = UDim2.fromOffset(60, 40)
 CONFIG.MINI_POS = UDim2.fromOffset(8, 64)
 
@@ -3686,12 +3686,20 @@ local main = new("Frame", {
     BackgroundColor3 = Color3.fromRGB(11, 13, 20), BorderSizePixel = 0, Active = true,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
-new("UIStroke", { Color = Color3.fromRGB(64, 80, 122), Thickness = 1.4, Transparency = 0.1 }, main)
+new("UIStroke", { Color = Color3.fromRGB(78, 108, 178), Thickness = 1.6, Transparency = 0.05 }, main)
+local topAccent = new("Frame", {
+    Name = "TopAccent",
+    Position = UDim2.new(0, 14, 0, 0),
+    Size = UDim2.new(1, -28, 0, 2),
+    BackgroundColor3 = Color3.fromRGB(76, 148, 255),
+    BorderSizePixel = 0,
+    ZIndex = 10,
+}, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("TextButton", {
     Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Color3.fromRGB(16, 20, 32), BorderSizePixel = 0,
-    Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.fromRGB(238, 244, 255), AutoButtonColor = false,
+    Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.fromRGB(238, 244, 255), AutoButtonColor = false,
     Text = "      KATO MONITOR  •  AFK EDITION", TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 14) }, titleBar)
@@ -3729,7 +3737,7 @@ local pinnedNotice = new("TextLabel", {
     BackgroundColor3 = Color3.fromRGB(20, 25, 39),
     BorderSizePixel = 0,
     Font = Enum.Font.GothamMedium,
-    TextSize = 11,
+    TextSize = 12,
     TextWrapped = true,
     TextColor3 = Color3.fromRGB(245, 208, 118),
     TextXAlignment = Enum.TextXAlignment.Center,
@@ -3759,13 +3767,13 @@ local function column(x, w, isCard)
     end
     return sf
 end
-local left = column(8, 298, false)
-local right = column(314, PANEL_W - 322, true)
+local left = column(10, 304, false)
+local right = column(322, PANEL_W - 334, true)
 
 local function label(y, h, text, color)
     return new("TextLabel", {
         Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(284, h),
-        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11.5,
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13,
         RichText = true, TextColor3 = color or Color3.fromRGB(132, 152, 202), TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center, Text = text,
     }, left)
@@ -3773,7 +3781,7 @@ end
 
 local info = new("TextLabel", {
     Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 12.5, RichText = true, TextWrapped = true,
+    BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 14, RichText = true, TextWrapped = true,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 }, right)
@@ -3781,7 +3789,7 @@ local info = new("TextLabel", {
 local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 12.5,
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 13.5,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
@@ -3809,7 +3817,7 @@ local function makeSwitch(text, x, y, w, h, fn)
         Size = UDim2.new(1, -(tw + 16), 1, 0),
         BackgroundTransparency = 1,
         Font = LowGfx.FONT,
-        TextSize = (w >= 200) and 13 or 11.5,
+        TextSize = (w >= 200) and 14 or 12.5,
         TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -3847,8 +3855,8 @@ local function setSwitch(b, isOn, labelText)
     local strokeCol = on and Color3.fromRGB(58, 178, 118) or Color3.fromRGB(52, 60, 82)
     local targetPos = on and UDim2.new(0, m.tw - m.ks - 2, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
     local okTw = pcall(function()
-        _TweenSvc:Create(m.track, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
-        _TweenSvc:Create(m.knob, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
+        _TweenSvc:Create(m.track, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
+        _TweenSvc:Create(m.knob, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
         m.stroke.Color = strokeCol
     end)
     if not okTw then
@@ -4443,7 +4451,7 @@ end
 label(406, 34, "FPS tùy chỉnh (gõ số):", C.dim)
 LowGfx.fpsBox = new("TextBox", {
     Position = UDim2.fromOffset(198, 406), Size = UDim2.fromOffset(90, 34),
-    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
+    BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 16,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.fpsBox)
@@ -4472,7 +4480,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     end)
     local box = new("TextBox", {
         Position = UDim2.fromOffset(x, 510), Size = UDim2.fromOffset(94, 34),
-        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
+        BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 16,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
