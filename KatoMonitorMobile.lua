@@ -189,10 +189,10 @@ CONFIG.EFFECT = {
 CONFIG.STRIP = {
     Decal = { "Transparency", 1 },
     Texture = { "Transparency", 1 },
+    SurfaceAppearance = { "Parent", nil },
     Shirt = { "ShirtTemplate", "" },
     Pants = { "PantsTemplate", "" },
     ShirtGraphic = { "Graphic", "" },
-    SurfaceAppearance = { "Parent", nil },
     MaterialVariant = { "Parent", nil },
 }
 
@@ -794,15 +794,22 @@ local function restoreOneMod(obj, props)
     if not obj or type(props) ~= "table" then return end
     local pRec = props.Parent
     if pRec then
-        local okDesc, inGame = pcall(function() return pRec.orig and pRec.orig:IsDescendantOf(game) end)
-        if okDesc and inGame then
-            writeProp(obj, "Parent", pRec.orig, pRec.hidden)
+        if pRec.orig then
+            local okDir = pcall(function() obj.Parent = pRec.orig end)
+            if not okDir then
+                writeProp(obj, "Parent", pRec.orig, pRec.hidden)
+            end
         end
         DetachedMods[obj] = nil
     end
     for name, rec in pairs(props) do
         if name ~= "Parent" then
-            writeProp(obj, name, rec.orig, rec.hidden)
+            if name == "TextureID" or name == "TextureId" or name == "Material" or name == "MaterialVariant" or name == "LevelOfDetail" then
+                local okDirect = pcall(function() obj[name] = rec.orig end)
+                if not okDirect then writeProp(obj, name, rec.orig, rec.hidden) end
+            else
+                writeProp(obj, name, rec.orig, rec.hidden)
+            end
         end
     end
 end
@@ -1022,7 +1029,7 @@ LowGfx.OrigEnv = nil
 function LowGfx.captureOrigEnv()
     if LowGfx.OrigEnv then return end
     local snap = { Lighting = {}, Terrain = {}, Rendering = {}, Children = {} }
-    for _, prop in ipairs({ "GlobalShadows", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "Brightness", "ExposureCompensation" }) do
+    for _, prop in ipairs({ "GlobalShadows", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "Brightness", "ExposureCompensation", "FogEnd", "FogStart" }) do
         if State.graySky and LowGfx.GrayLightOrig and LowGfx.GrayLightOrig[prop] ~= nil then
             snap.Lighting[prop] = LowGfx.GrayLightOrig[prop]
         else
@@ -1055,13 +1062,13 @@ function LowGfx.captureOrigEnv()
             if go then
                 snap.Children[c] = { Density = go.Density, Haze = go.Haze, Glare = go.Glare }
             else
-                snap.Children[c] = { Density = c.Density, Haze = c.Haze, Glare = c.Glare }
+                snap.Children[c] = { Density = c.Density, Haze = c.Haze, Glare = c.Glare, Offset = c.Offset }
             end
         elseif c:IsA("Clouds") then
             if State.graySky and LowGfx.GrayCloudsOrig and LowGfx.GrayCloudsOrig[c] ~= nil then
                 snap.Children[c] = { Enabled = LowGfx.GrayCloudsOrig[c] }
             else
-                snap.Children[c] = { Enabled = c.Enabled }
+                snap.Children[c] = { Enabled = c.Enabled, Cover = c.Cover, Density = c.Density }
             end
         end
     end
@@ -1166,7 +1173,7 @@ end
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
     if e:IsA("PostEffect") then
-        if isShaderObject(e) then return end
+        if isShaderObject(e) or isHakiEffect(e) then return end
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
@@ -1177,13 +1184,13 @@ local function muteLightingChild(e)
             end))
         end
     elseif e:IsA("Atmosphere") then
-        if State.graySky and not State.noFog then return end
+        if not State.noFog then return end
         setProp(e, "Density", 0)
         setProp(e, "Haze", 0)
         setProp(e, "Glare", 0)
         setProp(e, "Offset", 0)
     elseif e:IsA("Clouds") then
-        if State.graySky and not State.noFog then return end
+        if not State.noFog then return end
         setProp(e, "Enabled", false)
         setProp(e, "Cover", 0)
         setProp(e, "Density", 0)
@@ -1310,15 +1317,26 @@ local function fetchGameNameAsync()
     end)
 end
 
+local function ovNew(class, props, parent)
+    local inst = Instance.new(class)
+    if props then
+        for k, v in pairs(props) do
+            inst[k] = v
+        end
+    end
+    if parent then inst.Parent = parent end
+    return inst
+end
+
 local function createOverlay3D()
     if Overlay3D.gui then return end
     local og = Instance.new("ScreenGui")
     og.Name = "KatoMonitor3DOverlay"
     og.IgnoreGuiInset = true
     og.ResetOnSpawn = false
-    og.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    og.DisplayOrder = 990
+        og.DisplayOrder = 990
     og.Enabled = false
+    og.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     pcall(function()
         local cg = game:GetService("CoreGui")
         og.Parent = (gethui and gethui()) or cg
@@ -1327,24 +1345,24 @@ local function createOverlay3D()
         og.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
     end
 
-    local bg = new("Frame", {
+    local bg = ovNew("Frame", {
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.fromRGB(0, 0, 0),
         BorderSizePixel = 0,
     }, og)
 
-    local card = new("Frame", {
+    local card = ovNew("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromOffset(700, 310),
         BackgroundColor3 = Color3.fromRGB(16, 18, 26),
         BorderSizePixel = 0,
     }, bg)
-    new("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
-    local stroke = new("UIStroke", { Color = Color3.fromRGB(58, 66, 88), Thickness = 1.5 }, card)
-    local scale = new("UIScale", { Scale = 1 }, card)
+    ovNew("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
+    local stroke = ovNew("UIStroke", { Color = Color3.fromRGB(58, 66, 88), Thickness = 1.5 }, card)
+    local scale = ovNew("UIScale", { Scale = 1 }, card)
 
-    local title = new("TextLabel", {
+    local title = ovNew("TextLabel", {
         Position = UDim2.fromOffset(24, 18),
         Size = UDim2.new(1, -48, 0, 28),
         BackgroundTransparency = 1,
@@ -1355,7 +1373,7 @@ local function createOverlay3D()
         Text = "KATO MONITOR  •  RENDER 3D OFF",
     }, card)
 
-    local divider = new("Frame", {
+    local divider = ovNew("Frame", {
         Position = UDim2.new(0.54, 0, 0, 62),
         Size = UDim2.new(0, 1, 0, 198),
         BackgroundColor3 = Color3.fromRGB(60, 68, 92),
@@ -1363,7 +1381,7 @@ local function createOverlay3D()
     }, card)
 
     local function mkRow(parent, x, y, w, text)
-        return new("TextLabel", {
+        return ovNew("TextLabel", {
             Position = UDim2.fromOffset(x, y),
             Size = UDim2.fromOffset(w, 34),
             BackgroundTransparency = 1,
@@ -1388,7 +1406,7 @@ local function createOverlay3D()
     Overlay3D.rightLabels.ram  = mkRow(card, 404, 150, 272, "RAM: 0 MB")
     Overlay3D.rightLabels.mode = mkRow(card, 404, 192, 272, "Chế độ: Combat")
 
-    local hint = new("TextLabel", {
+    local hint = ovNew("TextLabel", {
         Position = UDim2.new(0, 24, 1, -34),
         Size = UDim2.new(1, -48, 0, 22),
         BackgroundTransparency = 1,
@@ -1494,6 +1512,18 @@ local function updateOverlay3DData()
     Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, tostring(State.mode))
 end
 
+local function startOverlay3DLoop()
+    if Overlay3D.loopRunning then return end
+    Overlay3D.loopRunning = true
+    task.spawn(function()
+        while alive and Overlay3D.gui and Overlay3D.gui.Enabled do
+            pcall(updateOverlay3DData)
+            task.wait(0.25)
+        end
+        Overlay3D.loopRunning = false
+    end)
+end
+
 local function syncOverlay3D()
     if not Overlay3D.gui then
         if not State.render3d then createOverlay3D() else return end
@@ -1502,10 +1532,12 @@ local function syncOverlay3D()
     if Overlay3D.gui.Enabled then
         updateOverlay3DTheme()
         updateOverlay3DData()
+        startOverlay3DLoop()
     end
 end
 
 LowGfx.syncOverlay3D = syncOverlay3D
+
 local Boost = {
     origBright = nil,
     origFog = nil,
@@ -1739,12 +1771,22 @@ local function setNoFog(on)
                 end
             end
         end
+        if LowGfx.OrigEnv and LowGfx.OrigEnv.Children then
+            for obj, props in pairs(LowGfx.OrigEnv.Children) do
+                if obj and obj.Parent and (obj:IsA("Atmosphere") or obj:IsA("Clouds")) then
+                    for p, v in pairs(props) do
+                        pcall(function() obj[p] = v end)
+                    end
+                end
+            end
+        end
         Boost.origFogObjs = setmetatable({}, { __mode = "k" })
     end
 end
 
 local function mutePostFxLow(obj)
-    if isShaderObject(obj) then return end
+    if isShaderObject(obj) or isHakiEffect(obj) then return end
+    if obj.ClassName == "Highlight" and isCharacterDesc(obj) then return end
     if Boost.origPostFx[obj] == nil then
         local ok, v = pcall(function() return obj.Enabled end)
         if ok then Boost.origPostFx[obj] = v end
@@ -1754,7 +1796,7 @@ local function mutePostFxLow(obj)
         Boost.locks[obj] = true
         local guard = false
         track(obj:GetPropertyChangedSignal("Enabled"):Connect(function()
-            if not alive or not LowGfx.active or guard or not obj.Enabled then return end
+            if not alive or not LowGfx.active or guard or not obj.Enabled or isHakiEffect(obj) then return end
             guard = true
             pcall(function() obj.Enabled = false end)
             guard = false
@@ -1778,7 +1820,7 @@ local function applyLowBoostObj(obj)
         if obj.Visible then obj.Visible = false end
         return
     elseif cls == "Highlight" then
-        mutePostFxLow(obj)
+        if not isHakiEffect(obj) and not isCharacterDesc(obj) then mutePostFxLow(obj) end
         return
     elseif isWaterPart(obj) then
         if not Boost.origWaterParts[obj] then
@@ -2820,6 +2862,10 @@ local function onAdded(inst)
     if not LowGfx.active then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
+    if LowGfx.cacheReady and LowGfx.cachedSet and not LowGfx.cachedSet[inst] then
+        LowGfx.cachedSet[inst] = true
+        LowGfx.cachedTargets[#LowGfx.cachedTargets + 1] = inst
+    end
     pcall(applyLowBoostObj, inst)
     local wasPooled = Done[inst] or Counted[inst]
     if wasPooled then
@@ -3005,38 +3051,65 @@ local function startLow()
     Done = setmetatable({}, { __mode = "k" })
     Counted = setmetatable({}, { __mode = "k" })
     LowGfx.retreat = nil
+    LowGfx.runToken = (LowGfx.runToken or 0) + 1
+    local tok = LowGfx.runToken
     LowGfx.active = true
     LowGfx.settleUntil = 0
     LowGfx.loadDeadline = 0
     clearQueue()
     pcall(applyLowEnv)
-    if not alive or not LowGfx.active then return end
+    if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
     local function runInstantPass()
-        if not alive or not LowGfx.active then return end
+        if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
         for _, ch in ipairs(Lighting:GetChildren()) do
             pcall(muteLightingChild, ch)
         end
         local cam = workspace.CurrentCamera
         if cam then
             for _, inst in ipairs(cam:GetDescendants()) do
-                if not alive or not LowGfx.active then return end
+                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
                 if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
                     pcall(reduce, inst)
                 end
             end
         end
-        local allDesc = workspace:GetDescendants()
-        local total = #allDesc
-        for i = 1, total do
-            if not alive or not LowGfx.active then return end
-            local inst = allDesc[i]
-            if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
-                pcall(applyLowBoostObj, inst)
-                pcall(reduce, inst)
+        if not LowGfx.cacheReady then
+            LowGfx.cachedTargets = setmetatable({}, { __mode = "v" })
+            LowGfx.cachedSet = setmetatable({}, { __mode = "k" })
+            local cArr = LowGfx.cachedTargets
+            local cSet = LowGfx.cachedSet
+            local allDesc = workspace:GetDescendants()
+            local total = #allDesc
+            for i = 1, total do
+                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
+                local inst = allDesc[i]
+                if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
+                    if not cSet[inst] then
+                        cSet[inst] = true
+                        cArr[#cArr + 1] = inst
+                    end
+                    pcall(applyLowBoostObj, inst)
+                    pcall(reduce, inst)
+                end
+                if i % 2500 == 0 then
+                    State.pending = math.max(0, total - i)
+                    task.wait()
+                end
             end
-            if i % 2500 == 0 then
-                State.pending = math.max(0, total - i)
-                task.wait()
+            LowGfx.cacheReady = true
+        else
+            local cArr = LowGfx.cachedTargets
+            local total = #cArr
+            for i = 1, total do
+                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
+                local inst = cArr[i]
+                if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
+                    pcall(applyLowBoostObj, inst)
+                    pcall(reduce, inst)
+                end
+                if i % 5000 == 0 then
+                    task.wait()
+                end
             end
         end
         if DeepScan then
@@ -3052,6 +3125,8 @@ local function startLow()
 end
 
 local function stopLow(immediate)
+    LowGfx.runToken = (LowGfx.runToken or 0) + 1
+    local tok = LowGfx.runToken
     LowGfx.active = false
     LowGfx.retreat = nil
     LowGfx.ScArr, LowGfx.ScN = setmetatable({}, { __mode = "v" }), 0
@@ -3072,7 +3147,44 @@ local function stopLow(immediate)
     pcall(restoreLowBoost)
     pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
-    restoreAllMods(immediate)
+    if immediate then
+        restoreAllMods(true)
+    else
+        local pendingList, pN = {}, 0
+        for obj, props in pairs(Mods) do
+            if obj and props then
+                pN = pN + 1
+                pendingList[pN] = { obj, props }
+            end
+        end
+        for obj, props in pairs(LowGfx.Restoring) do
+            if obj and props and not Mods[obj] then
+                pN = pN + 1
+                pendingList[pN] = { obj, props }
+            end
+        end
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+        Missing = setmetatable({}, { __mode = "k" })
+        Done = setmetatable({}, { __mode = "k" })
+        Counted = setmetatable({}, { __mode = "k" })
+        if pN > 0 then
+            task.spawn(function()
+                for i = 1, pN do
+                    if not alive or tok ~= LowGfx.runToken then return end
+                    local rec = pendingList[i]
+                    if rec and rec[1] and rec[2] then
+                        pcall(restoreOneMod, rec[1], rec[2])
+                        Mods[rec[1]] = nil
+                        LowGfx.Restoring[rec[1]] = nil
+                        DetachedMods[rec[1]] = nil
+                    end
+                    if i % 2000 == 0 then
+                        task.wait()
+                    end
+                end
+            end)
+        end
+    end
     pcall(restoreRobloxGfxLevel)
     if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
     State.gfxLevel = "AUTO"
@@ -3117,6 +3229,9 @@ local function destroy()
     if not alive then return end
     alive = false
     if Overlay3D and Overlay3D.gui then pcall(function() Overlay3D.gui:Destroy() end) Overlay3D.gui = nil end
+    LowGfx.cacheReady = false
+    LowGfx.cachedTargets = nil
+    LowGfx.cachedSet = nil
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     table.clear(connections)
     Clean.active = false
@@ -3337,14 +3452,14 @@ if CONFIG.AUTO_STOP then
 end
 
 local C = {
-    bg = Color3.fromRGB(18, 19, 26), bar = Color3.fromRGB(28, 30, 40),
-    card = Color3.fromRGB(24, 26, 36), btn = Color3.fromRGB(44, 48, 64),
-    on = Color3.fromRGB(34, 120, 76), off = Color3.fromRGB(150, 50, 56),
-    sel = Color3.fromRGB(52, 96, 190), reset = Color3.fromRGB(184, 112, 26),
-    save = Color3.fromRGB(42, 118, 152),
-    text = Color3.fromRGB(230, 232, 240), dim = Color3.fromRGB(160, 165, 185),
+    bg = Color3.fromRGB(14, 17, 26), bar = Color3.fromRGB(22, 27, 40),
+    card = Color3.fromRGB(24, 30, 44), btn = Color3.fromRGB(38, 46, 66),
+    on = Color3.fromRGB(40, 178, 108), off = Color3.fromRGB(196, 62, 74),
+    sel = Color3.fromRGB(64, 122, 240), reset = Color3.fromRGB(212, 132, 34),
+    save = Color3.fromRGB(44, 138, 186),
+    text = Color3.fromRGB(236, 241, 252), dim = Color3.fromRGB(148, 160, 188),
 }
-LowGfx.FONT = Enum.Font.SourceSansSemibold
+LowGfx.FONT = Enum.Font.GothamMedium
 local PANEL_W, PANEL_H = 590, 360
 CONFIG.START_POS = UDim2.fromOffset(60, 40)
 CONFIG.MINI_POS = UDim2.fromOffset(8, 64)
@@ -3438,59 +3553,105 @@ end
 
 local main = new("Frame", {
     Name = "Main", Size = UDim2.fromOffset(PANEL_W, PANEL_H), Position = CONFIG.START_POS,
-    BackgroundColor3 = C.bg, BorderSizePixel = 0, Active = true,
+    BackgroundColor3 = Color3.fromRGB(11, 13, 20), BorderSizePixel = 0, Active = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, main)
-new("UIStroke", { Color = Color3.fromRGB(70, 74, 96), Thickness = 1 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
+new("UIStroke", { Color = Color3.fromRGB(78, 108, 178), Thickness = 1.6, Transparency = 0.05 }, main)
+local topAccent = new("Frame", {
+    Name = "TopAccent",
+    Position = UDim2.new(0, 14, 0, 0),
+    Size = UDim2.new(1, -28, 0, 2),
+    BackgroundColor3 = Color3.fromRGB(76, 148, 255),
+    BorderSizePixel = 0,
+    ZIndex = 10,
+}, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("TextButton", {
-    Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = C.bar, BorderSizePixel = 0,
-    Font = LowGfx.FONT, TextSize = 17, TextColor3 = C.text, AutoButtonColor = false,
-    Text = "  KATO MONITOR AFK  (kéo để di chuyển)", TextXAlignment = Enum.TextXAlignment.Left,
+    Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Color3.fromRGB(16, 20, 32), BorderSizePixel = 0,
+    Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.fromRGB(238, 244, 255), AutoButtonColor = false,
+    Text = "      KATO MONITOR  •  AFK EDITION", TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, titleBar)
+new("Frame", {
+    Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = Color3.fromRGB(46, 58, 86), BorderSizePixel = 0,
+}, titleBar)
+local titleDot = new("Frame", {
+    AnchorPoint = Vector2.new(0, 0.5),
+    Position = UDim2.new(0, 12, 0.5, 0),
+    Size = UDim2.fromOffset(8, 8),
+    BackgroundColor3 = Color3.fromRGB(76, 148, 255),
+    BorderSizePixel = 0,
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
+local topHideBtn = new("TextButton", {
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -8, 0.5, 0),
+    Size = UDim2.fromOffset(26, 22),
+    BackgroundColor3 = Color3.fromRGB(32, 38, 56),
+    BorderSizePixel = 0,
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextColor3 = Color3.fromRGB(205, 218, 245),
+    Text = "–",
+    AutoButtonColor = true,
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, topHideBtn)
+onClick(topHideBtn, titleBar, function() LowGfx.setHidden(true) end)
 
 local pinnedNotice = new("TextLabel", {
     Name = "PinnedNotice",
-    Position = UDim2.fromOffset(8, 38),
-    Size = UDim2.new(1, -16, 0, 26),
-    BackgroundColor3 = Color3.fromRGB(28, 34, 52),
+    Position = UDim2.fromOffset(8, 40),
+    Size = UDim2.new(1, -16, 0, 24),
+    BackgroundColor3 = Color3.fromRGB(20, 25, 39),
     BorderSizePixel = 0,
-    Font = LowGfx.FONT,
-    TextSize = 12,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
     TextWrapped = true,
-    TextColor3 = Color3.fromRGB(255, 224, 130),
+    TextColor3 = Color3.fromRGB(245, 208, 118),
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
     Text = "Có hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)",
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, pinnedNotice)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, pinnedNotice)
+new("UIStroke", { Color = Color3.fromRGB(78, 68, 42), Thickness = 1, Transparency = 0.45 }, pinnedNotice)
 
-local function column(x, w)
-    return new("ScrollingFrame", {
+local function column(x, w, isCard)
+    local sf = new("ScrollingFrame", {
         Position = UDim2.fromOffset(x, 68), Size = UDim2.fromOffset(w, PANEL_H - 76),
-        BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
-        ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
+        BackgroundColor3 = Color3.fromRGB(16, 20, 32),
+        BackgroundTransparency = isCard and 0 or 1,
+        BorderSizePixel = 0, Active = true,
+        ScrollBarThickness = 3, ScrollBarImageColor3 = Color3.fromRGB(92, 118, 178),
         CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
         ScrollingDirection = Enum.ScrollingDirection.Y,
     }, main)
+    if isCard then
+        new("UICorner", { CornerRadius = UDim.new(0, 10) }, sf)
+        new("UIStroke", { Color = Color3.fromRGB(46, 56, 82), Thickness = 1, Transparency = 0.25 }, sf)
+        new("UIPadding", {
+            PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
+            PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+        }, sf)
+    end
+    return sf
 end
-local left = column(8, 298)
-local right = column(314, PANEL_W - 322)
+local left = column(8, 298, false)
+local right = column(314, PANEL_W - 322, true)
 
 local function label(y, h, text, color)
     return new("TextLabel", {
         Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(284, h),
-        BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 15,
-        RichText = true, TextColor3 = color or C.text, TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11.5,
+        RichText = true, TextColor3 = color or Color3.fromRGB(132, 152, 202), TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center, Text = text,
     }, left)
 end
 
 local info = new("TextLabel", {
-    Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14, RichText = true, TextWrapped = true,
+    Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 12.5, RichText = true, TextWrapped = true,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 }, right)
@@ -3498,13 +3659,83 @@ local info = new("TextLabel", {
 local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 12.5,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
+    new("UIStroke", { Color = Color3.fromRGB(64, 78, 110), Thickness = 1, Transparency = 0.35 }, b)
     onClick(b, left, fn)
     return b
 end
+
+local _TweenSvc = game:GetService("TweenService")
+local _SwMeta = setmetatable({}, { __mode = "k" })
+
+local function makeSwitch(text, x, y, w, h, fn)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = Color3.fromRGB(19, 24, 37), BorderSizePixel = 0,
+        Text = "", AutoButtonColor = false,
+    }, left)
+    new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
+    local st = new("UIStroke", { Color = Color3.fromRGB(52, 60, 82), Thickness = 1 }, b)
+    local tw = (w >= 200) and 40 or 32
+    local th = (w >= 200) and 20 or 18
+    local ks = th - 4
+    local lbl = new("TextLabel", {
+        Position = UDim2.fromOffset(8, 0),
+        Size = UDim2.new(1, -(tw + 16), 1, 0),
+        BackgroundTransparency = 1,
+        Font = LowGfx.FONT,
+        TextSize = (w >= 200) and 13 or 11.5,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Text = text,
+    }, b)
+    local trackF = new("Frame", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -6, 0.5, 0),
+        Size = UDim2.fromOffset(tw, th),
+        BackgroundColor3 = Color3.fromRGB(64, 72, 92),
+        BorderSizePixel = 0,
+    }, b)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, trackF)
+    local knob = new("Frame", {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 2, 0.5, 0),
+        Size = UDim2.fromOffset(ks, ks),
+        BackgroundColor3 = Color3.fromRGB(245, 248, 255),
+        BorderSizePixel = 0,
+    }, trackF)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+    _SwMeta[b] = { lbl = lbl, track = trackF, knob = knob, stroke = st, tw = tw, ks = ks, state = nil }
+    onClick(b, left, fn)
+    return b
+end
+
+local function setSwitch(b, isOn, labelText)
+    local m = b and _SwMeta[b]
+    if not m then return end
+    if labelText and m.lbl.Text ~= labelText then m.lbl.Text = labelText end
+    local on = isOn and true or false
+    if m.state == on then return end
+    m.state = on
+    local targetCol = on and C.on or Color3.fromRGB(68, 74, 94)
+    local strokeCol = on and Color3.fromRGB(58, 178, 118) or Color3.fromRGB(52, 60, 82)
+    local targetPos = on and UDim2.new(0, m.tw - m.ks - 2, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+    local okTw = pcall(function()
+        _TweenSvc:Create(m.track, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
+        _TweenSvc:Create(m.knob, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
+        m.stroke.Color = strokeCol
+    end)
+    if not okTw then
+        m.track.BackgroundColor3 = targetCol
+        m.knob.Position = targetPos
+        m.stroke.Color = strokeCol
+    end
+end
+
 
 local mini
 LowGfx.refreshUI = nil
@@ -3514,7 +3745,7 @@ LowGfx.ramAlertHud = nil
 
 function LowGfx.setHidden(v)
     State.uiHidden = v and true or false
-    if State.uiHidden and LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end
+    if State.uiHidden then if LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end if LowGfx.renderThemeDrop then LowGfx.renderThemeDrop.Visible = false end end
     main.Visible = not State.uiHidden
     if LowGfx.fpsHud then LowGfx.fpsHud.Visible = State.uiHidden end
     if not State.uiHidden then
@@ -4037,17 +4268,23 @@ function LowGfx.actReset()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-LowGfx.btnToggle = makeButton("", 0, 0, 142, 38, LowGfx.actToggle)
+LowGfx.btnToggle = makeSwitch("Hệ thống", 0, 0, 142, 38, LowGfx.actToggle)
 LowGfx.btnGfxLevel = makeButton("", 146, 0, 142, 38, LowGfx.toggleGfxDropdown)
-LowGfx.btnRender = makeButton("", 0, 42, 142, 38, LowGfx.actRender)
-LowGfx.btnLow = makeButton("", 146, 42, 142, 38, LowGfx.actLow)
-LowGfx.btnGraySky = makeButton("", 0, 84, 142, 38, LowGfx.actGraySky)
+LowGfx.btnRender = makeSwitch("3D", 0, 42, 112, 38, LowGfx.actRender)
+LowGfx.btnRenderDropArrow = makeButton("▼", 114, 42, 28, 38, function()
+    if LowGfx.renderThemeDrop then
+        LowGfx.renderThemeDrop.Visible = not LowGfx.renderThemeDrop.Visible
+    end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnLow = makeSwitch("Giảm ĐH", 146, 42, 142, 38, LowGfx.actLow)
+LowGfx.btnGraySky = makeSwitch("Trời xám", 0, 84, 142, 38, LowGfx.actGraySky)
 LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
 LowGfx.btnSave.BackgroundColor3 = C.save
-LowGfx.btnAutoLoad = makeButton("", 0, 126, 288, 38, LowGfx.actAutoLoad)
+LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 126, 288, 38, LowGfx.actAutoLoad)
 LowGfx.btnMode = makeButton("", 0, 168, 142, 38, LowGfx.actMode)
 LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, LowGfx.startModeScan)
-LowGfx.btnPlasticize = makeButton("Nhựa hóa: OFF", 0, 210, 288, 38, function()
+LowGfx.btnPlasticize = makeSwitch("Nhựa hóa chiêu thức", 0, 210, 288, 38, function()
     State.plasticSkills = not State.plasticSkills
     if LowGfx.active and State.enabled then
         if State.plasticSkills then
@@ -4080,7 +4317,8 @@ LowGfx.fpsBox = new("TextBox", {
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.fpsBox)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.fpsBox)
+new("UIStroke", { Color = Color3.fromRGB(62, 78, 114), Thickness = 1, Transparency = 0.3 }, LowGfx.fpsBox)
 track(LowGfx.fpsBox.FocusLost:Connect(function(enterPressed)
     local n = tonumber(LowGfx.fpsBox.Text)
     if n then
@@ -4108,7 +4346,8 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 6) }, box)
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
+    new("UIStroke", { Color = Color3.fromRGB(62, 78, 114), Thickness = 1, Transparency = 0.3 }, box)
     track(box.FocusLost:Connect(function()
         local n = tonumber(box.Text)
         if n then
@@ -4150,24 +4389,55 @@ new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.mainSizeLbl)
 makeButton("+", 242, 640, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
 
 label(682, 20, "TỐI ƯU NÂNG CAO (TẦM NHÌN & FPS)", C.dim)
-LowGfx.btnFullBright = makeButton("Full Bright: OFF", 0, 706, 142, 36, function()
+LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 706, 142, 36, function()
     setFullBright(not State.fullBright)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnNoFog = makeButton("Xóa sương mù: OFF", 146, 706, 142, 36, function()
+LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 706, 142, 36, function()
     setNoFog(not State.noFog)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnBoostToggleAll = makeButton("Bật hết: OFF", 0, 746, 288, 36, function()
+LowGfx.btnBoostToggleAll = makeButton("Tắt hết", 0, 746, 288, 36, function()
     local allOn = State.lowGfx and State.fullBright and State.noFog
     setAllBoost(not allOn)
 end)
-LowGfx.btnRenderTheme = makeButton("Màn 3D: Đen", 0, 786, 288, 36, function()
-    State.render3dTheme = (State.render3dTheme == "WHITE") and "BLACK" or "WHITE"
-    pcall(updateOverlay3DTheme)
-    pcall(updateOverlay3DData)
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
+LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
+LowGfx.renderThemeDrop = new("Frame", {
+    Name = "RenderThemeDrop",
+    Position = UDim2.fromOffset(0, 82),
+    Size = UDim2.fromOffset(142, 68),
+    BackgroundColor3 = Color3.fromRGB(22, 26, 38),
+    BorderSizePixel = 0,
+    Active = true,
+    Visible = false,
+    ZIndex = 65,
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.renderThemeDrop)
+new("UIStroke", { Color = Color3.fromRGB(108, 126, 178), Thickness = 1.2 }, LowGfx.renderThemeDrop)
+local function mkThemeOpt(labelTxt, val, yOff)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(4, yOff),
+        Size = UDim2.new(1, -8, 0, 28),
+        BackgroundColor3 = C.btn,
+        BorderSizePixel = 0,
+        Font = LowGfx.FONT,
+        TextSize = 14,
+        TextColor3 = C.text,
+        Text = labelTxt,
+        ZIndex = 66,
+    }, LowGfx.renderThemeDrop)
+    new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+    track(b.MouseButton1Click:Connect(function()
+        State.render3dTheme = val
+        LowGfx.renderThemeDrop.Visible = false
+        pcall(updateOverlay3DTheme)
+        pcall(updateOverlay3DData)
+        if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    end))
+    return b
+end
+LowGfx.optThemeBlack = mkThemeOpt("Đen (Tối)", "BLACK", 4)
+LowGfx.optThemeWhite = mkThemeOpt("Trắng (Sáng)", "WHITE", 36)
 
 
 
@@ -4497,7 +4767,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.LayoutOrder = 2
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ (reload Skybox + xóa BFM_GraySky); sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
+            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " thêm cơ chế mới cho chế độ Render 3D, thêm nút bật hết/tắt hết có chức năng tắt hoặc bật cùng lúc tất cả chế độ trong 1 lần bấm (trừ Hệ thống, FPS, Render 3D), thêm nút mới chuột nút này sẽ có chức năng can thiệp vào chuột của người dùng khi dùng chơi game bị khóa cứng chuột (góc nhìn thứ nhất/shiftlock) khi bật sẽ hoạt động theo UI hiện UI chuột sẽ được can thiệp để chỉnh chế độ trong script khi ẩn UI sẽ trả lại chuột",
             col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
             col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
             col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
@@ -4522,17 +4792,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     local function setBg(obj, bg)
         if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
     end
-    setTxt(LowGfx.btnToggle, "Hệ thống: " .. (State.enabled and "BẬT" or "TẮT"))
-    setBg(LowGfx.btnToggle, State.enabled and C.on or C.off)
+    setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống")
     setTxt(LowGfx.btnHide, State.uiHidden and "Hiện UI" or "Ẩn UI")
-    setTxt(LowGfx.btnRender, "Render 3D: " .. (State.render3d and "ON" or "OFF"))
-    setBg(LowGfx.btnRender, State.render3d and C.on or C.off)
-    setTxt(LowGfx.btnLow, "Giảm đồ họa: " .. (State.lowGfx and "ON" or "OFF"))
-    setBg(LowGfx.btnLow, State.lowGfx and C.on or C.off)
-    setTxt(LowGfx.btnGraySky, "Xám bầu trời: " .. (State.graySky and "ON" or "OFF"))
-    setBg(LowGfx.btnGraySky, State.graySky and C.on or C.btn)
-    setTxt(LowGfx.btnAutoLoad, "Auto Load: " .. (State.autoLoad and "ON" or "OFF"))
-    setBg(LowGfx.btnAutoLoad, State.autoLoad and C.on or C.btn)
+    setSwitch(LowGfx.btnRender, State.render3d, "Render 3D")
+    setSwitch(LowGfx.btnLow, State.lowGfx, "Giảm ĐH")
+    setSwitch(LowGfx.btnGraySky, State.graySky, "Trời xám")
+    setSwitch(LowGfx.btnAutoLoad, State.autoLoad, "Tự động bật (Auto Load)")
     setTxt(LowGfx.btnSave, savedFlash and "Đã lưu ✓" or "Lưu cài đặt")
     setBg(LowGfx.btnSave, savedFlash and C.on or C.save)
     local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
@@ -4546,20 +4811,20 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
     setBg(LowGfx.btnScanMode, ModeScan.scanning and C.reset or C.btn)
     if LowGfx.btnPlasticize then
-        setTxt(LowGfx.btnPlasticize, "Nhựa hóa: " .. (State.plasticSkills and "ON" or "OFF"))
-        setBg(LowGfx.btnPlasticize, State.plasticSkills and C.on or C.btn)
+        setSwitch(LowGfx.btnPlasticize, State.plasticSkills, "Nhựa hóa chiêu thức")
     end
     if LowGfx.btnFullBright then
-        setTxt(LowGfx.btnFullBright, "Full Bright: " .. (State.fullBright and "ON" or "OFF"))
-        setBg(LowGfx.btnFullBright, State.fullBright and C.on or C.btn)
+        setSwitch(LowGfx.btnFullBright, State.fullBright, "Full Bright")
     end
     if LowGfx.btnNoFog then
-        setTxt(LowGfx.btnNoFog, "Xóa sương mù: " .. (State.noFog and "ON" or "OFF"))
-        setBg(LowGfx.btnNoFog, State.noFog and C.on or C.btn)
+        setSwitch(LowGfx.btnNoFog, State.noFog, "Xóa sương")
     end
-    if LowGfx.btnRenderTheme then
-        setTxt(LowGfx.btnRenderTheme, "Màn 3D: " .. (State.render3dTheme == "WHITE" and "Trắng" or "Đen"))
-        setBg(LowGfx.btnRenderTheme, State.render3dTheme == "WHITE" and C.sel or C.btn)
+    if LowGfx.btnRenderDropArrow then
+        local dropOpen = LowGfx.renderThemeDrop and LowGfx.renderThemeDrop.Visible
+        setTxt(LowGfx.btnRenderDropArrow, dropOpen and "▲" or "▼")
+        setBg(LowGfx.btnRenderDropArrow, State.render3dTheme == "WHITE" and C.sel or C.btn)
+        if LowGfx.optThemeBlack then setBg(LowGfx.optThemeBlack, State.render3dTheme == "BLACK" and C.sel or C.btn) end
+        if LowGfx.optThemeWhite then setBg(LowGfx.optThemeWhite, State.render3dTheme == "WHITE" and C.sel or C.btn) end
     end
     if Overlay3D and Overlay3D.gui and Overlay3D.gui.Enabled then
         local nowT = os.clock()
@@ -4570,8 +4835,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
     if LowGfx.btnBoostToggleAll then
         local allOn = State.lowGfx and State.fullBright and State.noFog
-        setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết: ON" or "Bật hết: OFF")
-        setBg(LowGfx.btnBoostToggleAll, allOn and C.on or C.save)
+        setTxt(LowGfx.btnBoostToggleAll, allOn and "Bật hết" or "Tắt hết")
+        setBg(LowGfx.btnBoostToggleAll, allOn and C.on or C.off)
     end
     for mode, b in pairs(LowGfx.fpsButtons) do
         setBg(b, (State.fpsMode == mode) and C.sel or C.btn)
