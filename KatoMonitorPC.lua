@@ -199,10 +199,10 @@ CONFIG.STRIP = {
     Decal = { "Transparency", 1 },
     Texture = { "Transparency", 1 },
     SurfaceAppearance = { "Parent", nil },
-    Shirt = { "ShirtTemplate", "" },
-    Pants = { "PantsTemplate", "" },
-    ShirtGraphic = { "Graphic", "" },
     MaterialVariant = { "Parent", nil },
+    Shirt = { "Parent", nil },
+    Pants = { "Parent", nil },
+    ShirtGraphic = { "Parent", nil },
 }
 
 CONFIG.BOSS_NAMES = {
@@ -2555,6 +2555,16 @@ local function reduce(inst)
             return
         end
     end
+    if (cls == "SpecialMesh" or cls == "FileMesh") and not skipObject(inst) then
+        if not charModel(inst) and inst.TextureId ~= "" then
+            if not Done[inst] then
+                Done[inst] = true
+                State.stripped = State.stripped + 1
+            end
+            setProp(inst, "TextureId", "")
+            return
+        end
+    end
     local rule = CONFIG.STRIP[cls]
     if rule then
         if (cls == "Decal" or cls == "Texture") and State.mode ~= "Scenery" and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and (inst.Parent.Transparency >= 0.45 or LowGfx.isFxPart(inst.Parent)) and not LowGfx.isTransformPart(inst.Parent) then
@@ -2624,20 +2634,11 @@ local function reduce(inst)
             LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, isBoss)
             if not isCharPart or isTrans then
                 if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+                if cls == "MeshPart" and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
             end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) and (not State.plasticSkills or inst.CanCollide or isTrans) then
-                    local _, _, vv = inst.Color:ToHSV()
-                    if vv > (isTrans and 0.08 or 0.15) or inst.CanCollide then
-                        setProp(inst, "TextureID", "")
-                    end
-                end
-                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
-                    setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
-                end
-            end
+
             if isTrans then LowGfx.lockPlastic(inst, true) end
 
         end
@@ -2645,21 +2646,6 @@ local function reduce(inst)
             Counted[inst] = true
             State.parts = State.parts + 1
         end
-    elseif inst:IsA("DataModelMesh") then
-        local cm2 = charModel(inst)
-        if not skipObject(inst) and (not cm2 or not Players:GetPlayerFromCharacter(cm2) or not isSelfBodyPart(inst)) then
-            pcall(function()
-                if inst:IsA("FileMesh") and inst.TextureId ~= "" then
-                    setProp(inst, "TextureId", "")
-                end
-            end)
-        end
-    elseif State.mode == "Scenery" and inst:IsA("Model") then
-        pcall(function()
-            if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
-                setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
-            end
-        end)
     end
 end
 
@@ -3062,13 +3048,7 @@ local function onAdded(inst)
             if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
             if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
             if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" then
-                    local _, _, vv = inst.Color:ToHSV()
-                    if vv > 0.08 then setProp(inst, "TextureID", "") end
-                end
-                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
-            end
+
             LowGfx.lockPlastic(inst, true)
             LowGfx.forceProp = prevForce
             return
