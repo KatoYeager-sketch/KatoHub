@@ -3876,10 +3876,12 @@ local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
         BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 12.5,
-        TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
+        TextScaled = true, TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
     new("UIStroke", { Color = Color3.fromRGB(76, 98, 146), Thickness = 1, Transparency = 0.48 }, b)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4) }, b)
+    new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = (w >= 200) and 14 or 13 }, b)
     onClick(b, left, fn)
     return b
 end
@@ -3895,20 +3897,22 @@ local function makeSwitch(text, x, y, w, h, fn)
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
     local st = new("UIStroke", { Color = Color3.fromRGB(58, 74, 108), Thickness = 1, Transparency = 0.35 }, b)
-    local tw = (w >= 200) and 40 or 32
-    local th = (w >= 200) and 20 or 18
+    local tw = (w >= 200) and 40 or ((w <= 116) and 28 or 32)
+    local th = (w >= 200) and 20 or ((w <= 116) and 16 or 18)
     local ks = th - 4
     local lbl = new("TextLabel", {
         Position = UDim2.fromOffset(7, 0),
         Size = UDim2.new(1, -(tw + 12), 1, 0),
         BackgroundTransparency = 1,
         Font = LowGfx.FONT,
-        TextSize = (w >= 200) and 13.5 or 11.2,
+        TextSize = (w >= 200) and 13.5 or 12,
+        TextScaled = true,
+        TextWrapped = false,
         TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
         Text = text,
     }, b)
+    new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = (w >= 200) and 14 or 12.5 }, lbl)
     local trackF = new("Frame", {
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -6, 0.5, 0),
@@ -4593,7 +4597,7 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
 end
 
 label(548, 20, "chọn ngưỡng cảnh báo", C.dim)
-LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 572, 288, 38, LowGfx.actReset)
+LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 572, 288, 38, LowGfx.actReset)
 LowGfx.btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -5216,8 +5220,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
     end
     setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống")
-    setTxt(LowGfx.btnHide, (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")")
-    setSwitch(LowGfx.btnRender, State.render3d, "3D (" .. CONFIG.KEYS.Render3D.Name .. ")")
+    setTxt(LowGfx.btnHide, State.uiHidden and "Hiện UI" or "Ẩn UI")
+    setSwitch(LowGfx.btnRender, State.render3d, "Render 3D")
     setSwitch(LowGfx.btnLow, State.lowGfx, "Giảm ĐH")
     setSwitch(LowGfx.btnGraySky, State.graySky, "Trời xám")
     setSwitch(LowGfx.btnAutoLoad, State.autoLoad, "Tự động bật")
@@ -5243,7 +5247,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         setSwitch(LowGfx.btnNoFog, State.noFog, "Xóa sương")
     end
     if LowGfx.btnResetMain then
-        setTxt(LowGfx.btnResetMain, "RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")")
+        setTxt(LowGfx.btnResetMain, "RESET cài đặt đã thay đổi")
     end
     for kid, btn in pairs(Keybind.buttons) do
         if Keybind.listening == kid then
@@ -5379,3 +5383,4 @@ function LowGfx.startMainLoop()
     end)
 end
 LowGfx.startMainLoop()
+
