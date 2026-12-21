@@ -3586,15 +3586,15 @@ if CONFIG.AUTO_STOP then
 end
 
 local C = {
-    bg = Color3.fromRGB(12, 14, 21), bar = Color3.fromRGB(20, 24, 36),
-    card = Color3.fromRGB(18, 22, 33), btn = Color3.fromRGB(30, 36, 52),
-    on = Color3.fromRGB(34, 197, 134), off = Color3.fromRGB(220, 68, 86),
-    sel = Color3.fromRGB(56, 132, 255), reset = Color3.fromRGB(217, 119, 6),
-    save = Color3.fromRGB(14, 165, 233),
-    text = Color3.fromRGB(241, 245, 255), dim = Color3.fromRGB(148, 163, 194),
+    bg = Color3.fromRGB(10, 12, 19), bar = Color3.fromRGB(17, 21, 33),
+    card = Color3.fromRGB(16, 20, 31), btn = Color3.fromRGB(27, 34, 52),
+    on = Color3.fromRGB(16, 185, 129), off = Color3.fromRGB(225, 72, 92),
+    sel = Color3.fromRGB(59, 130, 246), reset = Color3.fromRGB(217, 119, 6),
+    save = Color3.fromRGB(6, 182, 212),
+    text = Color3.fromRGB(244, 247, 255), dim = Color3.fromRGB(136, 152, 188),
 }
 LowGfx.FONT = Enum.Font.GothamMedium
-local PANEL_W, PANEL_H = 640, 410
+local PANEL_W, PANEL_H = 684, 446
 CONFIG.START_POS = UDim2.fromOffset(60, 40)
 CONFIG.MINI_POS = UDim2.fromOffset(8, 64)
 
@@ -3687,14 +3687,22 @@ end
 
 local main = new("Frame", {
     Name = "Main", Size = UDim2.fromOffset(PANEL_W, PANEL_H), Position = CONFIG.START_POS,
-    BackgroundColor3 = Color3.fromRGB(12, 14, 21), BorderSizePixel = 0, Active = true,
+    BackgroundColor3 = Color3.fromRGB(10, 12, 19), BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 16) }, main)
-new("UIStroke", { Color = Color3.fromRGB(72, 106, 180), Thickness = 1.2, Transparency = 0.25 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 18) }, main)
+new("UIStroke", { Color = Color3.fromRGB(82, 120, 204), Thickness = 1.25, Transparency = 0.28 }, main)
+new("UIGradient", {
+    Rotation = 135,
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 22, 36)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(10, 12, 19)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 15, 26)),
+    }),
+}, main)
 local topAccent = new("Frame", {
     Name = "TopAccent",
-    Position = UDim2.new(0, 20, 0, 0),
-    Size = UDim2.new(1, -40, 0, 3),
+    Position = UDim2.new(0, 24, 0, 0),
+    Size = UDim2.new(1, -48, 0, 3),
     BackgroundColor3 = Color3.fromRGB(255, 255, 255),
     BorderSizePixel = 0,
     ZIndex = 10,
@@ -3704,48 +3712,69 @@ new("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 211, 238)),
         ColorSequenceKeypoint.new(0.5, Color3.fromRGB(59, 130, 246)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(139, 92, 246)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 85, 247)),
     }),
 }, topAccent)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("TextButton", {
-    Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Color3.fromRGB(16, 20, 32), BorderSizePixel = 0,
-    Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.fromRGB(238, 244, 255), AutoButtonColor = false,
-    Text = "      KATO MONITOR  •  AFK EDITION", TextXAlignment = Enum.TextXAlignment.Left,
+    Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = Color3.fromRGB(14, 18, 29), BackgroundTransparency = 0.25, BorderSizePixel = 0,
+    Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.fromRGB(244, 247, 255), AutoButtonColor = false,
+    Text = "", TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 14) }, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 18) }, titleBar)
 new("Frame", {
-    Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
-    BackgroundColor3 = Color3.fromRGB(46, 58, 86), BorderSizePixel = 0,
+    Position = UDim2.new(0, 14, 1, -1), Size = UDim2.new(1, -28, 0, 1),
+    BackgroundColor3 = Color3.fromRGB(64, 86, 132), BackgroundTransparency = 0.55, BorderSizePixel = 0,
 }, titleBar)
+do
+    local badge = new("TextLabel", {
+        AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0),
+        Size = UDim2.fromOffset(52, 22), BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = 11,
+        TextColor3 = Color3.fromRGB(8, 12, 20), Text = "KATO",
+    }, titleBar)
+    new("UICorner", { CornerRadius = UDim.new(0, 7) }, badge)
+    new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 222, 248)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(96, 165, 250)),
+        }),
+    }, badge)
+    new("TextLabel", {
+        AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 74, 0.5, 0),
+        Size = UDim2.fromOffset(180, 22), BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.fromRGB(244, 247, 255),
+        TextXAlignment = Enum.TextXAlignment.Left, Text = "MONITOR",
+    }, titleBar)
+    local tag = new("TextLabel", {
+        AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 152, 0.5, 0),
+        Size = UDim2.fromOffset(78, 19), BackgroundColor3 = Color3.fromRGB(26, 34, 54),
+        BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 9.5,
+        TextColor3 = Color3.fromRGB(147, 197, 253), Text = "AFK EDITION",
+    }, titleBar)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, tag)
+    new("UIStroke", { Color = Color3.fromRGB(59, 130, 246), Thickness = 1, Transparency = 0.5 }, tag)
+end
 local titleDot = new("Frame", {
-    AnchorPoint = Vector2.new(0, 0.5),
-    Position = UDim2.new(0, 12, 0.5, 0),
-    Size = UDim2.fromOffset(8, 8),
-    BackgroundColor3 = Color3.fromRGB(76, 148, 255),
-    BorderSizePixel = 0,
+    AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -46, 0.5, 0),
+    Size = UDim2.fromOffset(7, 7), BackgroundColor3 = Color3.fromRGB(16, 185, 129), BorderSizePixel = 0,
 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
 local topHideBtn = new("TextButton", {
-    AnchorPoint = Vector2.new(1, 0.5),
-    Position = UDim2.new(1, -8, 0.5, 0),
-    Size = UDim2.fromOffset(26, 22),
-    BackgroundColor3 = Color3.fromRGB(32, 38, 56),
-    BorderSizePixel = 0,
-    Font = Enum.Font.GothamBold,
-    TextSize = 15,
-    TextColor3 = Color3.fromRGB(205, 218, 245),
-    Text = "–",
-    AutoButtonColor = true,
+    AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+    Size = UDim2.fromOffset(26, 24), BackgroundColor3 = Color3.fromRGB(28, 35, 54),
+    BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 14,
+    TextColor3 = Color3.fromRGB(214, 226, 250), Text = "–", AutoButtonColor = true,
 }, titleBar)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, topHideBtn)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, topHideBtn)
+new("UIStroke", { Color = Color3.fromRGB(72, 92, 134), Thickness = 1, Transparency = 0.45 }, topHideBtn)
 onClick(topHideBtn, titleBar, function() LowGfx.setHidden(true) end)
 
 local pinnedNotice = new("TextLabel", {
     Name = "PinnedNotice",
-    Position = UDim2.fromOffset(10, 41),
-    Size = UDim2.new(1, -20, 0, 30),
+    Position = UDim2.fromOffset(12, 49),
+    Size = UDim2.new(1, -24, 0, 30),
     BackgroundColor3 = Color3.fromRGB(28, 24, 18),
     BorderSizePixel = 0,
     Font = Enum.Font.GothamMedium,
@@ -3762,7 +3791,7 @@ new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), 
 
 local function column(x, w, isCard)
     local sf = new("ScrollingFrame", {
-        Position = UDim2.fromOffset(x, 76), Size = UDim2.fromOffset(w, PANEL_H - 84),
+        Position = UDim2.fromOffset(x, 85), Size = UDim2.fromOffset(w, PANEL_H - 95),
         BackgroundColor3 = Color3.fromRGB(16, 20, 30),
         BackgroundTransparency = isCard and 0.06 or 1,
         BorderSizePixel = 0, Active = true,
@@ -3780,8 +3809,8 @@ local function column(x, w, isCard)
     end
     return sf
 end
-local left = column(10, 304, false)
-local right = column(322, PANEL_W - 334, true)
+local left = column(12, 304, false)
+local right = column(324, PANEL_W - 336, true)
 
 local function label(y, h, text, color)
     return new("TextLabel", {
@@ -3802,11 +3831,11 @@ local info = new("TextLabel", {
 local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 13.5,
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 12.5,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
-    new("UIStroke", { Color = Color3.fromRGB(72, 88, 126), Thickness = 1, Transparency = 0.42 }, b)
+    new("UIStroke", { Color = Color3.fromRGB(76, 98, 146), Thickness = 1, Transparency = 0.48 }, b)
     onClick(b, left, fn)
     return b
 end
@@ -3817,11 +3846,11 @@ local _SwMeta = setmetatable({}, { __mode = "k" })
 local function makeSwitch(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = Color3.fromRGB(20, 25, 38), BorderSizePixel = 0,
+        BackgroundColor3 = Color3.fromRGB(20, 26, 40), BorderSizePixel = 0,
         Text = "", AutoButtonColor = false,
     }, left)
     new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
-    local st = new("UIStroke", { Color = Color3.fromRGB(52, 64, 92), Thickness = 1, Transparency = 0.2 }, b)
+    local st = new("UIStroke", { Color = Color3.fromRGB(58, 74, 108), Thickness = 1, Transparency = 0.35 }, b)
     local tw = (w >= 200) and 40 or 32
     local th = (w >= 200) and 20 or 18
     local ks = th - 4
@@ -3864,9 +3893,11 @@ local function setSwitch(b, isOn, labelText)
     local on = isOn and true or false
     if m.state == on then return end
     m.state = on
-    local targetCol = on and C.on or Color3.fromRGB(52, 60, 80)
-    local strokeCol = on and Color3.fromRGB(34, 197, 134) or Color3.fromRGB(52, 64, 92)
+    local targetCol = on and C.on or Color3.fromRGB(48, 56, 76)
+    local strokeCol = on and Color3.fromRGB(16, 185, 129) or Color3.fromRGB(58, 74, 108)
+    local bgCol = on and Color3.fromRGB(16, 36, 34) or Color3.fromRGB(20, 26, 40)
     local targetPos = on and UDim2.new(0, m.tw - m.ks - 2, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+    b.BackgroundColor3 = bgCol
     m.track.BackgroundColor3 = targetCol
     m.knob.Position = targetPos
     m.stroke.Color = strokeCol
@@ -4437,6 +4468,21 @@ LowGfx.btnPlasticize = makeSwitch("Nhựa hóa", 146, 126, 142, 38, function()
 end)
 LowGfx.btnHide = makeButton("Ẩn UI", 0, 686, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
 
+do
+    local function mkCardBg(y, h)
+        local f = new("Frame", {
+            Position = UDim2.fromOffset(-2, y), Size = UDim2.fromOffset(292, h),
+            BackgroundColor3 = Color3.fromRGB(17, 22, 35), BackgroundTransparency = 0.35,
+            BorderSizePixel = 0, ZIndex = 0,
+        }, left)
+        new("UICorner", { CornerRadius = UDim.new(0, 12) }, f)
+        new("UIStroke", { Color = Color3.fromRGB(62, 82, 126), Thickness = 1, Transparency = 0.55 }, f)
+    end
+    mkCardBg(296, 146)
+    mkCardBg(446, 124)
+    mkCardBg(618, 62)
+    mkCardBg(738, 282)
+end
 new("Frame", { Position = UDim2.fromOffset(2, 294), Size = UDim2.fromOffset(284, 1), BackgroundColor3 = Color3.fromRGB(48, 60, 88), BackgroundTransparency = 0.35, BorderSizePixel = 0 }, left)
 label(300, 20, "CHẾ ĐỘ FPS", C.dim)
 
@@ -4678,18 +4724,32 @@ if not MouseUnlock.modalBtn then
     }, main)
 end
 
-new("Frame", { Position = UDim2.fromOffset(2, 734), Size = UDim2.fromOffset(284, 1), BackgroundColor3 = Color3.fromRGB(48, 60, 88), BackgroundTransparency = 0.35, BorderSizePixel = 0 }, left)
-label(742, 20, "PHÍM TẮT (CLICK Ô ĐỂ ĐỔI)", C.dim)
+local hkCard = new("Frame", {
+    Name = "HotkeyCard",
+    Position = UDim2.fromOffset(0, 738),
+    Size = UDim2.fromOffset(288, 308),
+    BackgroundColor3 = Color3.fromRGB(18, 22, 34),
+    BorderSizePixel = 0,
+    ZIndex = 1,
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, hkCard)
+new("UIStroke", { Color = Color3.fromRGB(54, 68, 102), Thickness = 1, Transparency = 0.35 }, hkCard)
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(264, 20),
+    BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 12,
+    TextColor3 = Color3.fromRGB(130, 165, 225), TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Center, Text = "PHÍM TẮT  •  Bấm ô để đổi",
+}, hkCard)
 for idx, item in ipairs(Keybind.order) do
     local kid = item.id
-    local y = 766 + (idx - 1) * 34
+    local y = 772 + (idx - 1) * 38
     new("TextLabel", {
-        Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(124, 30),
-        BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
+        Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(122, 32),
+        BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 13,
         TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Center, Text = item.label,
+        TextYAlignment = Enum.TextYAlignment.Center, Text = item.label, ZIndex = 2,
     }, left)
-    local btn = makeButton(CONFIG.KEYS[kid].Name, 130, y, 158, 30, function()
+    local btn = makeButton(CONFIG.KEYS[kid].Name, 140, y, 136, 32, function()
         if Keybind.listening == kid then
             Keybind.listening = nil
         else
@@ -4697,10 +4757,14 @@ for idx, item in ipairs(Keybind.order) do
         end
         if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
     end)
+    btn.BackgroundColor3 = Color3.fromRGB(28, 35, 52)
+    btn.ZIndex = 2
     Keybind.buttons[kid] = btn
 end
-LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 976, 288, 36, resetKeybindsToDefault)
-LowGfx.btnResetKeys.BackgroundColor3 = C.bar
+LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 12, 1004, 264, 34, resetKeybindsToDefault)
+LowGfx.btnResetKeys.BackgroundColor3 = Color3.fromRGB(32, 38, 56)
+LowGfx.btnResetKeys.ZIndex = 2
+new("Frame", { Position = UDim2.fromOffset(0, 1054), Size = UDim2.fromOffset(1, 14), BackgroundTransparency = 1, BorderSizePixel = 0 }, left)
 
 
 
