@@ -1047,7 +1047,7 @@ LowGfx.OrigEnv = nil
 function LowGfx.captureOrigEnv()
     if LowGfx.OrigEnv then return end
     local snap = { Lighting = {}, Terrain = {}, Rendering = {}, Children = {} }
-    for _, prop in ipairs({ "GlobalShadows", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "Brightness", "ExposureCompensation", "FogEnd", "FogStart" }) do
+    for _, prop in ipairs({ "GlobalShadows", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "Brightness", "ExposureCompensation", "FogEnd", "FogStart", "Ambient", "OutdoorAmbient", "ColorShift_Top", "ColorShift_Bottom", "ShadowSoftness" }) do
         if State.graySky and LowGfx.GrayLightOrig and LowGfx.GrayLightOrig[prop] ~= nil then
             snap.Lighting[prop] = LowGfx.GrayLightOrig[prop]
         else
@@ -1097,7 +1097,7 @@ function LowGfx.captureOrigEnv()
     LowGfx.OrigEnv = snap
 end
 
-function LowGfx.restoreOrigEnv()
+function LowGfx.restoreOrigEnv(keepOrig)
     local snap = LowGfx.OrigEnv
     if not snap then return end
     for prop, v in pairs(snap.Lighting) do
@@ -1127,7 +1127,7 @@ function LowGfx.restoreOrigEnv()
             end
         end
     end
-    LowGfx.OrigEnv = nil
+    if not keepOrig then LowGfx.OrigEnv = nil end
 end
 
 function LowGfx.restoreEnvModsNow()
@@ -1898,31 +1898,23 @@ local function applyLowBoostObj(obj)
     local cls = obj.ClassName
     if FAST_PARTICLE_CLS[cls] then
         if isShaderObject(obj) then return end
-        if Boost.origParticles[obj] == nil then
-            Boost.origParticles[obj] = { Enabled = obj.Enabled }
-        end
-        if obj.Enabled then obj.Enabled = false end
+        if obj.Enabled then setProp(obj, "Enabled", false) end
         return
     elseif cls == "Explosion" then
-        if Boost.origParticles[obj] == nil then
-            Boost.origParticles[obj] = { Visible = obj.Visible }
-        end
-        if obj.Visible then obj.Visible = false end
+        if obj.Visible then setProp(obj, "Visible", false) end
         return
     elseif cls == "Highlight" then
         if not isHakiEffect(obj) and not isCharacterDesc(obj) then mutePostFxLow(obj) end
         return
     elseif isWaterPart(obj) then
-        if not Boost.origWaterParts[obj] then
-            Boost.origWaterParts[obj] = { Transparency = obj.Transparency, Reflectance = obj.Reflectance, CastShadow = obj.CastShadow }
-        end
-        obj.Transparency = 1
-        obj.Reflectance = 0
-        obj.CastShadow = false
+        setProp(obj, "Transparency", 1)
+        setProp(obj, "Reflectance", 0)
+        setProp(obj, "CastShadow", false)
     end
 end
 
 local function applyLowBoostEnv()
+    if LowGfx.captureOrigEnv then pcall(LowGfx.captureOrigEnv) end
     if Boost.origShadowSoft == nil then
         local ok, v = pcall(function() return Lighting.ShadowSoftness end)
         if ok then Boost.origShadowSoft = v end
@@ -2063,8 +2055,8 @@ applyLowEnv = function()
     setProp(Lighting, "EnvironmentSpecularScale", 0)
     if not State.graySky and not State.fullBright then
         pcall(function()
-            if Lighting.Brightness > 0.75 then setProp(Lighting, "Brightness", 0.75) end
-            if Lighting.ExposureCompensation > -0.35 then setProp(Lighting, "ExposureCompensation", -0.35) end
+            if Lighting.Brightness > 1.25 then setProp(Lighting, "Brightness", 1.25) end
+            if Lighting.ExposureCompensation > 0 then setProp(Lighting, "ExposureCompensation", 0) end
         end)
     end
     if State.noFog then
@@ -2545,7 +2537,14 @@ local function reduce(inst)
         if m and m ~= lc and m ~= cachedChar and Players:GetPlayerFromCharacter(m) ~= LocalPlayer then
             Done[inst] = true
             State.stripped = State.stripped + 1
-            setProp(inst, "Parent", nil)
+            for _, d in ipairs(inst:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    if d.Transparency < 1 then setProp(d, "Transparency", 1) end
+                    if d.CastShadow then setProp(d, "CastShadow", false) end
+                elseif d:IsA("Decal") or d:IsA("Texture") then
+                    if d.Transparency < 1 then setProp(d, "Transparency", 1) end
+                end
+            end
         end
         return
     end
@@ -3189,8 +3188,8 @@ local function startLow()
                         cSet[inst] = true
                         cArr[#cArr + 1] = inst
                     end
-                    pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
+                    pcall(applyLowBoostObj, inst)
                 end
                 if i % 1500 == 0 then
                     State.pending = math.max(0, total - i)
@@ -3205,8 +3204,8 @@ local function startLow()
                 if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
                 local inst = cArr[i]
                 if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
-                    pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
+                    pcall(applyLowBoostObj, inst)
                 end
                 if i % 3000 == 0 then
                     task.wait()
@@ -3261,7 +3260,7 @@ local function stopLow(immediate)
             if not alive or tok ~= LowGfx.runToken then return end
             pcall(restoreLowBoost)
             pcall(LowGfx.restoreEnvModsNow)
-            pcall(LowGfx.restoreOrigEnv)
+            pcall(LowGfx.restoreOrigEnv, true)
             local pendingList, pN = {}, 0
             local seen = setmetatable({}, { __mode = "k" })
             for obj, props in pairs(Mods) do
@@ -3315,7 +3314,20 @@ local function stopLow(immediate)
                 end
             end
             if not alive or tok ~= LowGfx.runToken then return end
-            pcall(LowGfx.restoreOrigEnv)
+            pcall(restoreLowBoost)
+            local savedSnap = LowGfx.OrigEnv
+            pcall(LowGfx.restoreOrigEnv, false)
+            if savedSnap and savedSnap.Lighting then
+                pcall(function()
+                    if savedSnap.Lighting.EnvironmentDiffuseScale ~= nil then Lighting.EnvironmentDiffuseScale = savedSnap.Lighting.EnvironmentDiffuseScale end
+                    if savedSnap.Lighting.EnvironmentSpecularScale ~= nil then Lighting.EnvironmentSpecularScale = savedSnap.Lighting.EnvironmentSpecularScale end
+                    if savedSnap.Lighting.Brightness ~= nil then Lighting.Brightness = savedSnap.Lighting.Brightness end
+                    if savedSnap.Lighting.ExposureCompensation ~= nil then Lighting.ExposureCompensation = savedSnap.Lighting.ExposureCompensation end
+                    if savedSnap.Lighting.Ambient ~= nil then Lighting.Ambient = savedSnap.Lighting.Ambient end
+                    if savedSnap.Lighting.OutdoorAmbient ~= nil then Lighting.OutdoorAmbient = savedSnap.Lighting.OutdoorAmbient end
+                    if savedSnap.Lighting.GlobalShadows ~= nil then Lighting.GlobalShadows = savedSnap.Lighting.GlobalShadows end
+                end)
+            end
             pcall(restoreRobloxGfxLevel)
             if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
         end)
@@ -3887,11 +3899,11 @@ local function makeSwitch(text, x, y, w, h, fn)
     local th = (w >= 200) and 20 or 18
     local ks = th - 4
     local lbl = new("TextLabel", {
-        Position = UDim2.fromOffset(8, 0),
-        Size = UDim2.new(1, -(tw + 16), 1, 0),
+        Position = UDim2.fromOffset(7, 0),
+        Size = UDim2.new(1, -(tw + 12), 1, 0),
         BackgroundTransparency = 1,
         Font = LowGfx.FONT,
-        TextSize = (w >= 200) and 14 or 12.5,
+        TextSize = (w >= 200) and 13.5 or 11.2,
         TextColor3 = C.text,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -5203,9 +5215,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     local function setBg(obj, bg)
         if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
     end
-    setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống (" .. CONFIG.KEYS.Toggle.Name .. ")")
+    setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống")
     setTxt(LowGfx.btnHide, (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")")
-    setSwitch(LowGfx.btnRender, State.render3d, "Render 3D (" .. CONFIG.KEYS.Render3D.Name .. ")")
+    setSwitch(LowGfx.btnRender, State.render3d, "3D (" .. CONFIG.KEYS.Render3D.Name .. ")")
     setSwitch(LowGfx.btnLow, State.lowGfx, "Giảm ĐH")
     setSwitch(LowGfx.btnGraySky, State.graySky, "Trời xám")
     setSwitch(LowGfx.btnAutoLoad, State.autoLoad, "Tự động bật")
