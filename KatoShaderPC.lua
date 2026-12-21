@@ -1990,31 +1990,28 @@ function Fx.dlss5Probe(fpsMin)
             scale = math.min(1, scale + 0.08)
         end
     end
-    local alpha = Fx.dlss5ProbedOnce and 0.18 or 1.0
-    local indoorJump = math.abs(indoor - (Fx.dlss5Indoor or 0))
-    local alphaIn = Fx.dlss5ProbedOnce and (indoorJump > 0.45 and 0.35 or 0.20) or 1.0
-    local sIndoor = (Fx.dlss5Indoor or 0) + (indoor - (Fx.dlss5Indoor or 0)) * alphaIn
-    local sWater = (Fx.aiWater or 0) + (aiWater - (Fx.aiWater or 0)) * alpha
-    local sBright = (Fx.aiBrightSurface or 0) + (aiBright - (Fx.aiBrightSurface or 0)) * alpha
-    local sFoliage = (Fx.aiFoliage or 0) + (aiFoliage - (Fx.aiFoliage or 0)) * alpha
-    local sRtBlocked = (Fx.rtSunBlocked or 0) + (rtBlocked - (Fx.rtSunBlocked or 0)) * alpha
-    local sAlt = (Fx.aiAltFactor or 0) + (altFactor - (Fx.aiAltFactor or 0)) * alpha
+    local sIndoor = indoor
+    local sWater = aiWater
+    local sBright = aiBright
+    local sFoliage = aiFoliage
+    local sRtBlocked = rtBlocked
+    local sAlt = altFactor
     local prev = Fx.dlss5Applied or {}
     local nowClock = os.clock()
-    local coolOk = (nowClock - (Fx.lastAiApplyAt or 0)) >= 0.6
+    local coolOk = (nowClock - (Fx.lastAiApplyAt or 0)) >= 0.08
     local changed = (not Fx.dlss5ProbedOnce)
         or (skillFlash ~= (prev.skillFlash or 0))
         or (submerged ~= (prev.submerged or 0))
         or (Fx.aiMapType ~= prev.mapType)
         or (coolOk and (
-            (math.abs(sIndoor - (prev.indoor or 0)) >= 0.10)
-            or (math.abs(scale - (prev.scale or 1)) >= 0.12)
-            or (math.abs(sWater - (prev.water or 0)) >= 0.14)
-            or (math.abs(sBright - (prev.bright or 0)) >= 0.14)
-            or (math.abs(sFoliage - (prev.foliage or 0)) >= 0.14)
-            or (math.abs(sRtBlocked - (prev.rtBlocked or 0)) >= 0.18)
-            or (math.abs(closeZoomVal - (prev.zoom or 0)) >= 0.20)
-            or (math.abs(sAlt - (prev.alt or 0)) >= 0.18)
+            (math.abs(sIndoor - (prev.indoor or 0)) >= 0.04)
+            or (math.abs(scale - (prev.scale or 1)) >= 0.06)
+            or (math.abs(sWater - (prev.water or 0)) >= 0.06)
+            or (math.abs(sBright - (prev.bright or 0)) >= 0.06)
+            or (math.abs(sFoliage - (prev.foliage or 0)) >= 0.06)
+            or (math.abs(sRtBlocked - (prev.rtBlocked or 0)) >= 0.08)
+            or (math.abs(closeZoomVal - (prev.zoom or 0)) >= 0.10)
+            or (math.abs(sAlt - (prev.alt or 0)) >= 0.08)
         ))
     Fx.dlss5ProbedOnce = true
     if changed then
@@ -4775,7 +4772,7 @@ local function aiClassifyGame(m)
     local sumExp = 0
     local probs = {}
     for k, v in pairs(scores) do
-        local e = math.exp(math.clamp(v - maxScore, -20, 0))
+        local e = math.exp(math.clamp((v - maxScore) / 1.35, -20, 0))
         probs[k] = e
         sumExp = sumExp + e
     end
@@ -4810,11 +4807,15 @@ local function applyAutoScanProfile(m, saveSnap)
     end
 
     local isNight = (m.clock < 6.0 or m.clock >= 18.5)
+    local realBest, realConf, probs = aiClassifyGame(m)
     local bestKey, confidence
     if m.forcedAiKey and m.forcedAiKey ~= "" then
-        bestKey, confidence = m.forcedAiKey, 100
+        bestKey = m.forcedAiKey
+        local rawP = (type(probs) == "table" and tonumber(probs[bestKey])) or 0
+        confidence = math.clamp(math.floor(rawP * 100 + 0.5), 1, 99)
     else
-        bestKey, confidence = aiClassifyGame(m)
+        bestKey = realBest
+        confidence = math.clamp(realConf or 50, 1, 99)
     end
     m.aiKey = bestKey
     m.aiConfidence = confidence
@@ -4831,6 +4832,25 @@ local function applyAutoScanProfile(m, saveSnap)
     local action = m.action or 0
     local survival = m.survival or 0
 
+    State.fxGoldenHour = false
+    State.fxCyberNeon = false
+    State.fxSoftCinema = false
+    State.fxCrispHDR = false
+    State.fxCinema4K = false
+    if bestKey == "neon_city" then
+        State.fxCyberNeon = true
+    elseif bestKey == "horror" then
+        State.fxSoftCinema = true
+    elseif bestKey == "fps" or bestKey == "action" or bestKey == "skill_rpg" then
+        State.fxCrispHDR = true
+    elseif m.clock >= 15.5 and m.clock <= 19.5 then
+        State.fxGoldenHour = true
+    else
+        State.fxCinema4K = true
+    end
+    State.dlss5 = true
+    State.dlss5AiAuto = true
+    State.dlss5Lighting = true
     -- Đặt mặc định các thông số sống động để mỗi chế độ đều có hồn và rõ nét
     c.bloomCap = 0.54
     c.nightBoost = 0.14
@@ -6218,7 +6238,7 @@ end, 10)
 
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
 
-Fx.UI.cardQuickTools = makeCard(rightPanel, 6, 146)
+Fx.UI.cardQuickTools = makeCard(rightPanel, 6, 168)
 makeCardHeader(Fx.UI.cardQuickTools, "TIỆN ÍCH NHANH", Color3.fromRGB(56, 189, 248))
 Fx.UI.compareOrigOn = false
 Fx.UI.slotSaveMode = false
@@ -6339,8 +6359,44 @@ Fx.UI.btnSlotSave = makeActionButton(Fx.UI.cardQuickTools, "Lưu", 154, 66, 46, 
     Fx.UI.btnSlotSave.Text = Fx.UI.slotSaveMode and "Chọn..." or "Lưu"
     if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = Fx.UI.slotSaveMode and "Bấm S1/S2/S3 để lưu" or "Đã hủy chế độ lưu" end
 end, 10)
-makeActionButton(Fx.UI.cardQuickTools, "Copy JSON", 10, 96, 190, 22, C.btnMuted, Fx.UI.actCopyCfg, 10)
-Fx.UI.quickStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 121), Size = UDim2.fromOffset(190, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "Sẵn sàng" }, Fx.UI.cardQuickTools)
+Fx.UI.actPasteCfg = function()
+    local raw = nil
+    if Fx.UI.pasteCfgBox and type(Fx.UI.pasteCfgBox.Text) == "string" and #Fx.UI.pasteCfgBox.Text > 2 then
+        raw = Fx.UI.pasteCfgBox.Text
+    elseif type(getclipboard) == "function" then
+        local okC, cb = pcall(getclipboard)
+        if okC and type(cb) == "string" and #cb > 2 then raw = cb end
+    end
+    if not raw then
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Chưa có JSON để dán" end
+        return
+    end
+    local okD, s = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not okD or type(s) ~= "table" then
+        if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "JSON không hợp lệ" end
+        return
+    end
+    if s.mode == "Combat" or s.mode == "Scenery" then State.mode = s.mode end
+    if type(s.future) == "boolean" then State.future = s.future end
+    if type(s.ultraFuture) == "boolean" then State.ultraFuture = s.ultraFuture end
+    State.fxGoldenHour = s.fxGoldenHour == true
+    State.fxCyberNeon = s.fxCyberNeon == true
+    State.fxSoftCinema = s.fxSoftCinema == true
+    State.fxCrispHDR = s.fxCrispHDR == true
+    State.fxCinema4K = s.fxCinema4K == true
+    if type(s.autoTone) == "string" then State.autoTone = s.autoTone end
+    if type(s.dlss5) == "boolean" then State.dlss5 = s.dlss5 end
+    if type(s.dlss5Preset) == "string" then State.dlss5Preset = s.dlss5Preset end
+    if Fx.UI.pasteCfgBox then Fx.UI.pasteCfgBox.Text = "" end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+    if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đã nhập JSON thành công" end
+end
+makeActionButton(Fx.UI.cardQuickTools, "Copy JSON", 10, 96, 92, 22, C.btnMuted, Fx.UI.actCopyCfg, 10)
+makeActionButton(Fx.UI.cardQuickTools, "Dán JSON", 108, 96, 92, 22, C.btnMuted, Fx.UI.actPasteCfg, 10)
+Fx.UI.pasteCfgBox = new("TextBox", { Position = UDim2.fromOffset(10, 122), Size = UDim2.fromOffset(190, 20), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT, TextSize = 9, TextColor3 = C.text, PlaceholderText = "Dán JSON (hoặc để trống đọc clipboard)", ClearTextOnFocus = false, Text = "" }, Fx.UI.cardQuickTools)
+new("UICorner", { CornerRadius = UDim.new(0, 5) }, Fx.UI.pasteCfgBox)
+Fx.UI.quickStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 145), Size = UDim2.fromOffset(190, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "Sẵn sàng" }, Fx.UI.cardQuickTools)
 
 Fx.UI.cardNotes = makeCard(scroll, 7, 0)
 Fx.cardNotesRef = Fx.UI.cardNotes
@@ -6378,6 +6434,7 @@ new("TextLabel", {
         '- Cấp 2: Thời gian thực',
         '- Khi quét ra cấp này ánh hoàng hôn sẽ chạy theo thời gian thực được đặt ở trong game và sẽ dựa vào game đó đặt giờ như nào để có thể hoạt động.',
         '- Lưu ý khi sài "ÁNH NẮNG ẤM/TRĂNG XANH TỎA": không bật cùng lúc cả 2 chế độ tránh bị ghi đè bầu trời lên nhau làm lỗi map, xấu map.',
+        '- Bản nâng cấp mới: Hoàng hôn tách riêng hoàn toàn khỏi Ánh nắng ấm; thêm preset Điện ảnh 4K Thực & nút Tắt lọc màu nhanh; AI Quét báo xác suất % thực tế (1–99%, không còn 100% ảo) và tự đồng bộ preset/DLSS 5 AI không đè đồ họa; thêm thẻ TIỆN ÍCH NHANH (Xem gốc, Chụp ảnh 5s, 3 slot S1/S2/S3, Copy/Dán JSON).',
         '- Thêm nút Mở khóa chuột (bảng phải): cơ chế hoạt động là tác động trực tiếp vào chuột để có thể chỉnh chế độ trong UI, khuyến khích sài chế độ này khi chơi game bị khóa cứng chuột (shiftlock) hoặc góc nhìn thứ nhất (góc nhìn của nhân vật).',
     }, "\n"),
 }, Fx.UI.cardNotes)
@@ -6995,6 +7052,10 @@ refreshUI = function()
     setSwitchVisual(Fx.UI.btnFxSoft, State.fxSoftCinema, Color3.fromRGB(251, 191, 36))
     setSwitchVisual(Fx.UI.btnFxHdr, State.fxCrispHDR, Color3.fromRGB(56, 189, 248))
     if Fx.UI.btnFxCinema4K then setSwitchVisual(Fx.UI.btnFxCinema4K, State.fxCinema4K, Color3.fromRGB(52, 211, 153)) end
+    if Fx.UI.btnCompareOrig then
+        if State.enabled and Fx.UI.compareOrigOn then Fx.UI.compareOrigOn = false end
+        Fx.UI.btnCompareOrig.Text = (not State.enabled and Fx.UI.compareOrigOn) and "Bật lại Shader" or "Xem gốc"
+    end
     setSwitchVisual(Fx.btnDlss5, State.dlss5, C.selStroke)
     Fx.btnDlss5Preset.Text = "Preset: " .. (State.dlss5Preset or "Default")
     Fx.btnDlss5Preset.BackgroundColor3 = State.dlss5 and C.sel or C.btnMuted
