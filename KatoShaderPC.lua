@@ -2973,7 +2973,7 @@ local main = new("Frame", {
     Name = "Main",
     Size = UDim2.fromOffset(MAIN_W, MAIN_H),
     Position = UDim2.fromOffset(74, 42),
-    BackgroundColor3 = C.bg,
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
     BackgroundTransparency = 0.05,
     BorderSizePixel = 0,
     Active = true,
@@ -2999,6 +2999,7 @@ new("UIGradient", {
     Rotation = 135,
 }, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
+Fx.UI = Fx.UI or {}
 Fx.UI.ts = game:GetService("TweenService")
 Fx.UI.twQuick = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 Fx.UI.twSwitch = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -3016,7 +3017,7 @@ new("UIGradient", {
 local titleBar = new("Frame", {
     Name = "TitleBar",
     Size = UDim2.new(1, 0, 0, 50),
-    BackgroundColor3 = Color3.fromRGB(13, 18, 28),
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
     BackgroundTransparency = 0.06,
     BorderSizePixel = 0,
     ZIndex = 3,
@@ -3115,7 +3116,7 @@ local sidebar = new("Frame", {
     Name = "Sidebar",
     Position = UDim2.fromOffset(12, 62),
     Size = UDim2.fromOffset(156, MAIN_H - 74),
-    BackgroundColor3 = C.surface,
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
     BackgroundTransparency = 0.08,
     BorderSizePixel = 0,
 }, main)
@@ -3235,7 +3236,7 @@ local function makeCard(parent, order, height)
     local f = new("Frame", {
         LayoutOrder = order,
         Size = UDim2.new(1, 0, 0, height),
-        BackgroundColor3 = C.card,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BackgroundTransparency = 0.05,
         BorderSizePixel = 0,
     }, parent)
