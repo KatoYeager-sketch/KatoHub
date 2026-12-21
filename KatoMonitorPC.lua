@@ -3690,7 +3690,29 @@ local main = new("Frame", {
     BackgroundColor3 = Color3.fromRGB(10, 12, 19), BackgroundTransparency = 0.04, BorderSizePixel = 0, Active = true,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 18) }, main)
-new("UIStroke", { Color = Color3.fromRGB(82, 120, 204), Thickness = 1.25, Transparency = 0.28 }, main)
+do
+    local ledStroke = new("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255),
+        Thickness = 2.0,
+        Transparency = 0.08,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, main)
+    local ledGrad = new("UIGradient", {
+        Rotation = 0,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.00, Color3.fromRGB(34, 211, 238)),
+            ColorSequenceKeypoint.new(0.33, Color3.fromRGB(59, 130, 246)),
+            ColorSequenceKeypoint.new(0.66, Color3.fromRGB(168, 85, 247)),
+            ColorSequenceKeypoint.new(1.00, Color3.fromRGB(34, 211, 238)),
+        }),
+    }, ledStroke)
+    local ledAngle = 0
+    track(RunService.RenderStepped:Connect(function(dt)
+        if not alive or not main.Parent or not main.Visible then return end
+        ledAngle = (ledAngle + dt * 95) % 360
+        ledGrad.Rotation = ledAngle
+    end))
+end
 new("UIGradient", {
     Rotation = 135,
     Color = ColorSequence.new({
@@ -3708,13 +3730,23 @@ local topAccent = new("Frame", {
     ZIndex = 10,
 }, main)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, topAccent)
-new("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 211, 238)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(59, 130, 246)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 85, 247)),
-    }),
-}, topAccent)
+do
+    local topGrad = new("UIGradient", {
+        Offset = Vector2.new(-0.3, 0),
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.00, Color3.fromRGB(34, 211, 238)),
+            ColorSequenceKeypoint.new(0.33, Color3.fromRGB(59, 130, 246)),
+            ColorSequenceKeypoint.new(0.66, Color3.fromRGB(168, 85, 247)),
+            ColorSequenceKeypoint.new(1.00, Color3.fromRGB(34, 211, 238)),
+        }),
+    }, topAccent)
+    local topPhase = 0
+    track(RunService.RenderStepped:Connect(function(dt)
+        if not alive or not main.Parent or not main.Visible then return end
+        topPhase = (topPhase + dt * 0.65) % 2
+        topGrad.Offset = Vector2.new(topPhase - 1, 0)
+    end))
+end
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("TextButton", {
@@ -3801,7 +3833,7 @@ local function column(x, w, isCard)
     }, main)
     if isCard then
         new("UICorner", { CornerRadius = UDim.new(0, 12) }, sf)
-        new("UIStroke", { Color = Color3.fromRGB(52, 66, 98), Thickness = 1, Transparency = 0.3 }, sf)
+        new("UIStroke", { Color = Color3.fromRGB(96, 134, 212), Thickness = 1.25, Transparency = 0.28 }, sf)
         new("UIPadding", {
             PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
             PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
@@ -4472,12 +4504,13 @@ do
     local function mkCardBg(y, h)
         local f = new("Frame", {
             Position = UDim2.fromOffset(-2, y), Size = UDim2.fromOffset(292, h),
-            BackgroundColor3 = Color3.fromRGB(17, 22, 35), BackgroundTransparency = 0.35,
+            BackgroundColor3 = Color3.fromRGB(22, 28, 44), BackgroundTransparency = 0.08,
             BorderSizePixel = 0, ZIndex = 0,
         }, left)
         new("UICorner", { CornerRadius = UDim.new(0, 12) }, f)
-        new("UIStroke", { Color = Color3.fromRGB(62, 82, 126), Thickness = 1, Transparency = 0.55 }, f)
+        new("UIStroke", { Color = Color3.fromRGB(96, 134, 212), Thickness = 1.25, Transparency = 0.28 }, f)
     end
+    mkCardBg(-2, 294)
     mkCardBg(296, 146)
     mkCardBg(446, 124)
     mkCardBg(618, 62)
