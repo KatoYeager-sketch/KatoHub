@@ -9,8 +9,9 @@ local CONFIG = {
         Hide    = Enum.KeyCode.PageDown,
         Scenery = Enum.KeyCode.K,
         Lock    = Enum.KeyCode.L,
-        Future  = Enum.KeyCode.M,
-        Reset   = Enum.KeyCode.U,
+        Future      = Enum.KeyCode.M,
+        Reset       = Enum.KeyCode.U,
+        UnlockMouse = Enum.KeyCode.F4,
     },
     SKILL_RADIUS = 85,
     LIGHT_CAP = 0.65,
@@ -5995,7 +5996,7 @@ for idx, val in ipairs(CONFIG.FPS_PRESETS) do
     Fx.UI.fpsPresetButtons[idx] = b
 end
 
-Fx.UI.cardRobloxGfx = makeCard(rightPanel, 2, 104)
+Fx.UI.cardRobloxGfx = makeCard(rightPanel, 3, 104)
 new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = Color3.fromRGB(96, 165, 250), BorderSizePixel = 0 }, Fx.UI.cardRobloxGfx)
 new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐỒ HỌA ROBLOX" }, Fx.UI.cardRobloxGfx)
 
@@ -6017,7 +6018,7 @@ makeActionButton(Fx.UI.cardRobloxGfx, "+", 168, 66, 32, 28, C.btn, function()
     if refreshUI then pcall(refreshUI) end
 end, 15)
 
-Fx.UI.cardUiSize = makeCard(rightPanel, 3, 72)
+Fx.UI.cardUiSize = makeCard(rightPanel, 4, 72)
 new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = C.gold, BorderSizePixel = 0 }, Fx.UI.cardUiSize)
 new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, Text = "KÍCH THƯỚC GIAO DIỆN" }, Fx.UI.cardUiSize)
 
@@ -6040,8 +6041,9 @@ Fx.UI.DEFAULT_KEYS = {
     Hide    = Enum.KeyCode.PageDown,
     Scenery = Enum.KeyCode.K,
     Lock    = Enum.KeyCode.L,
-    Future  = Enum.KeyCode.M,
-    Reset   = Enum.KeyCode.U,
+    Future      = Enum.KeyCode.M,
+    Reset       = Enum.KeyCode.U,
+    UnlockMouse = Enum.KeyCode.F4,
 }
 Fx.UI.shortKeyName = function(kc)
     if not kc then return "?" end
@@ -6059,16 +6061,18 @@ end
 
 Fx.UI.rebindingKey = nil
 Fx.UI.hkBtns = {}
-Fx.UI.cardMouseUnlock = makeCard(rightPanel, 4, 78)
+Fx.UI.cardMouseUnlock = makeCard(rightPanel, 2, 78)
+Fx.UI.cardMouseUnlock.Visible = true
 makeCardHeader(Fx.UI.cardMouseUnlock, "ĐIỀU KHIỂN CHUỘT", C.selStroke)
 Fx.UI.actToggleMouseUnlock = function()
     State.unlockMouse = not (State.unlockMouse == true)
     if Fx.UI.syncShiftLockPassthrough then pcall(Fx.UI.syncShiftLockPassthrough) end
     if refreshUI then pcall(refreshUI) end
 end
-Fx.UI.btnMouseUnlock = makeSwitchRow(Fx.UI.cardMouseUnlock, "Mở khóa chuột", 10, 36, 190, 32, Fx.UI.actToggleMouseUnlock, 11)
+Fx.UI.btnMouseUnlock = makeSwitchRow(Fx.UI.cardMouseUnlock, "Mở khóa chuột (" .. Fx.UI.shortKeyName(CONFIG.KEYS.UnlockMouse) .. ")", 10, 36, 190, 32, Fx.UI.actToggleMouseUnlock, 11)
+Fx.UI.btnMouseUnlock.Visible = true
 
-Fx.UI.cardHotkeys = makeCard(rightPanel, 5, 212)
+Fx.UI.cardHotkeys = makeCard(rightPanel, 5, 232)
 makeCardHeader(Fx.UI.cardHotkeys, "ĐỔI PHÍM TẮT", Color3.fromRGB(167, 139, 250))
 Fx.UI.hkDefs = {
     { key = "Toggle", label = "Bật / Tắt" },
@@ -6078,6 +6082,7 @@ Fx.UI.hkDefs = {
     { key = "Future", label = "Future Light" },
     { key = "Hide", label = "Ẩn / Hiện UI" },
     { key = "Reset", label = "Reset cài đặt" },
+    { key = "UnlockMouse", label = "Mở khóa chuột" },
 }
 for idx, hk in ipairs(Fx.UI.hkDefs) do
     local hy = 34 + (idx - 1) * 20
@@ -6105,6 +6110,7 @@ Fx.UI.saveKeybinds = function()
         Lock = CONFIG.KEYS.Lock.Name,
         Future = CONFIG.KEYS.Future.Name,
         Reset = CONFIG.KEYS.Reset.Name,
+        UnlockMouse = CONFIG.KEYS.UnlockMouse.Name,
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
@@ -6142,7 +6148,7 @@ Fx.UI.loadKeybinds = function()
     end
 end
 
-makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 178, 190, 24, C.btnMuted, function()
+makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 198, 190, 24, C.btnMuted, function()
     Fx.UI.rebindingKey = nil
     for k, v in pairs(Fx.UI.DEFAULT_KEYS) do CONFIG.KEYS[k] = v end
     pcall(Fx.UI.saveKeybinds)
@@ -6513,6 +6519,8 @@ track(UserInputService.InputBegan:Connect(function(input)
         actFuture()
     elseif k == CONFIG.KEYS.Reset then
         actReset()
+    elseif k == CONFIG.KEYS.UnlockMouse then
+        if Fx.UI.actToggleMouseUnlock then Fx.UI.actToggleMouseUnlock() end
     end
 end))
 
@@ -6781,7 +6789,13 @@ refreshUI = function()
     Fx.UI.btnBlueMoonFixed.Visible = true
     setSwitchVisual(Fx.UI.btnWarmSunFixed, curF.warmSunFixed, C.resetStroke)
     setSwitchVisual(Fx.UI.btnBlueMoonFixed, curF.blueMoonFixed, C.selStroke)
-    if Fx.UI.btnMouseUnlock then setSwitchVisual(Fx.UI.btnMouseUnlock, State.unlockMouse == true, C.selStroke) end
+    if Fx.UI.btnMouseUnlock then
+        Fx.UI.cardMouseUnlock.Visible = true
+        Fx.UI.btnMouseUnlock.Visible = true
+        local ml = Fx.UI.btnMouseUnlock:FindFirstChild("Label")
+        if ml then ml.Text = "Mở khóa chuột (" .. Fx.UI.shortKeyName(CONFIG.KEYS.UnlockMouse) .. ")" end
+        setSwitchVisual(Fx.UI.btnMouseUnlock, State.unlockMouse == true, C.selStroke)
+    end
     setSwitchVisual(Fx.UI.btnFuture, State.future, C.onSolid)
     if Fx.UI.btnUltraFuture then setSwitchVisual(Fx.UI.btnUltraFuture, State.ultraFuture, Color3.fromRGB(244, 114, 182)) end
     setSwitchVisual(Fx.UI.btnFxGolden, State.fxGoldenHour, C.resetStroke)
