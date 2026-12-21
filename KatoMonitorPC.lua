@@ -797,7 +797,8 @@ local function setProp(obj, name, value, sc)
 end
 
 local function restoreOneMod(obj, props)
-    if not obj or type(props) ~= "table" then return end
+    if not obj or type(props) ~= "table" then return true end
+    local allOk = true
     local pRec = props.Parent
     if pRec then
         if pRec.orig then
@@ -805,19 +806,29 @@ local function restoreOneMod(obj, props)
             if not okDir then
                 writeProp(obj, "Parent", pRec.orig, pRec.hidden)
             end
+            local okCheck, curP = pcall(function() return obj.Parent end)
+            if okCheck and curP == pRec.orig then
+                DetachedMods[obj] = nil
+            else
+                allOk = false
+            end
+        else
+            DetachedMods[obj] = nil
         end
-        DetachedMods[obj] = nil
     end
     for name, rec in pairs(props) do
         if name ~= "Parent" then
-            if name == "TextureID" or name == "TextureId" or name == "Material" or name == "MaterialVariant" or name == "LevelOfDetail" then
+            if name == "TextureID" or name == "TextureId" or name == "Material" or name == "MaterialVariant" or name == "LevelOfDetail" or name == "RenderFidelity" or name == "Transparency" or name == "Reflectance" or name == "CastShadow" then
                 local okDirect = pcall(function() obj[name] = rec.orig end)
-                if not okDirect then writeProp(obj, name, rec.orig, rec.hidden) end
+                if not okDirect then
+                    writeProp(obj, name, rec.orig, rec.hidden)
+                end
             else
                 writeProp(obj, name, rec.orig, rec.hidden)
             end
         end
     end
+    return allOk
 end
 
 local function restoreAllMods(immediate)
@@ -2997,8 +3008,8 @@ local function onAdded(inst)
             if State.plasticSkills then
                 local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), 8)
                 if burst then
-                    pcall(LowGfx.rawSet, inst, "Rate", r)
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    setProp(inst, "Rate", r)
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
                 else
                     setProp(inst, "Rate", r)
                     if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
@@ -3009,8 +3020,8 @@ local function onAdded(inst)
                 local cap = burst and 10 or 18
                 local r = math.min(math.max(inst.Rate * 0.45, math.min(inst.Rate, 2)), cap)
                 if burst then
-                    pcall(LowGfx.rawSet, inst, "Rate", r)
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    setProp(inst, "Rate", r)
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
                 else
                     setProp(inst, "Rate", r)
                     if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
@@ -3021,7 +3032,7 @@ local function onAdded(inst)
             local burst = LowGfx.addedBurstCount > 6
             if State.plasticSkills then
                 if burst then
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
                 else
                     if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
                     setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.5))
@@ -3029,7 +3040,7 @@ local function onAdded(inst)
                 end
             else
                 if burst then
-                    if inst.Brightness > 0.5 then pcall(LowGfx.rawSet, inst, "Brightness", 0.5) end
+                    if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
                 else
                     if inst.Brightness > 0.5 then setProp(inst, "Brightness", 0.5) end
                     setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
@@ -3126,6 +3137,18 @@ local function startLow()
     if LowGfx.active then return end
     LowGfx.restoring = false
     LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail = {}, 1, 0
+    for rObj, rProps in pairs(LowGfx.Restoring) do
+        if rObj and type(rProps) == "table" then
+            local mProps = Mods[rObj]
+            if not mProps then
+                Mods[rObj] = rProps
+            else
+                for pName, pRec in pairs(rProps) do
+                    if not mProps[pName] then mProps[pName] = pRec end
+                end
+            end
+        end
+    end
     LowGfx.Restoring = setmetatable({}, { __mode = "k" })
     Done = setmetatable({}, { __mode = "k" })
     Counted = setmetatable({}, { __mode = "k" })
@@ -3136,10 +3159,9 @@ local function startLow()
     LowGfx.settleUntil = 0
     LowGfx.loadDeadline = 0
     clearQueue()
-    pcall(applyLowEnv)
-    if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
     local function runInstantPass()
         if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
+        pcall(applyLowEnv)
         for _, ch in ipairs(Lighting:GetChildren()) do
             pcall(muteLightingChild, ch)
         end
@@ -3170,7 +3192,7 @@ local function startLow()
                     pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
                 end
-                if i % 5000 == 0 then
+                if i % 1500 == 0 then
                     State.pending = math.max(0, total - i)
                     task.wait()
                 end
@@ -3186,7 +3208,7 @@ local function startLow()
                     pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
                 end
-                if i % 10000 == 0 then
+                if i % 3000 == 0 then
                     task.wait()
                 end
             end
@@ -3223,49 +3245,81 @@ local function stopLow(immediate)
     end
     LowGfx.gfxApplyToken = (LowGfx.gfxApplyToken or 0) + 1
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
-    pcall(restoreLowBoost)
-    pcall(LowGfx.restoreEnvModsNow)
-    pcall(LowGfx.restoreOrigEnv)
     if immediate then
+        pcall(restoreLowBoost)
+        pcall(LowGfx.restoreEnvModsNow)
+        pcall(LowGfx.restoreOrigEnv)
         restoreAllMods(true)
+        pcall(restoreRobloxGfxLevel)
+        if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
     else
-        local pendingList, pN = {}, 0
-        for obj, props in pairs(Mods) do
-            if obj and props then
-                pN = pN + 1
-                pendingList[pN] = { obj, props }
-            end
-        end
-        for obj, props in pairs(LowGfx.Restoring) do
-            if obj and props and not Mods[obj] then
-                pN = pN + 1
-                pendingList[pN] = { obj, props }
-            end
-        end
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
         Missing = setmetatable({}, { __mode = "k" })
         Done = setmetatable({}, { __mode = "k" })
         Counted = setmetatable({}, { __mode = "k" })
-        if pN > 0 then
-            task.spawn(function()
-                for i = 1, pN do
-                    if not alive or tok ~= LowGfx.runToken then return end
-                    local rec = pendingList[i]
-                    if rec and rec[1] and rec[2] then
-                        pcall(restoreOneMod, rec[1], rec[2])
+        task.spawn(function()
+            if not alive or tok ~= LowGfx.runToken then return end
+            pcall(restoreLowBoost)
+            pcall(LowGfx.restoreEnvModsNow)
+            pcall(LowGfx.restoreOrigEnv)
+            local pendingList, pN = {}, 0
+            local seen = setmetatable({}, { __mode = "k" })
+            for obj, props in pairs(Mods) do
+                if obj and props and not seen[obj] then
+                    seen[obj] = true
+                    pN = pN + 1
+                    pendingList[pN] = { obj, props }
+                end
+            end
+            for obj, props in pairs(LowGfx.Restoring) do
+                if obj and props and not seen[obj] then
+                    seen[obj] = true
+                    pN = pN + 1
+                    pendingList[pN] = { obj, props }
+                end
+            end
+            local failedList, fN = {}, 0
+            for i = 1, pN do
+                if not alive or tok ~= LowGfx.runToken then return end
+                local rec = pendingList[i]
+                if rec and rec[1] and rec[2] then
+                    local okR, restored = pcall(restoreOneMod, rec[1], rec[2])
+                    if okR and restored then
                         Mods[rec[1]] = nil
                         LowGfx.Restoring[rec[1]] = nil
-                        DetachedMods[rec[1]] = nil
+                    else
+                        LowGfx.Restoring[rec[1]] = rec[2]
+                        fN = fN + 1
+                        failedList[fN] = rec
                     end
-                    if i % 4000 == 0 then
+                end
+                if i % 350 == 0 then
+                    task.wait()
+                end
+            end
+            if fN > 0 and alive and tok == LowGfx.runToken then
+                task.wait(0.1)
+                for i = 1, fN do
+                    if not alive or tok ~= LowGfx.runToken then return end
+                    local rec = failedList[i]
+                    if rec and rec[1] and rec[2] then
+                        local okR, restored = pcall(restoreOneMod, rec[1], rec[2])
+                        if okR and restored then
+                            Mods[rec[1]] = nil
+                            LowGfx.Restoring[rec[1]] = nil
+                        end
+                    end
+                    if i % 350 == 0 then
                         task.wait()
                     end
                 end
-            end)
-        end
+            end
+            if not alive or tok ~= LowGfx.runToken then return end
+            pcall(LowGfx.restoreOrigEnv)
+            pcall(restoreRobloxGfxLevel)
+            if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
+        end)
     end
-    pcall(restoreRobloxGfxLevel)
-    if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
     State.gfxLevel = "AUTO"
     State.stripped, State.faint, State.parts = 0, 0, 0
 end
@@ -3277,13 +3331,13 @@ local function setLowGfx(on)
             if State.modeSettings[m] then State.modeSettings[m].lowGfx = State.lowGfx end
         end
     end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
     if State.lowGfx and State.enabled then
         startLow()
     else
         Clean.active = false
         stopLow(false)
     end
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
 LowGfx.setLowGfx = setLowGfx
@@ -3804,16 +3858,9 @@ local function setSwitch(b, isOn, labelText)
     local targetCol = on and C.on or Color3.fromRGB(68, 74, 94)
     local strokeCol = on and Color3.fromRGB(58, 178, 118) or Color3.fromRGB(52, 60, 82)
     local targetPos = on and UDim2.new(0, m.tw - m.ks - 2, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
-    local okTw = pcall(function()
-        _TweenSvc:Create(m.track, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
-        _TweenSvc:Create(m.knob, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
-        m.stroke.Color = strokeCol
-    end)
-    if not okTw then
-        m.track.BackgroundColor3 = targetCol
-        m.knob.Position = targetPos
-        m.stroke.Color = strokeCol
-    end
+    m.track.BackgroundColor3 = targetCol
+    m.knob.Position = targetPos
+    m.stroke.Color = strokeCol
 end
 
 
@@ -4354,21 +4401,21 @@ end
 
 LowGfx.btnToggle = makeSwitch("Hệ thống", 0, 0, 142, 38, LowGfx.actToggle)
 LowGfx.btnGfxLevel = makeButton("", 146, 0, 142, 38, LowGfx.toggleGfxDropdown)
-LowGfx.btnRender = makeSwitch("Render 3D", 0, 42, 112, 38, LowGfx.actRender)
-LowGfx.btnRenderDropArrow = makeButton("▼", 114, 42, 28, 38, function()
+LowGfx.btnRender = makeSwitch("Render 3D", 0, 126, 112, 38, LowGfx.actRender)
+LowGfx.btnRenderDropArrow = makeButton("▼", 114, 126, 28, 38, function()
     if LowGfx.renderThemeDrop then
         LowGfx.renderThemeDrop.Visible = not LowGfx.renderThemeDrop.Visible
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnLow = makeSwitch("Giảm ĐH", 146, 42, 142, 38, LowGfx.actLow)
-LowGfx.btnGraySky = makeSwitch("Bầu trời", 0, 84, 142, 38, LowGfx.actGraySky)
-LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
+LowGfx.btnLow = makeSwitch("Giảm ĐH", 146, 84, 142, 38, LowGfx.actLow)
+LowGfx.btnGraySky = makeSwitch("Trời xám", 0, 84, 142, 38, LowGfx.actGraySky)
+LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 252, 142, 38, saveSettings)
 LowGfx.btnSave.BackgroundColor3 = C.save
-LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 126, 288, 38, LowGfx.actAutoLoad)
-LowGfx.btnMode = makeButton("", 0, 168, 142, 38, LowGfx.actMode)
-LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, LowGfx.startModeScan)
-LowGfx.btnPlasticize = makeSwitch("Nhựa hóa chiêu thức", 0, 210, 288, 38, function()
+LowGfx.btnAutoLoad = makeSwitch("Tự động bật", 146, 210, 142, 38, LowGfx.actAutoLoad)
+LowGfx.btnMode = makeButton("", 0, 42, 142, 38, LowGfx.actMode)
+LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 146, 42, 142, 38, LowGfx.startModeScan)
+LowGfx.btnPlasticize = makeSwitch("Nhựa hóa", 146, 126, 142, 38, function()
     State.plasticSkills = not State.plasticSkills
     if LowGfx.active and State.enabled then
         if State.plasticSkills then
@@ -4379,7 +4426,7 @@ LowGfx.btnPlasticize = makeSwitch("Nhựa hóa chiêu thức", 0, 210, 288, 38, 
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnHide = makeButton("Ẩn UI", 0, 252, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
+LowGfx.btnHide = makeButton("Ẩn UI", 0, 686, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
 
 label(296, 20, "CHẾ ĐỘ FPS", C.dim)
 
@@ -4552,16 +4599,16 @@ end
 
 loadKeybinds()
 
-label(682, 20, "TỐI ƯU NÂNG CAO (TẦM NHÌN & FPS)", C.dim)
-LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 706, 142, 36, function()
+
+LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 168, 142, 38, function()
     setFullBright(not State.fullBright)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 706, 142, 36, function()
+LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 168, 142, 38, function()
     setNoFog(not State.noFog)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnBoostToggleAll = makeButton("Tắt hết", 0, 746, 288, 36, function()
+LowGfx.btnBoostToggleAll = makeButton("Tắt hết", 0, 252, 142, 38, function()
     local allOn = State.lowGfx and State.fullBright and State.noFog
     setAllBoost(not allOn)
 end)
@@ -4569,7 +4616,7 @@ LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
 
 LowGfx.renderThemeDrop = new("Frame", {
     Name = "RenderThemeDrop",
-    Position = UDim2.fromOffset(0, 82),
+    Position = UDim2.fromOffset(0, 166),
     Size = UDim2.fromOffset(142, 68),
     BackgroundColor3 = Color3.fromRGB(22, 26, 38),
     BorderSizePixel = 0,
@@ -4603,7 +4650,7 @@ local function mkThemeOpt(labelTxt, val, yOff)
 end
 LowGfx.optThemeBlack = mkThemeOpt("Đen (Tối)", "BLACK", 4)
 LowGfx.optThemeWhite = mkThemeOpt("Trắng (Sáng)", "WHITE", 36)
-LowGfx.btnMouseUnlock = makeSwitch("Mở khóa Chuột (theo UI)", 0, 786, 288, 34, function()
+LowGfx.btnMouseUnlock = makeSwitch("Mở chuột", 0, 210, 142, 38, function()
     setMouseUnlock(not State.unlockMouse)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
@@ -4639,7 +4686,7 @@ for idx, item in ipairs(Keybind.order) do
     end)
     Keybind.buttons[kid] = btn
 end
-LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 1060, 288, 32, resetKeybindsToDefault)
+LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 966, 288, 34, resetKeybindsToDefault)
 LowGfx.btnResetKeys.BackgroundColor3 = C.bar
 
 
@@ -5021,7 +5068,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.LayoutOrder = 2
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-            col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Fix lỗi giảm đồ họa ghi \"BẬT\" không giảm đồ họa, thêm cơ chế mới cho chế độ Render 3D, thêm nút bật hết/tắt hết có chức năng tắt hoặc bật cùng lúc tất cả chế độ trong 1 lần bấm (trừ Hệ thống, FPS, Render 3D), thêm nút mới chuột nút này sẽ có chức năng can thiệp vào chuột của người dùng khi dùng chơi game bị khóa cứng chuột (góc nhìn thứ nhất/shiftlock) khi bật sẽ hoạt động theo UI hiện UI chuột sẽ được can thiệp để chỉnh chế độ trong script khi ẩn UI sẽ trả lại chuột",
+            col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. "\n  - Fix lỗi khi \"BẬT\" giảm đồ họa nhưng lại không giảm\n  - Thêm chức năng mới cho Render 3D, giờ đây khi OFF Render 3D sẽ hiện các thông tin cần thiết (Ram, Ping, FPS, v.v)\n  - Thêm nút mới bật/tắt hết. Khi bấm nút sẽ bật tất cả chức năng trong 1 lần bấm và ngược lại (trừ Hệ thống, FPS, RAM, Render 3D)\n  - Thêm nút Mở khóa chuột, cơ chế hoạt động là tác động trực tiếp vào chuột để có thể chỉnh chế độ trong UI, khuyến khích sài chế độ này khi chơi game bị khóa cứng chuột (shiftlock) hoặc góc nhìn thứ nhất (góc nhìn của nhân vật)",
             col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
             col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
             col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
@@ -5051,7 +5098,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     setSwitch(LowGfx.btnRender, State.render3d, "Render 3D (" .. CONFIG.KEYS.Render3D.Name .. ")")
     setSwitch(LowGfx.btnLow, State.lowGfx, "Giảm ĐH")
     setSwitch(LowGfx.btnGraySky, State.graySky, "Trời xám")
-    setSwitch(LowGfx.btnAutoLoad, State.autoLoad, "Tự động bật (Auto Load)")
+    setSwitch(LowGfx.btnAutoLoad, State.autoLoad, "Tự động bật")
     setTxt(LowGfx.btnSave, savedFlash and "Đã lưu ✓" or "Lưu cài đặt")
     setBg(LowGfx.btnSave, savedFlash and C.on or C.save)
     local gfxStr = (State.gfxLevel == "AUTO") and "Auto" or ("Mức " .. tostring(State.gfxLevel) .. "/10")
@@ -5065,7 +5112,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
     setBg(LowGfx.btnScanMode, ModeScan.scanning and C.reset or C.btn)
     if LowGfx.btnPlasticize then
-        setSwitch(LowGfx.btnPlasticize, State.plasticSkills, "Nhựa hóa chiêu thức")
+        setSwitch(LowGfx.btnPlasticize, State.plasticSkills, "Nhựa hóa")
     end
     if LowGfx.btnFullBright then
         setSwitch(LowGfx.btnFullBright, State.fullBright, "Full Bright")
