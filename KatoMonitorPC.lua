@@ -1330,7 +1330,7 @@ end
 
 local function createOverlay3D()
     if Overlay3D.gui then return end
-    local og = Instance.ovNew("ScreenGui")
+    local og = Instance.new("ScreenGui")
     og.Name = "KatoMonitor3DOverlay"
     og.IgnoreGuiInset = true
     og.ResetOnSpawn = false
@@ -2910,6 +2910,10 @@ local function onAdded(inst)
     if not LowGfx.active then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
+    if LowGfx.cacheReady and LowGfx.cachedSet and not LowGfx.cachedSet[inst] then
+        LowGfx.cachedSet[inst] = true
+        LowGfx.cachedTargets[#LowGfx.cachedTargets + 1] = inst
+    end
     pcall(applyLowBoostObj, inst)
     local wasPooled = Done[inst] or Counted[inst]
     if wasPooled then
@@ -3115,18 +3119,43 @@ local function startLow()
                 end
             end
         end
-        local allDesc = workspace:GetDescendants()
-        local total = #allDesc
-        for i = 1, total do
-            if not alive or not LowGfx.active then return end
-            local inst = allDesc[i]
-            if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
-                pcall(applyLowBoostObj, inst)
-                pcall(reduce, inst)
+        if not LowGfx.cacheReady then
+            LowGfx.cachedTargets = setmetatable({}, { __mode = "v" })
+            LowGfx.cachedSet = setmetatable({}, { __mode = "k" })
+            local cArr = LowGfx.cachedTargets
+            local cSet = LowGfx.cachedSet
+            local allDesc = workspace:GetDescendants()
+            local total = #allDesc
+            for i = 1, total do
+                if not alive or not LowGfx.active then return end
+                local inst = allDesc[i]
+                if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
+                    if not cSet[inst] then
+                        cSet[inst] = true
+                        cArr[#cArr + 1] = inst
+                    end
+                    pcall(applyLowBoostObj, inst)
+                    pcall(reduce, inst)
+                end
+                if i % 5000 == 0 then
+                    State.pending = math.max(0, total - i)
+                    task.wait()
+                end
             end
-            if i % 5000 == 0 then
-                State.pending = math.max(0, total - i)
-                task.wait()
+            LowGfx.cacheReady = true
+        else
+            local cArr = LowGfx.cachedTargets
+            local total = #cArr
+            for i = 1, total do
+                if not alive or not LowGfx.active then return end
+                local inst = cArr[i]
+                if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
+                    pcall(applyLowBoostObj, inst)
+                    pcall(reduce, inst)
+                end
+                if i % 10000 == 0 then
+                    task.wait()
+                end
             end
         end
         if DeepScan then
@@ -3208,6 +3237,9 @@ local function destroy()
     alive = false
     if setMouseUnlock then pcall(setMouseUnlock, false) end
     if Overlay3D and Overlay3D.gui then pcall(function() Overlay3D.gui:Destroy() end) Overlay3D.gui = nil end
+    LowGfx.cacheReady = false
+    LowGfx.cachedTargets = nil
+    LowGfx.cachedSet = nil
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     table.clear(connections)
     Clean.active = false
@@ -4339,10 +4371,11 @@ LowGfx.btnNoFog = makeButton("Xóa sương mù: OFF", 146, 706, 142, 36, functio
     setNoFog(not State.noFog)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnBoostToggleAll = makeButton("Bật hết: OFF", 0, 746, 288, 36, function()
+LowGfx.btnBoostToggleAll = makeButton("Tắt hết", 0, 746, 288, 36, function()
     local allOn = State.lowGfx and State.fullBright and State.noFog
     setAllBoost(not allOn)
 end)
+LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
 
 LowGfx.renderThemeDrop = new("Frame", {
     Name = "RenderThemeDrop",
@@ -4798,7 +4831,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.LayoutOrder = 2
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-            col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Tối ưu FPS không bị drop sâu (giảm frame-time budget, gộp 1 deadline mỗi frame, không khóa FPS mặc định xuống 60 khi game chạy 120+ FPS, giảm lockPlastic); sửa lỗi Quét toàn game (tốc độ 400%, quét xong lập tức hiện Xong và tổng số mục đã quét, loại bỏ thời gian chờ, giữ FPS ổn định sau khi quét xong không giật lag); sửa lỗi Bầu trời xám khi OFF khôi phục toàn bộ bầu trời cũ; sửa lỗi Giảm đồ họa khi OFF trả lại hoàn toàn cài đặt gốc (Lighting, Terrain, PostEffect, QualityLevel, rec.orig); xóa bỏ bảng phụ; thêm ẩn UI hiện FPS, RAM, PING; bỏ thông báo nổi vượt ngưỡng RAM để tối ưu FPS; đảm bảo dưới 200 biến local cấp cao.",
+            col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Fix lỗi giảm đồ họa ghi \"BẬT\" không giảm đồ họa, thêm cơ chế mới cho chế độ Render 3D, thêm nút bật hết/tắt hết có chức năng tắt hoặc bật cùng lúc tất cả chế độ trong 1 lần bấm (trừ Hệ thống, FPS, Render 3D), thêm nút mới chuột nút này sẽ có chức năng can thiệp vào chuột của người dùng khi dùng chơi game bị khóa cứng chuột (góc nhìn thứ nhất/shiftlock) khi bật sẽ hoạt động theo UI hiện UI chuột sẽ được can thiệp để chỉnh chế độ trong script khi ẩn UI sẽ trả lại chuột",
             col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
             col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
             col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
@@ -4892,8 +4925,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
     if LowGfx.btnBoostToggleAll then
         local allOn = State.lowGfx and State.fullBright and State.noFog
-        setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết: ON" or "Bật hết: OFF")
-        setBg(LowGfx.btnBoostToggleAll, allOn and C.on or C.save)
+        setTxt(LowGfx.btnBoostToggleAll, allOn and "Bật hết" or "Tắt hết")
+        setBg(LowGfx.btnBoostToggleAll, allOn and C.on or C.off)
     end
     for mode, b in pairs(LowGfx.fpsButtons) do
         setBg(b, (State.fpsMode == mode) and C.sel or C.btn)
