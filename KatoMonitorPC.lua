@@ -1317,15 +1317,26 @@ local function fetchGameNameAsync()
     end)
 end
 
+local function ovNew(class, props, parent)
+    local inst = Instance.new(class)
+    if props then
+        for k, v in pairs(props) do
+            inst[k] = v
+        end
+    end
+    if parent then inst.Parent = parent end
+    return inst
+end
+
 local function createOverlay3D()
     if Overlay3D.gui then return end
-    local og = Instance.new("ScreenGui")
+    local og = Instance.ovNew("ScreenGui")
     og.Name = "KatoMonitor3DOverlay"
     og.IgnoreGuiInset = true
     og.ResetOnSpawn = false
-    og.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    og.DisplayOrder = 990
+        og.DisplayOrder = 990
     og.Enabled = false
+    og.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     pcall(function()
         local cg = game:GetService("CoreGui")
         og.Parent = (gethui and gethui()) or cg
@@ -1334,24 +1345,24 @@ local function createOverlay3D()
         og.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
     end
 
-    local bg = new("Frame", {
+    local bg = ovNew("Frame", {
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.fromRGB(0, 0, 0),
         BorderSizePixel = 0,
     }, og)
 
-    local card = new("Frame", {
+    local card = ovNew("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromOffset(700, 310),
         BackgroundColor3 = Color3.fromRGB(16, 18, 26),
         BorderSizePixel = 0,
     }, bg)
-    new("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
-    local stroke = new("UIStroke", { Color = Color3.fromRGB(58, 66, 88), Thickness = 1.5 }, card)
-    local scale = new("UIScale", { Scale = 1 }, card)
+    ovNew("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
+    local stroke = ovNew("UIStroke", { Color = Color3.fromRGB(58, 66, 88), Thickness = 1.5 }, card)
+    local scale = ovNew("UIScale", { Scale = 1 }, card)
 
-    local title = new("TextLabel", {
+    local title = ovNew("TextLabel", {
         Position = UDim2.fromOffset(24, 18),
         Size = UDim2.new(1, -48, 0, 28),
         BackgroundTransparency = 1,
@@ -1362,7 +1373,7 @@ local function createOverlay3D()
         Text = "KATO MONITOR  •  RENDER 3D OFF",
     }, card)
 
-    local divider = new("Frame", {
+    local divider = ovNew("Frame", {
         Position = UDim2.new(0.54, 0, 0, 62),
         Size = UDim2.new(0, 1, 0, 198),
         BackgroundColor3 = Color3.fromRGB(60, 68, 92),
@@ -1370,7 +1381,7 @@ local function createOverlay3D()
     }, card)
 
     local function mkRow(parent, x, y, w, text)
-        return new("TextLabel", {
+        return ovNew("TextLabel", {
             Position = UDim2.fromOffset(x, y),
             Size = UDim2.fromOffset(w, 34),
             BackgroundTransparency = 1,
@@ -1395,7 +1406,7 @@ local function createOverlay3D()
     Overlay3D.rightLabels.ram  = mkRow(card, 404, 150, 272, "RAM: 0 MB")
     Overlay3D.rightLabels.mode = mkRow(card, 404, 192, 272, "Chế độ: Combat")
 
-    local hint = new("TextLabel", {
+    local hint = ovNew("TextLabel", {
         Position = UDim2.new(0, 24, 1, -34),
         Size = UDim2.new(1, -48, 0, 22),
         BackgroundTransparency = 1,
@@ -3594,7 +3605,7 @@ LowGfx.ramAlertHud = nil
 
 function LowGfx.setHidden(v)
     State.uiHidden = v and true or false
-    if State.uiHidden and LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end
+    if State.uiHidden then if LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end if LowGfx.renderThemeDrop then LowGfx.renderThemeDrop.Visible = false end end
     main.Visible = not State.uiHidden
     if LowGfx.fpsHud then LowGfx.fpsHud.Visible = State.uiHidden end
     if LowGfx.syncMouseUnlock then pcall(LowGfx.syncMouseUnlock) end
@@ -4123,7 +4134,13 @@ end
 
 LowGfx.btnToggle = makeButton("", 0, 0, 142, 38, LowGfx.actToggle)
 LowGfx.btnGfxLevel = makeButton("", 146, 0, 142, 38, LowGfx.toggleGfxDropdown)
-LowGfx.btnRender = makeButton("", 0, 42, 142, 38, LowGfx.actRender)
+LowGfx.btnRender = makeButton("", 0, 42, 112, 38, LowGfx.actRender)
+LowGfx.btnRenderDropArrow = makeButton("▼", 114, 42, 28, 38, function()
+    if LowGfx.renderThemeDrop then
+        LowGfx.renderThemeDrop.Visible = not LowGfx.renderThemeDrop.Visible
+    end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
 LowGfx.btnLow = makeButton("", 146, 42, 142, 38, LowGfx.actLow)
 LowGfx.btnGraySky = makeButton("", 0, 84, 142, 38, LowGfx.actGraySky)
 LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
@@ -4327,13 +4344,43 @@ LowGfx.btnBoostToggleAll = makeButton("Bật hết: OFF", 0, 746, 288, 36, funct
     setAllBoost(not allOn)
 end)
 
-LowGfx.btnRenderTheme = makeButton("Màn 3D: Đen", 0, 786, 142, 34, function()
-    State.render3dTheme = (State.render3dTheme == "WHITE") and "BLACK" or "WHITE"
-    pcall(updateOverlay3DTheme)
-    pcall(updateOverlay3DData)
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
-LowGfx.btnMouseUnlock = makeButton("Mở khóa Chuột: OFF", 146, 786, 142, 34, function()
+LowGfx.renderThemeDrop = new("Frame", {
+    Name = "RenderThemeDrop",
+    Position = UDim2.fromOffset(0, 82),
+    Size = UDim2.fromOffset(142, 68),
+    BackgroundColor3 = Color3.fromRGB(22, 26, 38),
+    BorderSizePixel = 0,
+    Active = true,
+    Visible = false,
+    ZIndex = 65,
+}, left)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.renderThemeDrop)
+new("UIStroke", { Color = Color3.fromRGB(108, 126, 178), Thickness = 1.2 }, LowGfx.renderThemeDrop)
+local function mkThemeOpt(labelTxt, val, yOff)
+    local b = new("TextButton", {
+        Position = UDim2.fromOffset(4, yOff),
+        Size = UDim2.new(1, -8, 0, 28),
+        BackgroundColor3 = C.btn,
+        BorderSizePixel = 0,
+        Font = LowGfx.FONT,
+        TextSize = 14,
+        TextColor3 = C.text,
+        Text = labelTxt,
+        ZIndex = 66,
+    }, LowGfx.renderThemeDrop)
+    new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+    track(b.MouseButton1Click:Connect(function()
+        State.render3dTheme = val
+        LowGfx.renderThemeDrop.Visible = false
+        pcall(updateOverlay3DTheme)
+        pcall(updateOverlay3DData)
+        if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    end))
+    return b
+end
+LowGfx.optThemeBlack = mkThemeOpt("Đen (Tối)", "BLACK", 4)
+LowGfx.optThemeWhite = mkThemeOpt("Trắng (Sáng)", "WHITE", 36)
+LowGfx.btnMouseUnlock = makeButton("Mở khóa Chuột: OFF", 0, 786, 288, 34, function()
     setMouseUnlock(not State.unlockMouse)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
@@ -4823,9 +4870,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             setBg(btn, C.btn)
         end
     end
-    if LowGfx.btnRenderTheme then
-        setTxt(LowGfx.btnRenderTheme, "Màn 3D: " .. (State.render3dTheme == "WHITE" and "Trắng" or "Đen"))
-        setBg(LowGfx.btnRenderTheme, State.render3dTheme == "WHITE" and C.sel or C.btn)
+    if LowGfx.btnRenderDropArrow then
+        local dropOpen = LowGfx.renderThemeDrop and LowGfx.renderThemeDrop.Visible
+        setTxt(LowGfx.btnRenderDropArrow, dropOpen and "▲" or "▼")
+        setBg(LowGfx.btnRenderDropArrow, State.render3dTheme == "WHITE" and C.sel or C.btn)
+        if LowGfx.optThemeBlack then setBg(LowGfx.optThemeBlack, State.render3dTheme == "BLACK" and C.sel or C.btn) end
+        if LowGfx.optThemeWhite then setBg(LowGfx.optThemeWhite, State.render3dTheme == "WHITE" and C.sel or C.btn) end
     end
     if LowGfx.btnMouseUnlock then
         local muKey = CONFIG.KEYS.UnlockMouse and CONFIG.KEYS.UnlockMouse.Name or "F4"
