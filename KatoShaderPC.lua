@@ -23,6 +23,7 @@ local CONFIG = {
     SAVE_FILE = "KatoShader_Config.json",
     KEYS_SAVE_FILE = "KatoShader_Keybinds.json",
     SCRIPT_FILE = "KatoShaderPC.lua",
+    RAW_URL = "https://raw.githubusercontent.com/KatoYeager-sketch/KatoHub/refs/heads/master/KatoShaderPC.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
 }
@@ -1124,7 +1125,7 @@ local function applyAll(fromUserAction)
             local nvC = f.nightVision and (nightFactor * 0.06) or 0
             local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.44 + d5Indoor * 0.16)) or 0)
             local fullRefBoost = (State.dlss5 and State.dlss5FullReflect) and 0.28 or 0
-            put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC + 0.10 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0.22, 1))
+            put(Lighting, "EnvironmentDiffuseScale", math.clamp((p.envDiff - nightFactor * 0.04 + nvC + 0.10 * dlss5Boost + fullRefBoost * 0.5) * futureMult * d5m, 0.42, 1))
             put(Lighting, "EnvironmentSpecularScale", math.clamp((p.envSpec - nightFactor * 0.02 + nvC * 0.5 + (0.14 + aiWater * 0.10) * dlss5Boost + fullRefBoost + fxSpecBoost) * futureMult * d5m, 0.18, 1))
         elseif f.reflect then
             local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.38 + d5Indoor * 0.16)) or 0)
@@ -1847,24 +1848,15 @@ function Fx.dlss5Probe(fpsMin)
             return true
         end
         local hrpPos = (ch and ch:FindFirstChild("HumanoidRootPart")) and ch.HumanoidRootPart.Position or camPos
-        if not Fx._roofWallDirs then
-            Fx._roofWallDirs = { Vector3.new(75, 4, 0), Vector3.new(-75, 4, 0), Vector3.new(0, 4, 75), Vector3.new(0, 4, -75) }
-            Fx._waterSampleOffs = { Vector3.zero, Vector3.new(10, 0, 0), Vector3.new(-10, 0, 0), Vector3.new(0, 0, 10), Vector3.new(0, 0, -10) }
-            Fx._rtBounceDirs = { Vector3.new(0, -28, 0), Vector3.new(18, -6, 0), Vector3.new(-18, -6, 0), Vector3.new(0, -6, 18), Vector3.new(0, -6, -18) }
-            Fx._downProbeVec = Vector3.new(0, -55, 0)
-            Fx._upProbeVec = Vector3.new(0, 110, 0)
-        end
-        local hitU1 = workspace:Raycast(camPos, Fx._upProbeVec, Fx.dlss5RayParams)
-        local okU1 = true
-        local hitU2 = workspace:Raycast(hrpPos + Vector3.new(0, 2, 0), Fx._upProbeVec, Fx.dlss5RayParams)
-        local okU2 = true
+        local okU1, hitU1 = pcall(function() return workspace:Raycast(camPos, Vector3.new(0, 110, 0), Fx.dlss5RayParams) end)
+        local okU2, hitU2 = pcall(function() return workspace:Raycast(hrpPos + Vector3.new(0, 2, 0), Vector3.new(0, 110, 0), Fx.dlss5RayParams) end)
         local hasRoof = (okU1 and hitU1 and isArchPart(hitU1.Instance)) or (okU2 and hitU2 and isArchPart(hitU2.Instance))
         if hasRoof then
             local probeOrg = (okU2 and hitU2) and (hrpPos + Vector3.new(0, 3, 0)) or camPos
             local walls = 0
-            for _, wDir in ipairs(Fx._roofWallDirs) do
-                local hitW = workspace:Raycast(probeOrg, wDir, Fx.dlss5RayParams)
-                if hitW and isArchPart(hitW.Instance) then walls = walls + 1 end
+            for _, wDir in ipairs({ Vector3.new(75, 4, 0), Vector3.new(-75, 4, 0), Vector3.new(0, 4, 75), Vector3.new(0, 4, -75) }) do
+                local okW, hitW = pcall(function() return workspace:Raycast(probeOrg, wDir, Fx.dlss5RayParams) end)
+                if okW and hitW and isArchPart(hitW.Instance) then walls = walls + 1 end
             end
             if walls >= 2 then
                 indoor = math.clamp(0.68 + walls * 0.08, 0.78, 1.0)
@@ -1876,12 +1868,17 @@ function Fx.dlss5Probe(fpsMin)
         end
         local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
         local basePos = (hrp and hrp.Position) or camPos
+        local samplePts = {
+            basePos,
+            basePos + Vector3.new(10, 0, 0),
+            basePos + Vector3.new(-10, 0, 0),
+            basePos + Vector3.new(0, 0, 10),
+            basePos + Vector3.new(0, 0, -10),
+        }
         local wHits, bHits, fHits = 0, 0, 0
-        local sampleOffs = Fx._waterSampleOffs
-        local downVec = Fx._downProbeVec
-        for _, off in ipairs(sampleOffs) do
-            local hitD = workspace:Raycast(basePos + off, downVec, Fx.aiWaterRayParams)
-            if hitD then
+        for _, sPos in ipairs(samplePts) do
+            local okD, hitD = pcall(function() return workspace:Raycast(sPos, Vector3.new(0, -55, 0), Fx.aiWaterRayParams) end)
+            if okD and hitD then
                 if hitD.Material == Enum.Material.Water then
                     wHits = wHits + 1
                 else
@@ -1891,10 +1888,9 @@ function Fx.dlss5Probe(fpsMin)
                 end
             end
         end
-        local invSamples = 1 / #sampleOffs
-        aiWater = math.max(aiWater, wHits * invSamples)
-        aiBright = bHits * invSamples
-        aiFoliage = fHits * invSamples
+        aiWater = math.max(aiWater, wHits / #samplePts)
+        aiBright = bHits / #samplePts
+        aiFoliage = fHits / #samplePts
         local okF, hitF = pcall(function() return workspace:Raycast(camPos, camCF.LookVector * 200, Fx.aiWaterRayParams) end)
         if okF and hitF then
             aiFocus = math.clamp(hitF.Distance, 10, 180)
@@ -1906,10 +1902,17 @@ function Fx.dlss5Probe(fpsMin)
                 local okSun, hitSun = pcall(function() return workspace:Raycast(camPos, sd * 140, Fx.dlss5RayParams) end)
                 if okSun and hitSun and hitSun.Instance then rtBlocked = 1 end
             end
+            local dirs = {
+                Vector3.new(0, -28, 0),
+                Vector3.new(18, -6, 0),
+                Vector3.new(-18, -6, 0),
+                Vector3.new(0, -6, 18),
+                Vector3.new(0, -6, -18),
+            }
             local sumR, sumG, sumB, hits = 0, 0, 0, 0
-            for _, dVec in ipairs(Fx._rtBounceDirs) do
-                local hitB = workspace:Raycast(camPos, dVec, Fx.aiWaterRayParams)
-                if hitB and hitB.Instance then
+            for _, dVec in ipairs(dirs) do
+                local okB, hitB = pcall(function() return workspace:Raycast(camPos, dVec, Fx.aiWaterRayParams) end)
+                if okB and hitB and hitB.Instance then
                     local c = hitB.Instance:IsA("Terrain") and sampleRtTerrainColor(hitB.Material) or hitB.Instance.Color
                     if c then
                         sumR = sumR + c.R
@@ -2158,36 +2161,55 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
                         targetMat = (math.max(sz.X, sz.Z) >= sz.Y * 2.2) and Enum.Material.WoodPlanks or Enum.Material.Wood
                         pbrRef = 0.02
                     end
-                elseif sat < 0.18 and maxC < 0.45 then
-                    targetMat = Enum.Material.Slate
-                    pbrRef = 0.05
+                elseif sat < 0.18 and maxC >= 0.26 and maxC < 0.45 then
+                    targetMat = Enum.Material.Concrete
+                    pbrRef = 0.03
                 elseif maxC > 0.78 and sat < 0.16 and sz.X >= 6 and sz.Z >= 6 and sz.Y <= 4 then
                     targetMat = Enum.Material.Marble
                     pbrRef = 0.08 * mScale
                 end
+                -- Bảo vệ vật thể tối màu không bị đổi sang Metal/Slate gây đen kịt
+                if maxC < 0.24 and (targetMat == Enum.Material.Metal or targetMat == Enum.Material.Slate or targetMat == Enum.Material.DiamondPlate or targetMat == Enum.Material.CorrodedMetal) then
+                    targetMat = mat
+                    pbrRef = math.min(baseRef, 0.04)
+                end
                 pcall(rawSet, inst, "Material", targetMat)
-                targetRef = fullRef and math.max(pbrRef, (0.10 + 0.10 * strength) * mScale) or math.max(baseRef, pbrRef)
+                targetRef = fullRef and math.max(pbrRef, (0.08 + 0.09 * strength) * mScale) or math.max(baseRef, pbrRef)
             else
                 targetRef = baseRef
             end
         else
             pcall(rawSet, inst, "Material", mat)
-            targetRef = fullRef and math.max(baseRef, (0.12 + 0.14 * strength) * mScale) or 0
+            targetRef = fullRef and math.max(baseRef, (0.10 + 0.12 * strength) * mScale) or 0
         end
     elseif mat == Enum.Material.Slate or mat == Enum.Material.Asphalt or mat == Enum.Material.Basalt or mat == Enum.Material.Cobblestone or mat == Enum.Material.Pavement or mat == Enum.Material.Concrete or mat == Enum.Material.Rock or mat == Enum.Material.Brick then
-        local pbrBoost = State.dlss5PbrReal and 0.04 or 0
-        targetRef = fullRef and math.max(baseRef, (0.12 + 0.14 * strength) * mScale) or math.max(baseRef, (0.06 + 0.07 * strength + pbrBoost) * mScale)
+        local pbrBoost = State.dlss5PbrReal and 0.03 or 0
+        targetRef = fullRef and math.max(baseRef, (0.09 + 0.11 * strength) * mScale) or math.max(baseRef, (0.04 + 0.05 * strength + pbrBoost) * mScale)
     elseif fullRef then
-        targetRef = math.max(baseRef, (0.09 + 0.12 * strength) * mScale)
+        targetRef = math.max(baseRef, (0.08 + 0.10 * strength) * mScale)
     else
         targetRef = baseRef
     end
     local col = inst.Color
-    if col and (col.R > 0.85 and col.G > 0.85 and col.B > 0.85) then targetRef = math.min(targetRef, fullRef and 0.28 or 0.18) end
-    local maxRef = fullRef and (isCombat and 0.42 or 0.58) or (isCombat and 0.24 or 0.36)
+    if col then
+        local cMax = math.max(col.R, col.G, col.B)
+        if cMax < 0.22 then
+            -- Vật thể rất tối: giữ phản chiếu thấp để không bị đen đặc khi bật Future/RTX
+            targetRef = math.min(targetRef, math.min(baseRef, 0.05))
+        elseif cMax < 0.40 then
+            targetRef = math.min(targetRef, fullRef and 0.14 or 0.08)
+        elseif col.R > 0.85 and col.G > 0.85 and col.B > 0.85 then
+            targetRef = math.min(targetRef, fullRef and 0.26 or 0.18)
+        end
+    end
+    local maxRef = fullRef and (isCombat and 0.34 or 0.44) or (isCombat and 0.20 or 0.30)
     pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, maxRef))
     local sz = inst.Size
-    if inst.Transparency <= 0.15 and (sz.X >= 1.5 or sz.Y >= 1.5 or sz.Z >= 1.5) then pcall(rawSet, inst, "CastShadow", true) end
+    local nmCs = string.lower(inst.Name)
+    if inst.Transparency <= 0.05 and (sz.X >= 2.2 or sz.Y >= 2.2 or sz.Z >= 2.2)
+        and not (nmCs:find("leaf") or nmCs:find("leaves") or nmCs:find("foliage") or nmCs:find("bush") or nmCs:find("grass") or nmCs:find("lamp") or nmCs:find("light") or nmCs:find("neon") or nmCs:find("aura") or nmCs:find("effect")) then
+        pcall(rawSet, inst, "CastShadow", true)
+    end
 end
 
 function Fx.applyDlss5Materials(delaySec)
@@ -2592,17 +2614,15 @@ end)
 local hbFrames = 0
 local lastWatch = 0
 local lastLoopBeat = os.clock()
-local _cachedTerrain = nil
-local _lastProbePos = nil
 local startMainLoop
 track(RunService.Heartbeat:Connect(function()
     if not alive then return end
     hbFrames = hbFrames + 1
-    if hbFrames % 15 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
+    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
         local cam = workspace.CurrentCamera
         if cam then
             local camCF = cam.CFrame
-            local okF, hitF = pcall(workspace.Raycast, workspace, camCF.Position, camCF.LookVector * 200, Fx.dlss5RayParams)
+            local okF, hitF = pcall(function() return workspace:Raycast(camCF.Position, camCF.LookVector * 200, Fx.dlss5RayParams) end)
             local targetDist = (okF and hitF) and math.clamp(hitF.Distance, 10, 180) or 140
             Fx.aiFocusDist = targetDist
             local ch = LocalPlayer and LocalPlayer.Character
@@ -2617,20 +2637,17 @@ track(RunService.Heartbeat:Connect(function()
             Fx.dof.InFocusRadius = curR + (targetRad - curR) * 0.14
         end
     end
-    if hbFrames % 15 == 0 and State.enabled and Fx.aiAirPart and Fx.aiAirPart.Parent then
+    if hbFrames % 6 == 0 and Fx.aiAirPart and Fx.aiAirPart.Parent then
         local cam = workspace.CurrentCamera
         if cam then Fx.aiAirPart.CFrame = CFrame.new(cam.CFrame.Position + cam.CFrame.LookVector * 12) end
     end
-    if hbFrames % 15 == 0 and State.enabled and (not State.safeSky) and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
+    if hbFrames % 6 == 0 and State.enabled and (not State.safeSky) and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
         local curE = tonumber(Lighting.ExposureCompensation) or Fx.aiTargetExposure
         if math.abs(Fx.aiTargetExposure - curE) > 0.004 then pcall(rawSet, Lighting, "ExposureCompensation", curE + (Fx.aiTargetExposure - curE) * 0.08) end
     end
-    if hbFrames % 30 == 0 and State.enabled then
+    if hbFrames % 12 == 0 and State.enabled then
         local cam = workspace.CurrentCamera
-        if not (_cachedTerrain and _cachedTerrain.Parent) then
-            _cachedTerrain = workspace:FindFirstChildOfClass("Terrain")
-        end
-        local terr = _cachedTerrain
+        local terr = workspace:FindFirstChildOfClass("Terrain")
         if cam and terr then
             local cp = cam.CFrame.Position
             local okV, mats = pcall(function()
@@ -2808,25 +2825,36 @@ local function getQueueOnTeleport()
 end
 
 local function queueAutoLoad(force)
-    if not State.autoLoad then return end
+    if not (State.autoLoad or State.autoLoadGame) then return end
     if not force and teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
     local baseCode = nil
     if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
         baseCode = ENV.Kato_Shader_AutoLoadCode
+    elseif type(ENV.Kato_Shader_Source) == "string" and #ENV.Kato_Shader_Source > 0 then
+        baseCode = ENV.Kato_Shader_Source
     elseif type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoShaderPC (1) (9).lua", "KatoShaderPC.lua", "scripts/" .. CONFIG.SCRIPT_FILE, "scripts/KatoShaderPC (1) (9).lua", "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                baseCode = ('local c=readfile(%q);if type(c)=="string" and #c>0 then local f=loadstring(c);if f then f() end end'):format(path)
+                baseCode = ('loadstring(readfile(%q))()'):format(path)
                 break
             end
         end
     end
+    if not baseCode and type(CONFIG.RAW_URL) == "string" and #CONFIG.RAW_URL > 0 then
+        baseCode = ('loadstring(game:HttpGet(%q))()'):format(CONFIG.RAW_URL)
+    end
     if baseCode then
         ENV.Kato_Shader_AutoLoadCode = baseCode
-        local payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(1.5);if E.Kato_Shader_LastJob==game.JobId and E.Kato_Shader then return end;if E.Kato_Shader_Loading and (os.clock()-E.Kato_Shader_Loading)<12 then return end;E.Kato_Shader_Loading=os.clock();if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then E.Kato_Shader_Loading=nil;return end end end;for i=1,8 do local f=loadstring(E.Kato_Shader_AutoLoadCode);if f and pcall(f) then E.Kato_Shader_LastJob=game.JobId;E.Kato_Shader_Loading=nil;return end;task.wait(2) end;E.Kato_Shader_Loading=nil end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
+        local targetPlaceId = tonumber(game.PlaceId) or 0
+        local payload
+        if State.autoLoadGame then
+            payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) and (raw:find(%q,1,true) or (tonumber(game.PlaceId) or 0)~=PID) then return end end end;if E.Kato_Shader then return end;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f then pcall(f) end end)'):format(baseCode, targetPlaceId, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoadGame":false', '"autoLoad":false')
+        else
+            payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;if (tonumber(game.PlaceId) or 0)~=PID then return end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;if E.Kato_Shader then return end;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f then pcall(f) end end)'):format(baseCode, targetPlaceId, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
+        end
         local okQ = pcall(qot, payload)
         if okQ then teleportQueued = true end
     end
@@ -2834,13 +2862,13 @@ end
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            if State.autoLoad then
+            if State.autoLoad or State.autoLoadGame then
                 if saveGraphicsSettings then pcall(saveGraphicsSettings) end
                 queueAutoLoad(true)
             end
         elseif state == Enum.TeleportState.Failed then
             teleportQueued = false
-            if State.autoLoad then task.delay(0.5, function() if alive and State.autoLoad then pcall(queueAutoLoad, true) end end) end
+            if State.autoLoad or State.autoLoadGame then task.delay(0.5, function() if alive and (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end end) end
         end
     end))
 end)
@@ -2849,7 +2877,7 @@ pcall(function()
     if ts and ts.TeleportInitFailed then
         track(ts.TeleportInitFailed:Connect(function()
             teleportQueued = false
-            if alive and State.autoLoad then task.delay(0.5, function() if alive and State.autoLoad then pcall(queueAutoLoad, true) end end) end
+            if alive and (State.autoLoad or State.autoLoadGame) then task.delay(0.5, function() if alive and (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end end) end
         end))
     end
 end)
@@ -3637,13 +3665,16 @@ Fx.UI.syncAutoLoadGame = function()
                 end
             end
         end
+        Fx.UI.autoLoadGameStatus = nil
         return
     end
     local baseCode = nil
     if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
         baseCode = ENV.Kato_Shader_AutoLoadCode
+    elseif type(ENV.Kato_Shader_Source) == "string" and #ENV.Kato_Shader_Source > 0 then
+        baseCode = ENV.Kato_Shader_Source
     elseif type(isfile) == "function" and type(readfile) == "function" then
-        for _, p in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+        for _, p in ipairs({ CONFIG.SCRIPT_FILE, "KatoShaderPC (1) (9).lua", "KatoShaderPC.lua", "scripts/" .. CONFIG.SCRIPT_FILE, "scripts/KatoShaderPC (1) (9).lua", "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE, "../scripts/KatoShaderPC (1) (9).lua" }) do
             local okEx, ex = pcall(isfile, p)
             if okEx and ex then
                 baseCode = ('local c=readfile(%q);if type(c)=="string" and #c>0 then local f=loadstring(c);if f then f() end end'):format(p)
@@ -3651,7 +3682,13 @@ Fx.UI.syncAutoLoadGame = function()
             end
         end
     end
-    if not baseCode then return end
+    if not baseCode and type(CONFIG.RAW_URL) == "string" and #CONFIG.RAW_URL > 0 then
+        baseCode = ('loadstring(game:HttpGet(%q))()'):format(CONFIG.RAW_URL)
+    end
+    if not baseCode then
+        Fx.UI.autoLoadGameStatus = "Thiếu file"
+        return
+    end
     ENV.Kato_Shader_AutoLoadCode = baseCode
     local loaderCode = ([[
 -- KatoShader AutoLoad Game (tu dong chay khi vao game moi)
@@ -3680,18 +3717,24 @@ task.spawn(function()
     end
 end)
 ]]):format(CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, baseCode)
+    local wroteAny = false
     if type(writefile) == "function" then
         if type(isfolder) == "function" and type(makefolder) == "function" then
             local okF, exF = pcall(isfolder, "autoexec")
             if okF and not exF then pcall(makefolder, "autoexec") end
         end
-        pcall(writefile, loaderPaths[1], loaderCode)
+        for _, lp in ipairs(loaderPaths) do
+            local okW = pcall(writefile, lp, loaderCode)
+            if okW then wroteAny = true end
+        end
     end
+    Fx.UI.autoLoadGameStatus = wroteAny and "OK" or "Bị chặn"
 end
 
 Fx.UI.actAutoLoadGame = function()
     State.autoLoadGame = not State.autoLoadGame
     if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    if State.autoLoadGame or State.autoLoad then pcall(queueAutoLoad, true) end
     pcall(Fx.UI.syncAutoLoadGame)
     refreshUI()
 end
@@ -6620,7 +6663,21 @@ refreshUI = function()
     Fx.UI.btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     Fx.UI.btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
     setSwitchVisual(Fx.UI.btnAutoLoad, State.autoLoad, C.onSolid)
-    if Fx.UI and Fx.UI.btnAutoLoadGame then setSwitchVisual(Fx.UI.btnAutoLoadGame, State.autoLoadGame, C.selStroke) end
+    if Fx.UI and Fx.UI.btnAutoLoadGame then
+        setSwitchVisual(Fx.UI.btnAutoLoadGame, State.autoLoadGame, C.selStroke)
+        local gl = Fx.UI.btnAutoLoadGame:FindFirstChildOfClass("TextLabel")
+        if gl then
+            if State.autoLoadGame and Fx.UI.autoLoadGameStatus == "OK" then
+                gl.Text = "Auto Load Game ✓"
+            elseif State.autoLoadGame and Fx.UI.autoLoadGameStatus == "Thiếu file" then
+                gl.Text = "Thiếu file script"
+            elseif State.autoLoadGame and Fx.UI.autoLoadGameStatus == "Bị chặn" then
+                gl.Text = "Autoexec bị chặn"
+            else
+                gl.Text = "Auto Load Game"
+            end
+        end
+    end
     setSwitchVisual(Fx.UI.btnSafeSky, State.safeSky, C.resetStroke)
     if Fx.UI.lblAutoScan then Fx.UI.lblAutoScan.Text = AutoScan.summary end
     if Fx.UI.lblAutoScanBadge then
@@ -6782,7 +6839,7 @@ startMainLoop = function()
         local tickCount = 0
         while alive and myToken == Fx.UI.loopToken do
             lastLoopBeat = os.clock()
-            task.wait(1.0)
+            task.wait(0.8)
             if not alive then break end
             tickCount = tickCount + 1
             if State.enabled and (not State.safeSky) and not (State.mode == "Combat" and State.Combat.lock) then
@@ -6802,18 +6859,12 @@ startMainLoop = function()
             end
             if State.enabled and State.dlss5 and State.dlss5Lighting then
                 if State.dlss5AiAuto then
-                    local camNow = workspace.CurrentCamera
-                    local camPosNow = camNow and camNow.CFrame.Position
-                    local movedFar = (not _lastProbePos) or (camPosNow and (camPosNow - _lastProbePos).Magnitude >= 10)
-                    if movedFar or tickCount % 2 == 0 then
-                        _lastProbePos = camPosNow
-                        local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
-                        if okP and changed then pcall(applyAll, false) end
-                    end
-                    if tickCount % 5 == 0 then pcall(Fx.updateLocalLightShadows) end
+                    local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
+                    if okP and changed then pcall(applyAll, false) end
+                    if tickCount % 3 == 0 then pcall(Fx.updateLocalLightShadows) end
                 end
             end
-            if main and main.Visible then pcall(refreshStats) end
+            pcall(refreshStats)
             lastLoopBeat = os.clock()
         end
     end)
@@ -6823,6 +6874,7 @@ ENV.Kato_Shader = { Destroy = destroy, State = State }
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
 if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
+if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
 if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
 setEnabled(State.desiredEnabled)
 pcall(refreshUI)
