@@ -801,15 +801,15 @@ local function applyAll(fromUserAction)
     if futureBoost > 0 then
         local fbEff = math.min(futureBoost, 2.00)
         if State.ultraFuture then
-            b = math.clamp(b * 1.18 + 0.16, -0.5, 1.35)
-            e = math.clamp(e + 0.09, -0.8, 0.95)
-            contrastVal = math.clamp(contrastVal + 0.24, -0.4, 0.58)
-            satVal = math.clamp(satVal + 0.22, -0.4, 0.62)
-            bloomInt = math.clamp(bloomInt * 1.85, 0.16, 0.56)
-            bloomThrVal = math.max(0.95, bloomThrVal - 0.30)
-            raysInt = math.min(raysInt * 2.15, 0.38)
-            ambMixVal = math.clamp(ambMixVal * 1.65, 0, 0.92)
-            warmMixVal = math.clamp(warmMixVal * 1.55, 0, 0.94)
+            b = math.clamp(b * 1.12 + 0.10, -0.5, 0.95)
+            e = math.clamp(e + 0.05, -0.8, 0.55)
+            contrastVal = math.clamp(contrastVal + 0.18, -0.4, 0.44)
+            satVal = math.clamp(satVal + 0.16, -0.4, 0.48)
+            bloomInt = math.clamp(bloomInt * 1.50, 0.12, 0.38)
+            bloomThrVal = math.max(1.25, bloomThrVal - 0.20)
+            raysInt = math.min(raysInt * 1.65, 0.26)
+            ambMixVal = math.clamp(ambMixVal * 1.45, 0, 0.85)
+            warmMixVal = math.clamp(warmMixVal * 1.38, 0, 0.86)
         else
             b = b * (1 + fbEff * 0.08) + fbEff * 0.10
             e = e + fbEff * 0.04
@@ -940,8 +940,8 @@ local function applyAll(fromUserAction)
         local sunsetAmb = isSunrise and Color3.fromRGB(178, 142, 138) or Color3.fromRGB(122, 104, 134)
         local dayAmb = combat and Color3.fromRGB(136, 146, 164) or p.ambient
         local targetAmb = dayAmb:Lerp(nightAmb, effNight * (f.nightVision and 0.72 or (combat and 0.45 or 0.58)))
-        if sunsetFactor > 0.03 then
-            local ambSunsetWeight = combat and (sunsetFactor * (warmSunFixed and 0.48 or 0.34)) or math.clamp(sunsetFactor * 0.52 * sceneSunsetMult, 0, 0.72)
+        if sunGlow > 0.03 then
+            local ambSunsetWeight = combat and math.clamp(warmSunFactor * 0.48 + sunsetFactor * 0.34, 0, 0.72) or math.clamp(warmSunFactor * 0.48 + sunsetFactor * 0.52 * sceneSunsetMult, 0, 0.72)
             targetAmb = targetAmb:Lerp(sunsetAmb, ambSunsetWeight)
         elseif blueMoonFactor > 0.03 then
             targetAmb = targetAmb:Lerp(Color3.fromRGB(118, 168, 242), blueMoonFactor * (combat and 0.34 or 0.54))
@@ -1243,7 +1243,7 @@ local function applyAll(fromUserAction)
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
         local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.10 or 2.40) or ((nightFactor > 0.35) and 2.15 or 2.50)) - combatThrCut + sharedThrDelta - futThrCut, 0.80, 3.00)
         Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut)
-        Fx.cc.Enabled = f.color or (sunsetFactor > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
+        Fx.cc.Enabled = f.color or (sunGlow > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
         local cNightEff = combat and (cNightB * (0.28 + 0.72 * math.max(nightFactor, duskFactor * 0.75))) or 0
         local futCcBri = (dlss5Boost == 0) and (State.ultraFuture and 0.035 or (State.future and 0.015 or 0)) or 0
         local futCcCon = (dlss5Boost == 0) and (State.ultraFuture and 0.24 or (State.future and 0.11 or 0)) or 0
@@ -1425,7 +1425,7 @@ local function applyAll(fromUserAction)
         local so = Orig[sky]
         local starTarget = combat and 2500 or ((State.Scenery.scenery == 3 and 4800) or (State.Scenery.scenery == 2 and 3400) or 2200)
         local starBase = (so and tonumber(so.StarCount)) or tonumber(sky.StarCount) or 1500
-        put(sky, "SunAngularSize", (sunsetFactor > 0.15) and 14 or (combat and 8 or 10))
+        put(sky, "SunAngularSize", (sunGlow > 0.15) and 14 or (combat and 8 or 10))
         put(sky, "MoonAngularSize", (blueMoonFactor > 0.03) and 12 or 10)
         if f.atmo and (nightFactor > 0.03 or combat) then
             local weight = combat and math.max(nightFactor, 0.35) or nightFactor
@@ -1478,7 +1478,7 @@ local function applyAll(fromUserAction)
                 put(Fx.atm, "Color", fogCol)
                 put(Fx.atm, "Decay", decayCol)
                 put(Fx.atm, "Haze", math.clamp(hz * (1 + futureBoost * 0.10) * altHazeMult * sFogHaze, 0, 5.0))
-                put(Fx.atm, "Glare", (sunsetFactor > 0.1 or State.fxGoldenHour) and (0.04 * math.max(sunsetFactor, State.fxGoldenHour and 0.6 or 0)) or 0)
+                put(Fx.atm, "Glare", (sunsetFactor > 0.05 or State.fxGoldenHour) and (0.08 * math.max(sunsetFactor, State.fxGoldenHour and 0.6 or 0)) or 0)
             else
                 local fogRaw = math.clamp(cfg.atmDensity / 1.5, 0, 1)
                 local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(0.12 + fogRaw * 0.68 + sunsetFactor * 0.02, 0, 0.85)
@@ -1499,7 +1499,7 @@ local function applyAll(fromUserAction)
                     put(Fx.atm, "Color", colVal)
                     put(Fx.atm, "Decay", decCol)
                 end
-                put(Fx.atm, "Glare", (sunsetFactor > 0.1) and (0.03 * sunsetFactor) or 0)
+                put(Fx.atm, "Glare", (sunsetFactor > 0.05) and (0.06 * sunsetFactor) or 0)
             end
             if o then
                 local softWhiteFog = (nightFactor > 0.4) and Color3.fromRGB(24, 42, 94) or Color3.fromRGB(224, 238, 252)
@@ -1704,6 +1704,7 @@ local function ensureLightCache()
     Fx.dlss5LightsScanned = true
     if not Fx.dlss5LightAddedConn then
         Fx.dlss5LightAddedConn = track(workspace.DescendantAdded:Connect(function(inst)
+            if not (alive and State.enabled and State.dlss5) then return end
             if (inst:IsA("PointLight") or inst:IsA("SpotLight")) and inst.Name ~= "Kato_DLSS5_GI" then
                 Fx.dlss5CachedLights[inst] = true
             end
@@ -2590,17 +2591,17 @@ task.spawn(function()
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), (sunsetFactor > 0.03) and (k * 0.08) or (k * 0.40))
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), effN * 0.30)
                         if sunGlow > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 196, 78), sunGlow * (cf.warmSunFixed and 0.86 or 0.68))
+                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 142, 86), sunGlow * (cf.warmSunFixed and 0.86 or 0.68))
                         elseif blueMoonFactor > 0.03 then
                             baseWarm = baseWarm:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * 0.62)
                         end
                         Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunGlow * (cf.warmSunFixed and 0.66 or 0.45) + blueMoonFactor * 0.28, 0, 0.92))
                     end
-                    if Fx.cc and (cf.color or sunsetFactor > 0.03 or blueMoonFactor > 0.03) then
+                    if Fx.cc and (cf.color or sunGlow > 0.03 or blueMoonFactor > 0.03) then
                         local tc = p.tint:Lerp(Color3.fromRGB(242, 249, 255), (sunsetFactor > 0.03) and (((math.sin(t * 0.25) + 1) / 2) * 0.08) or (((math.sin(t * 0.25) + 1) / 2) * 0.40))
                         tc = tc:Lerp(Color3.fromRGB(184, 214, 252), effN * 0.22)
                         if sunGlow > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(255, 216, 130), math.clamp(sunGlow * (cf.warmSunFixed and 0.42 or 0.32), 0, 0.48))
+                            tc = tc:Lerp(Color3.fromRGB(255, 194, 148), math.clamp(sunGlow * (cf.warmSunFixed and 0.42 or 0.32), 0, 0.48))
                         elseif blueMoonFactor > 0.03 then
                             tc = tc:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
                         end
@@ -6792,7 +6793,7 @@ refreshUI = function()
     if Fx.UI.btnMouseUnlock then
         Fx.UI.cardMouseUnlock.Visible = true
         Fx.UI.btnMouseUnlock.Visible = true
-        local ml = Fx.UI.btnMouseUnlock:FindFirstChild("Label")
+        local ml = Fx.UI.btnMouseUnlock:FindFirstChild("SwitchLabel")
         if ml then ml.Text = "Mở khóa chuột (" .. Fx.UI.shortKeyName(CONFIG.KEYS.UnlockMouse) .. ")" end
         setSwitchVisual(Fx.UI.btnMouseUnlock, State.unlockMouse == true, C.selStroke)
     end
