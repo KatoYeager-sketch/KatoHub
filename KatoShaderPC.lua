@@ -529,6 +529,11 @@ Fx.applyFutureMapLights = function()
     end
     local cam = workspace.CurrentCamera
     local camPos = cam and cam.CFrame.Position or Vector3.new(0, 0, 0)
+    if Fx.lastFutureScanPos and (camPos - Fx.lastFutureScanPos).Magnitude < 35 and (os.clock() - (Fx.lastFutureScanAt or 0)) < 45 then
+        return
+    end
+    Fx.lastFutureScanPos = camPos
+    Fx.lastFutureScanAt = os.clock()
     local isUltra = (State.ultraFuture == true)
     local maxDist = isUltra and 360 or 220
     local maxLights = isUltra and 120 or 70
@@ -576,9 +581,9 @@ Fx.applyFutureMapLights = function()
                 if not alive or myTok ~= Fx.futureLightToken or applied >= maxLights then break end
                 handleLight(inst)
                 checked = checked + 1
-                if checked % 450 == 0 then task.wait() end
+                if checked % 280 == 0 then task.wait() end
             end
-        elseif checked % 450 == 0 then
+        elseif checked % 280 == 0 then
             task.wait()
         end
     end
@@ -982,17 +987,17 @@ local function applyAll(fromUserAction)
                 targetAmb = targetAmb:Lerp(cAmb, 0.40 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(cOut, 0.30 * dlss5Boost)
             elseif dlss5Mode == "Balance" then
-                local bAmb = Color3.fromRGB(54, 66, 92):Lerp(nightAmbLift, nightFactor * 0.48)
+                local bAmb = Color3.fromRGB(92, 102, 120):Lerp(nightAmbLift, nightFactor * 0.48)
                 local bOut = Color3.fromRGB(128, 142, 168):Lerp(nightOutLift, nightFactor * 0.40)
                 targetAmb = targetAmb:Lerp(bAmb, 0.34 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(bOut, 0.26 * dlss5Boost)
             elseif dlss5Mode == "Natural" then
-                local nAmb = Color3.fromRGB(62, 74, 98):Lerp(nightAmbLift, nightFactor * 0.45)
+                local nAmb = Color3.fromRGB(98, 108, 126):Lerp(nightAmbLift, nightFactor * 0.45)
                 local nOut = Color3.fromRGB(136, 148, 170):Lerp(nightOutLift, nightFactor * 0.35)
                 targetAmb = targetAmb:Lerp(nAmb, 0.28 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(nOut, 0.22 * dlss5Boost)
             else
-                local dAmb = Color3.fromRGB(54, 66, 92):Lerp(nightAmbLift, nightFactor * 0.48)
+                local dAmb = Color3.fromRGB(90, 100, 118):Lerp(nightAmbLift, nightFactor * 0.48)
                 local dOut = Color3.fromRGB(126, 140, 166):Lerp(nightOutLift, nightFactor * 0.40)
                 targetAmb = targetAmb:Lerp(dAmb, 0.34 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(dOut, 0.26 * dlss5Boost)
@@ -1020,9 +1025,9 @@ local function applyAll(fromUserAction)
             elseif State.fxSoftCinema then
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(148, 140, 134), 0.40)
             elseif State.fxCrispHDR then
-                finalAmb = finalAmb:Lerp(Color3.fromRGB(76, 94, 126), 0.30)
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(132, 148, 174), 0.22)
             elseif State.fxCinema4K then
-                finalAmb = finalAmb:Lerp(Color3.fromRGB(72, 118, 134), 0.36)
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(108, 148, 160), 0.26)
             end
             local _tAmb = State.autoTone or "Tự động"
             if _tAmb == "Ấm áp" then
@@ -1138,7 +1143,7 @@ local function applyAll(fromUserAction)
         put(Lighting, "GlobalShadows", true)
         local dlss5S = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
         local shCut = (State.dlss5Preset == "Cinematic" and 1.0) or (State.dlss5Preset == "Balance" and 0.85) or (State.dlss5Preset == "Natural" and 0.55) or 0.95
-        local softVal = (dlss5S > 0) and math.clamp(((State.dlss5Preset == "Cinematic" and 0.06) or (State.dlss5Preset == "Balance" and 0.085) or (State.dlss5Preset == "Natural" and 0.12) or 0.09) * (1.05 - aiSunElev * 0.22), 0.05, 0.20) or math.clamp(math.max(cfg.shadowSoft, 0.08) * (1 - fpFactor * 0.15) * (1 - futureBoost * 0.12), 0.06, 1)
+        local softVal = (dlss5S > 0) and math.clamp(((State.dlss5Preset == "Cinematic" and 0.18) or (State.dlss5Preset == "Balance" and 0.22) or (State.dlss5Preset == "Natural" and 0.26) or 0.22) * (1.08 - aiSunElev * 0.18), 0.16, 0.34) or math.clamp(math.max(cfg.shadowSoft, 0.18) * (1 - fpFactor * 0.08), 0.16, 1)
         put(Lighting, "ShadowSoftness", softVal)
     elseif not State.safeSky and o then
         pcall(function()
@@ -1176,7 +1181,7 @@ local function applyAll(fromUserAction)
             put(Lighting, "GlobalShadows", true)
             put(Lighting, "EnvironmentDiffuseScale", 1.0)
             put(Lighting, "EnvironmentSpecularScale", 1.0)
-            put(Lighting, "ShadowSoftness", math.min(Lighting.ShadowSoftness, 0.05))
+            put(Lighting, "ShadowSoftness", math.clamp(Lighting.ShadowSoftness, 0.16, 0.30))
         elseif State.future then
             put(Lighting, "GlobalShadows", true)
         end
@@ -1250,15 +1255,15 @@ local function applyAll(fromUserAction)
         local toneSatAdd = (_toneNow == "Rực rỡ" and 0.52) or (_toneNow == "Ấm áp" and 0.20) or (_toneNow == "Trong trẻo" and 0.14) or (_toneNow == "Lạnh sâu" and -0.10) or 0
         local toneBriAdd = (_toneNow == "Trong trẻo" and 0.065) or (_toneNow == "Ấm áp" and 0.03) or (_toneNow == "Rực rỡ" and 0.02) or (_toneNow == "Lạnh sâu" and -0.04) or 0
 
-        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxCinema4K and 0.02) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
-        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxCinema4K and 0.10) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
-        local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxCinema4K and 0.12) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
-        local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxCinema4K and 0.04) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
-        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCinema4K and -0.01) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
+        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCinema4K and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
+        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxCinema4K and -0.20) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
+        local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxCinema4K and 0.20) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
+        local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxCinema4K and 0.14) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
+        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCinema4K and -0.005) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
         local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
-        local baseBloomCap = combat and cBloomCap or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.14 or 0.12) or ((nightFactor > 0.35) and 0.14 or 0.11))
+        local baseBloomCap = combat and math.max(cBloomCap, 0.24) or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.28 or 0.22) or ((nightFactor > 0.35) and 0.26 or 0.20))
         local futBloomAdd = State.ultraFuture and 0.34 or (State.future and 0.14 or 0)
         local futThrCut = State.ultraFuture and 0.95 or (State.future and 0.42 or 0)
         local bloomCap = math.clamp(baseBloomCap + math.max(0, sharedBloomAdd) + futBloomAdd, 0.05, 0.85)
@@ -1268,7 +1273,7 @@ local function applyAll(fromUserAction)
         local baseBloomSize = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
         Fx.bloom.Size = State.ultraFuture and 22 or (State.fxCyberNeon and 18 or (State.future and math.max(baseBloomSize + 3, 16) or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)))
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
-        local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.10 or 2.40) or ((nightFactor > 0.35) and 2.15 or 2.50)) - combatThrCut + sharedThrDelta - futThrCut, 0.80, 3.00)
+        local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 1.65 or 1.85) or ((nightFactor > 0.35) and 1.75 or 1.95)) - combatThrCut + sharedThrDelta - futThrCut, 0.75, 2.80)
         Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut)
         Fx.cc.Enabled = f.color or (sunGlow > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
         local cNightEff = combat and (cNightB * (0.28 + 0.72 * math.max(nightFactor, duskFactor * 0.75))) or 0
@@ -1276,8 +1281,8 @@ local function applyAll(fromUserAction)
         local futCcCon = (dlss5Boost == 0) and (State.ultraFuture and 0.24 or (State.future and 0.11 or 0)) or 0
         local futCcSat = (dlss5Boost == 0) and (State.ultraFuture and 0.22 or (State.future and 0.11 or 0)) or 0
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005)) + cNightEff * 0.22 + sharedBriAdd + futCcBri
-        Fx.cc.Contrast = math.clamp(contrastVal + cSharpDelta * 0.32 + sharedConAdd + futCcCon, -0.95, 0.85)
-        Fx.cc.Saturation = math.clamp(satVal + cSharpDelta * 0.08 + sharedSatAdd + futCcSat, -1, 1)
+        Fx.cc.Contrast = math.clamp(contrastVal + cSharpDelta * 0.24 + sharedConAdd * 0.68 + futCcCon * 0.55, -0.35, 0.34)
+        Fx.cc.Saturation = math.clamp(satVal + cSharpDelta * 0.05 + sharedSatAdd * 0.60 + futCcSat * 0.50, -0.45, 0.30)
         local tintCol = p.tint
         if not combat and f.rays and p.sunGold then tintCol = tintCol:Lerp(p.sunGold, 0.07 * math.clamp(dayFactor + duskFactor * 0.6, 0, 1)) end
         if not combat then
@@ -1394,15 +1399,13 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast - 0.14
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.22
                 elseif State.fxCrispHDR then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(238, 248, 255), 0.42)
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.01
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.22
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.20
-                elseif State.fxCinema4K then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 242, 224), 0.38)
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness - 0.01
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.12
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(238, 248, 255), 0.32)
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.06
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.04
+                elseif State.fxCinema4K then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 240, 218), 0.36)
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.04
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.02
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
@@ -1414,15 +1417,18 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - d5Indoor * 0.22)
                 end
                 if State.ultraFuture then
-                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.035
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.26
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.24
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 246, 232), 0.18)
-                elseif State.future then
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.015
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.12
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.12
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.06
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.04
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 246, 232), 0.14)
+                elseif State.future then
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.008
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.03
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.02
                 end
+                Fx.dlss5CC.Brightness = math.clamp(Fx.dlss5CC.Brightness, -0.06, 0.06)
+                Fx.dlss5CC.Contrast = math.clamp(Fx.dlss5CC.Contrast, -0.18, 0.18)
+                Fx.dlss5CC.Saturation = math.clamp(Fx.dlss5CC.Saturation, -0.25, 0.16)
             else
                 Fx.dlss5CC.Enabled = false
             end
@@ -2240,9 +2246,17 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
     pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, maxRef))
     local sz = inst.Size
     local nmCs = string.lower(inst.Name)
-    if inst.Transparency <= 0.05 and (sz.X >= 2.2 or sz.Y >= 2.2 or sz.Z >= 2.2)
-        and not (nmCs:find("leaf") or nmCs:find("leaves") or nmCs:find("foliage") or nmCs:find("bush") or nmCs:find("grass") or nmCs:find("lamp") or nmCs:find("light") or nmCs:find("neon") or nmCs:find("aura") or nmCs:find("effect")) then
-        pcall(rawSet, inst, "CastShadow", true)
+    local isLeaf = nmCs:find("leaf") or nmCs:find("leaves") or nmCs:find("foliage") or nmCs:find("canopy") or nmCs:find("tree") or nmCs:find("bush")
+    local isCharPart = (inst:FindFirstAncestorOfClass("Model") and inst:FindFirstAncestorOfClass("Model"):FindFirstChildOfClass("Humanoid"))
+        or inst:FindFirstAncestorOfClass("Accessory")
+        or inst:FindFirstAncestorOfClass("Tool")
+    local isSkipFx = nmCs:find("grass") or nmCs:find("lamp") or nmCs:find("light") or nmCs:find("neon") or nmCs:find("aura") or nmCs:find("effect") or nmCs:find("vfx") or nmCs:find("wing") or nmCs:find("hitbox") or nmCs:find("slash") or nmCs:find("handle")
+    if (not isCharPart) and (not isSkipFx) then
+        if isLeaf and inst.Transparency <= 0.35 and (sz.X >= 1.5 or sz.Y >= 1.5 or sz.Z >= 1.5) then
+            pcall(rawSet, inst, "CastShadow", true)
+        elseif inst.Transparency <= 0.05 and (sz.X >= 2.2 or sz.Y >= 2.2 or sz.Z >= 2.2) then
+            pcall(rawSet, inst, "CastShadow", true)
+        end
     end
 end
 
@@ -2687,9 +2701,10 @@ track(RunService.Heartbeat:Connect(function()
         local curE = tonumber(Lighting.ExposureCompensation) or Fx.aiTargetExposure
         if math.abs(Fx.aiTargetExposure - curE) > 0.004 then pcall(rawSet, Lighting, "ExposureCompensation", curE + (Fx.aiTargetExposure - curE) * 0.08) end
     end
-    if hbFrames % 12 == 0 and State.enabled then
+    if hbFrames % 30 == 0 and State.enabled then
         local cam = workspace.CurrentCamera
-        local terr = workspace:FindFirstChildOfClass("Terrain")
+        local terr = Fx.cachedTerrain or workspace:FindFirstChildOfClass("Terrain")
+        if terr and not Fx.cachedTerrain then Fx.cachedTerrain = terr end
         if cam and terr then
             local cp = cam.CFrame.Position
             local okV, mats = pcall(function()
@@ -7201,21 +7216,26 @@ startMainLoop = function()
                 local curC = Lighting.ClockTime
                 local curA = Lighting.Ambient
                 local ambDrift = Fx.lastAppliedAmb and curA and (math.abs(curA.R - Fx.lastAppliedAmb.R) + math.abs(curA.G - Fx.lastAppliedAmb.G) + math.abs(curA.B - Fx.lastAppliedAmb.B)) > 0.26
-                if (Fx.lastAppliedBright and curB and math.abs(curB - Fx.lastAppliedBright) > 0.55)
+                if (os.clock() - (Fx.lastAutoApply or 0) >= 1.2) and (
+                    (Fx.lastAppliedBright and curB and math.abs(curB - Fx.lastAppliedBright) > 0.55)
                     or ambDrift
-                    or (Fx.lastAppliedClock and math.abs(curC - Fx.lastAppliedClock) >= 0.50) then
+                    or (Fx.lastAppliedClock and math.abs(curC - Fx.lastAppliedClock) >= 0.50)
+                ) then
+                    Fx.lastAutoApply = os.clock()
                     pcall(applyAll, false)
                 end
             end
-            if State.enabled and (not State.safeSky) and (State.future or State.ultraFuture or (State.dlss5 and State.dlss5Lighting)) and tickCount % 20 == 0 then
+            if State.enabled and (not State.safeSky) and (State.future or State.ultraFuture or (State.dlss5 and State.dlss5Lighting)) and tickCount % 45 == 0 then
                 pcall(applyTech)
-                if (State.future or State.ultraFuture) and Fx.applyFutureMapLights then pcall(Fx.applyFutureMapLights) end
+                if (State.future or State.ultraFuture) and Fx.applyFutureMapLights then task.spawn(function() pcall(Fx.applyFutureMapLights) end) end
             end
             if State.enabled and State.dlss5 and State.dlss5Lighting then
                 if State.dlss5AiAuto then
-                    local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
-                    if okP and changed then pcall(applyAll, false) end
-                    if tickCount % 3 == 0 then pcall(Fx.updateLocalLightShadows) end
+                    if tickCount % 2 == 0 then
+                        local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
+                        if okP and changed then Fx.lastAutoApply = os.clock(); pcall(applyAll, false) end
+                    end
+                    if tickCount % 6 == 0 then pcall(Fx.updateLocalLightShadows) end
                 end
             end
             pcall(refreshStats)
