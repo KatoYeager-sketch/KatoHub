@@ -608,7 +608,7 @@ local SunsetScan = {
     tier = 0,
     startTime = 0,
     elapsed = 0,
-    duration = 11,
+    duration = 4,
     token = 0,
     lastClock = nil,
     lastSunY = nil,
@@ -936,11 +936,11 @@ local function applyAll(fromUserAction)
     makeFx()
     local minBrightFloor = (f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.96 or (0.94 + d5Indoor * 0.18))) + duskFactor * 0.18
     local targetB = math.max(b, minBrightFloor)
-    local clampedB = math.clamp(targetB, 0.25, 5.0)
+    local clampedB = math.clamp(targetB, 0.65, 3.2)
     Fx.lastAppliedBright = clampedB
     Fx.lastAppliedClock = Lighting.ClockTime
     local nightFloorE = f.nightVision and (-0.08 + d5Indoor * 0.14) or (combat and -0.24 or (-0.22 + d5Indoor * 0.20))
-    local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -2.5, 2.5)
+    local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -0.85, 0.95)
     Fx.aiTargetExposure = targetExp
     local o = Orig[Lighting]
     if not State.safeSky then
@@ -1020,9 +1020,9 @@ local function applyAll(fromUserAction)
             elseif State.fxSoftCinema then
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(148, 140, 134), 0.40)
             elseif State.fxCrispHDR then
-                finalAmb = finalAmb:Lerp(Color3.fromRGB(82, 94, 118), 0.28)
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(76, 94, 126), 0.30)
             elseif State.fxCinema4K then
-                finalAmb = finalAmb:Lerp(Color3.fromRGB(112, 128, 156), 0.20)
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(72, 118, 134), 0.36)
             end
             local _tAmb = State.autoTone or "Tự động"
             if _tAmb == "Ấm áp" then
@@ -1049,9 +1049,9 @@ local function applyAll(fromUserAction)
             elseif State.fxSoftCinema then
                 finalOut = finalOut:Lerp(Color3.fromRGB(156, 148, 140), 0.38)
             elseif State.fxCrispHDR then
-                finalOut = finalOut:Lerp(Color3.fromRGB(122, 138, 162), 0.28)
+                finalOut = finalOut:Lerp(Color3.fromRGB(118, 140, 172), 0.30)
             elseif State.fxCinema4K then
-                finalOut = finalOut:Lerp(Color3.fromRGB(172, 182, 198), 0.16)
+                finalOut = finalOut:Lerp(Color3.fromRGB(162, 174, 182), 0.24)
             end
             local _tOut = State.autoTone or "Tự động"
             if _tOut == "Ấm áp" then
@@ -1092,9 +1092,9 @@ local function applyAll(fromUserAction)
             elseif State.fxSoftCinema then
                 topCol = topCol:Lerp(Color3.fromRGB(242, 226, 206), 0.45)
             elseif State.fxCrispHDR then
-                topCol = topCol:Lerp(Color3.fromRGB(255, 252, 246), 0.55)
+                topCol = topCol:Lerp(Color3.fromRGB(255, 255, 255), 0.60)
             elseif State.fxCinema4K then
-                topCol = topCol:Lerp(Color3.fromRGB(255, 240, 222), 0.26)
+                topCol = topCol:Lerp(Color3.fromRGB(255, 224, 186), 0.48)
             end
             local _tTop = State.autoTone or "Tự động"
             if _tTop == "Ấm áp" then
@@ -1127,9 +1127,9 @@ local function applyAll(fromUserAction)
             elseif State.fxSoftCinema then
                 botCol = botCol:Lerp(Color3.fromRGB(144, 138, 136), 0.38)
             elseif State.fxCrispHDR then
-                botCol = botCol:Lerp(Color3.fromRGB(126, 164, 218), 0.48)
+                botCol = botCol:Lerp(Color3.fromRGB(116, 162, 224), 0.50)
             elseif State.fxCinema4K then
-                botCol = botCol:Lerp(Color3.fromRGB(118, 148, 198), 0.28)
+                botCol = botCol:Lerp(Color3.fromRGB(82, 132, 148), 0.46)
             end
             put(Lighting, "ColorShift_Bottom", botCol)
         end
@@ -1147,7 +1147,7 @@ local function applyAll(fromUserAction)
         end)
     end
     if not State.safeSky then
-        local fxSpecBoost = (State.fxCinema4K and 0.36) or (State.fxCrispHDR and 0.32) or (State.fxCyberNeon and 0.22) or (State.fxGoldenHour and 0.10) or 0
+        local fxSpecBoost = (State.fxCrispHDR and 0.42) or (State.fxCinema4K and 0.24) or (State.fxCyberNeon and 0.22) or (State.fxGoldenHour and 0.10) or 0
         if combat then
             local nvC = f.nightVision and (nightFactor * 0.06) or 0
             local d5m = 1 + ((State.dlss5 and State.dlss5Lighting) and (math.clamp(State.dlss5Strength or 0.75, 0.1, 1) * (0.44 + d5Indoor * 0.16)) or 0)
@@ -1250,11 +1250,11 @@ local function applyAll(fromUserAction)
         local toneSatAdd = (_toneNow == "Rực rỡ" and 0.52) or (_toneNow == "Ấm áp" and 0.20) or (_toneNow == "Trong trẻo" and 0.14) or (_toneNow == "Lạnh sâu" and -0.10) or 0
         local toneBriAdd = (_toneNow == "Trong trẻo" and 0.065) or (_toneNow == "Ấm áp" and 0.03) or (_toneNow == "Rực rỡ" and 0.02) or (_toneNow == "Lạnh sâu" and -0.04) or 0
 
-        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
-        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
-        local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
-        local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
-        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
+        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxCinema4K and 0.02) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
+        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxCinema4K and 0.10) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
+        local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxCinema4K and 0.12) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
+        local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxCinema4K and 0.04) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
+        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCinema4K and -0.01) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
         local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
@@ -1315,9 +1315,9 @@ local function applyAll(fromUserAction)
         elseif State.fxSoftCinema then
             tintCol = tintCol:Lerp(Color3.fromRGB(244, 228, 208), 0.46)
         elseif State.fxCrispHDR then
-            tintCol = tintCol:Lerp(Color3.fromRGB(240, 248, 255), 0.38)
+            tintCol = tintCol:Lerp(Color3.fromRGB(238, 248, 255), 0.40)
         elseif State.fxCinema4K then
-            tintCol = tintCol:Lerp(Color3.fromRGB(248, 251, 255), 0.22)
+            tintCol = tintCol:Lerp(Color3.fromRGB(255, 244, 228), 0.38)
         end
         local _autoTone = State.autoTone or "Tự động"
         if _autoTone == "Ấm áp" then
@@ -1394,14 +1394,15 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast - 0.14
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.22
                 elseif State.fxCrispHDR then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(240, 248, 255), 0.42)
-                elseif State.fxCinema4K then
-                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(246, 250, 255), 0.26)
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.08
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.06
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(238, 248, 255), 0.42)
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + 0.01
-                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.20
-                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.18
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.22
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.20
+                elseif State.fxCinema4K then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 242, 224), 0.38)
+                    Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness - 0.01
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.12
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.04
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
@@ -2755,40 +2756,39 @@ task.spawn(function()
 end)
 
 local C = {
-    bg = Color3.fromRGB(8, 10, 15),
-    surface = Color3.fromRGB(12, 15, 22),
-    card = Color3.fromRGB(15, 19, 28),
-    cardTop = Color3.fromRGB(19, 24, 36),
-    row = Color3.fromRGB(12, 15, 23),
-    bar = Color3.fromRGB(11, 14, 20),
-    btn = Color3.fromRGB(23, 28, 41),
-    btnHover = Color3.fromRGB(32, 39, 56),
-    btnMuted = Color3.fromRGB(20, 24, 35),
-    input = Color3.fromRGB(9, 12, 18),
-    -- Refined tinted-glass semantic accents (no harsh neon blocks)
-    on = Color3.fromRGB(20, 68, 54),
-    onSolid = Color3.fromRGB(20, 134, 98),
+    bg = Color3.fromRGB(9, 12, 20),
+    surface = Color3.fromRGB(13, 17, 28),
+    card = Color3.fromRGB(16, 21, 34),
+    cardTop = Color3.fromRGB(23, 30, 48),
+    row = Color3.fromRGB(13, 17, 27),
+    bar = Color3.fromRGB(11, 15, 24),
+    btn = Color3.fromRGB(26, 33, 49),
+    btnHover = Color3.fromRGB(36, 46, 68),
+    btnMuted = Color3.fromRGB(21, 26, 39),
+    input = Color3.fromRGB(9, 13, 22),
+    on = Color3.fromRGB(18, 72, 58),
+    onSolid = Color3.fromRGB(16, 185, 129),
     onStroke = Color3.fromRGB(52, 211, 153),
-    onSoft = Color3.fromRGB(16, 52, 42),
-    onText = Color3.fromRGB(209, 250, 229),
-    off = Color3.fromRGB(56, 26, 36),
-    offStroke = Color3.fromRGB(224, 90, 109),
-    offSoft = Color3.fromRGB(44, 22, 30),
-    offText = Color3.fromRGB(254, 205, 211),
-    sel = Color3.fromRGB(27, 52, 98),
+    onSoft = Color3.fromRGB(15, 56, 46),
+    onText = Color3.fromRGB(218, 252, 236),
+    off = Color3.fromRGB(62, 26, 38),
+    offStroke = Color3.fromRGB(244, 102, 122),
+    offSoft = Color3.fromRGB(48, 22, 32),
+    offText = Color3.fromRGB(255, 212, 218),
+    sel = Color3.fromRGB(26, 56, 108),
     selStroke = Color3.fromRGB(96, 165, 250),
-    selText = Color3.fromRGB(219, 234, 254),
-    gold = Color3.fromRGB(226, 194, 122),
-    goldSoft = Color3.fromRGB(38, 32, 21),
-    reset = Color3.fromRGB(62, 42, 20),
-    resetStroke = Color3.fromRGB(245, 158, 11),
-    save = Color3.fromRGB(22, 54, 72),
+    selText = Color3.fromRGB(224, 238, 255),
+    gold = Color3.fromRGB(242, 206, 124),
+    goldSoft = Color3.fromRGB(44, 36, 22),
+    reset = Color3.fromRGB(68, 44, 20),
+    resetStroke = Color3.fromRGB(251, 176, 36),
+    save = Color3.fromRGB(20, 58, 80),
     saveStroke = Color3.fromRGB(56, 189, 248),
-    stroke = Color3.fromRGB(46, 56, 78),
-    strokeLight = Color3.fromRGB(84, 102, 138),
-    text = Color3.fromRGB(244, 246, 251),
-    sub = Color3.fromRGB(152, 164, 190),
-    dim = Color3.fromRGB(102, 114, 140),
+    stroke = Color3.fromRGB(52, 65, 92),
+    strokeLight = Color3.fromRGB(102, 126, 172),
+    text = Color3.fromRGB(246, 248, 252),
+    sub = Color3.fromRGB(160, 174, 202),
+    dim = Color3.fromRGB(108, 122, 152),
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
@@ -2979,37 +2979,59 @@ local main = new("Frame", {
     Active = true,
     ClipsDescendants = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 18) }, main)
-new("UIStroke", { Color = Color3.fromRGB(76, 90, 120), Thickness = 1.2, Transparency = 0.28 }, main)
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(15, 19, 29), Color3.fromRGB(7, 9, 14)), Rotation = 135 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 20) }, main)
+local _mainStroke = new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1.35, Transparency = 0.42 }, main)
+new("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 211, 153)),
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(96, 165, 250)),
+        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(242, 206, 124)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(68, 84, 118)),
+    }),
+    Rotation = 25,
+}, _mainStroke)
+new("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 24, 38)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(11, 15, 24)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 10, 16)),
+    }),
+    Rotation = 135,
+}, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
+Fx.UI.ts = game:GetService("TweenService")
+Fx.UI.twQuick = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+Fx.UI.twSwitch = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
--- Subtle ambient corner glow for luxury Studio feel
-local topGlow = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.gold, BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 4 }, main)
+-- Luminous Studio aurora accent bar
+local topGlow = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.12, BorderSizePixel = 0, ZIndex = 4 }, main)
 new("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 211, 153)),
         ColorSequenceKeypoint.new(0.45, Color3.fromRGB(96, 165, 250)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(224, 190, 118)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(242, 206, 124)),
     }),
 }, topGlow)
 
 local titleBar = new("Frame", {
     Name = "TitleBar",
     Size = UDim2.new(1, 0, 0, 50),
-    BackgroundColor3 = Color3.fromRGB(11, 14, 21),
-    BackgroundTransparency = 0.08,
+    BackgroundColor3 = Color3.fromRGB(13, 18, 28),
+    BackgroundTransparency = 0.06,
     BorderSizePixel = 0,
     ZIndex = 3,
 }, main)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(22, 29, 44), Color3.fromRGB(11, 15, 24)), Rotation = 90 }, titleBar)
 new("Frame", {
     Size = UDim2.new(1, 0, 0, 1),
     Position = UDim2.new(0, 0, 1, -1),
-    BackgroundColor3 = Color3.fromRGB(44, 54, 76),
-    BackgroundTransparency = 0.25,
+    BackgroundColor3 = Color3.fromRGB(72, 90, 126),
+    BackgroundTransparency = 0.42,
     BorderSizePixel = 0,
 }, titleBar)
 
+local _titleHalo = new("Frame", { Position = UDim2.fromOffset(14, 17), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BackgroundTransparency = 0.78, BorderSizePixel = 0 }, titleBar)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, _titleHalo)
 local titleDot = new("Frame", { Position = UDim2.fromOffset(18, 21), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
 new("TextLabel", {
@@ -3097,8 +3119,9 @@ local sidebar = new("Frame", {
     BackgroundTransparency = 0.08,
     BorderSizePixel = 0,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 14) }, sidebar)
-new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.30 }, sidebar)
+new("UICorner", { CornerRadius = UDim.new(0, 16) }, sidebar)
+new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.52 }, sidebar)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(19, 25, 40), Color3.fromRGB(11, 15, 24)), Rotation = 90 }, sidebar)
 
 new("TextLabel", {
     Position = UDim2.fromOffset(14, 14),
@@ -3213,23 +3236,25 @@ local function makeCard(parent, order, height)
         LayoutOrder = order,
         Size = UDim2.new(1, 0, 0, height),
         BackgroundColor3 = C.card,
-        BackgroundTransparency = 0.04,
+        BackgroundTransparency = 0.05,
         BorderSizePixel = 0,
     }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 14) }, f)
-    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.25 }, f)
+    new("UICorner", { CornerRadius = UDim.new(0, 15) }, f)
+    new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.54 }, f)
+    new("UIGradient", { Color = ColorSequence.new(C.cardTop, C.card), Rotation = 90 }, f)
     return f
 end
 
 local function makeCardHeader(parent, title, accentColor)
-    new("Frame", {
-        Position = UDim2.fromOffset(12, 11),
-        Size = UDim2.fromOffset(3, 13),
+    local bar = new("Frame", {
+        Position = UDim2.fromOffset(12, 10),
+        Size = UDim2.fromOffset(4, 15),
         BackgroundColor3 = accentColor or C.gold,
         BorderSizePixel = 0,
     }, parent)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
     new("TextLabel", {
-        Position = UDim2.fromOffset(21, 7),
+        Position = UDim2.fromOffset(22, 7),
         Size = UDim2.new(1, -34, 0, 20),
         BackgroundTransparency = 1,
         Font = FONT_BOLD,
@@ -3239,12 +3264,20 @@ local function makeCardHeader(parent, title, accentColor)
         TextTruncate = Enum.TextTruncate.AtEnd,
         Text = title,
     }, parent)
-    new("Frame", {
+    local div = new("Frame", {
         Position = UDim2.fromOffset(12, 30),
         Size = UDim2.new(1, -24, 0, 1),
-        BackgroundColor3 = Color3.fromRGB(38, 46, 66),
+        BackgroundColor3 = accentColor or C.strokeLight,
+        BackgroundTransparency = 0.55,
         BorderSizePixel = 0,
     }, parent)
+    new("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(0.45, 0.55),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, div)
 end
 
 local function makeRichLabel(parent, x, y, w, h, size)
@@ -3305,12 +3338,13 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
         Active = true,
         AutoButtonColor = true,
     }, parent)
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
-    local st = new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.65 }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
+    new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(212, 222, 240)), Rotation = 90 }, b)
+    local st = new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.60 }, b)
     syncBtnAccent(b, bgCol or C.btn)
     track(b.MouseEnter:Connect(function()
         if not alive then return end
-        st.Transparency = 0.18
+        if Fx.UI.ts then Fx.UI.ts:Create(st, Fx.UI.twQuick, { Transparency = 0.12 }):Play() else st.Transparency = 0.12 end
     end))
     track(b.MouseLeave:Connect(function()
         if not alive then return end
@@ -3328,17 +3362,29 @@ local function setSwitchVisual(btn, isOn, accentColor)
     local trackObj = btn:FindFirstChild("SwitchTrack")
     local knobObj = trackObj and trackObj:FindFirstChild("SwitchKnob")
     local st = btn:FindFirstChildOfClass("UIStroke")
-    if trackObj and knobObj then
-        local onCol = accentColor or C.onSolid
-        trackObj.BackgroundColor3 = isOn and onCol or Color3.fromRGB(36, 43, 58)
-        knobObj.Position = isOn and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2)
-        knobObj.BackgroundColor3 = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(168, 178, 198)
+    local onCol = accentColor or C.onSolid
+    local bgTarget = isOn and Color3.fromRGB(16, 26, 36):Lerp(onCol, 0.16) or C.row
+    local trkTarget = isOn and onCol or Color3.fromRGB(38, 47, 66)
+    local knbPos = isOn and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2)
+    local knbCol = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(174, 186, 208)
+    local stCol = isOn and (accentColor or C.onStroke) or Color3.fromRGB(48, 58, 82)
+    local stTr = isOn and 0.34 or 0.44
+    if Fx.UI.ts and Fx.UI.twSwitch then
+        if trackObj and knobObj then
+            Fx.UI.ts:Create(trackObj, Fx.UI.twSwitch, { BackgroundColor3 = trkTarget }):Play()
+            Fx.UI.ts:Create(knobObj, Fx.UI.twSwitch, { Position = knbPos, BackgroundColor3 = knbCol }):Play()
+        end
+        if st then Fx.UI.ts:Create(st, Fx.UI.twSwitch, { Color = stCol, Transparency = stTr }):Play() end
+        Fx.UI.ts:Create(btn, Fx.UI.twSwitch, { BackgroundColor3 = bgTarget }):Play()
+    else
+        if trackObj and knobObj then
+            trackObj.BackgroundColor3 = trkTarget
+            knobObj.Position = knbPos
+            knobObj.BackgroundColor3 = knbCol
+        end
+        if st then st.Color = stCol; st.Transparency = stTr end
+        btn.BackgroundColor3 = bgTarget
     end
-    if st then
-        st.Color = isOn and (accentColor or C.onStroke) or Color3.fromRGB(40, 48, 66)
-        st.Transparency = isOn and 0.45 or 0.35
-    end
-    btn.BackgroundColor3 = isOn and Color3.fromRGB(18, 32, 34) or C.row
 end
 
 local function makeSwitchRow(parent, labelText, x, y, w, h, onClick, textSize)
@@ -3382,8 +3428,8 @@ local function makeSwitchRow(parent, labelText, x, y, w, h, onClick, textSize)
         BorderSizePixel = 0,
     }, swTrack)
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, swTrack.SwitchKnob)
-    track(b.MouseEnter:Connect(function() if alive then st.Transparency = 0.15 end end))
-    track(b.MouseLeave:Connect(function() if alive then st.Transparency = 0.35 end end))
+    track(b.MouseEnter:Connect(function() if alive then if Fx.UI.ts then Fx.UI.ts:Create(st, Fx.UI.twQuick, { Transparency = 0.12 }):Play() else st.Transparency = 0.12 end end end))
+    track(b.MouseLeave:Connect(function() if alive then if Fx.UI.ts then Fx.UI.ts:Create(st, Fx.UI.twQuick, { Transparency = 0.44 }):Play() else st.Transparency = 0.44 end end end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b, lbl
 end
@@ -4705,8 +4751,8 @@ local function aiClassifyGame(m)
             - ((isDarkLighting and (metaHorror > 0 or horrorSounds > 0 or horrorRemotes > 0 or horrorTools > 0 or horrorUi > 0)) and 1.8 or 0),
 
         city_scenery = -0.6
-            + log1p(metalGlass) * 0.95
-            + log1p(lights) * 0.45
+            + math.min(log1p(metalGlass) * 0.60, 2.8)
+            + log1p(lights) * 0.35
             + log1p(sceneryUi) * 0.65
             + metaScenery * 1.1
             + (metalGlass >= 20 and 1.0 or -0.8)
@@ -4745,6 +4791,20 @@ local function aiClassifyGame(m)
         scores.water_scenery = scores.water_scenery - 3.2
         scores.city_scenery = scores.city_scenery - 3.2
         scores.balanced_scenery = scores.balanced_scenery - 3.2
+    end
+
+    -- Chống nhận nhầm game có skill/combat thành game đô thị hoặc ngắm cảnh (do map có nhiều kính/kim loại/đèn)
+    local skillSig = (metaSkill or 0) + (metaAction or 0)
+    local hasSkillCombat = ((m.skills or 0) >= 1) or (combatRemotes >= 2) or (realWeaponTotal >= 1) or ((m.action or 0) >= 2) or (skillSig >= 1)
+    if hasSkillCombat and metaHorror == 0 then
+        local skBoost = math.min(3.8, log1p(m.skills or 0) * 1.2 + log1p(combatRemotes) * 0.9 + log1p(realWeaponTotal) * 0.8 + skillSig * 1.5)
+        scores.skill_rpg = scores.skill_rpg + skBoost
+        scores.action = scores.action + skBoost * 0.65
+        scores.city_scenery = scores.city_scenery - (2.6 + skBoost * 0.75)
+        scores.neon_city = scores.neon_city - (1.8 + skBoost * 0.55)
+        scores.water_scenery = scores.water_scenery - (2.0 + skBoost * 0.60)
+        scores.forest_scenery = scores.forest_scenery - (2.0 + skBoost * 0.60)
+        scores.balanced_scenery = scores.balanced_scenery - (2.2 + skBoost * 0.65)
     end
 
     -- Chống nhận nhầm: nếu là game ngắm cảnh rõ rệt và không có vũ khí/remote combat hay tín hiệu kinh dị thật
