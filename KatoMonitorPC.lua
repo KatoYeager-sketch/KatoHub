@@ -3683,59 +3683,97 @@ end
 
 local main = new("Frame", {
     Name = "Main", Size = UDim2.fromOffset(PANEL_W, PANEL_H), Position = CONFIG.START_POS,
-    BackgroundColor3 = C.bg, BorderSizePixel = 0, Active = true,
+    BackgroundColor3 = Color3.fromRGB(11, 13, 20), BorderSizePixel = 0, Active = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, main)
-new("UIStroke", { Color = Color3.fromRGB(70, 74, 96), Thickness = 1 }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
+new("UIStroke", { Color = Color3.fromRGB(64, 80, 122), Thickness = 1.4, Transparency = 0.1 }, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 
 local titleBar = new("TextButton", {
-    Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = C.bar, BorderSizePixel = 0,
-    Font = LowGfx.FONT, TextSize = 17, TextColor3 = C.text, AutoButtonColor = false,
-    Text = "  KATO MONITOR AFK  (kéo để di chuyển)", TextXAlignment = Enum.TextXAlignment.Left,
+    Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Color3.fromRGB(16, 20, 32), BorderSizePixel = 0,
+    Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.fromRGB(238, 244, 255), AutoButtonColor = false,
+    Text = "      KATO MONITOR  •  AFK EDITION", TextXAlignment = Enum.TextXAlignment.Left,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, titleBar)
+new("Frame", {
+    Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = Color3.fromRGB(46, 58, 86), BorderSizePixel = 0,
+}, titleBar)
+local titleDot = new("Frame", {
+    AnchorPoint = Vector2.new(0, 0.5),
+    Position = UDim2.new(0, 12, 0.5, 0),
+    Size = UDim2.fromOffset(8, 8),
+    BackgroundColor3 = Color3.fromRGB(76, 148, 255),
+    BorderSizePixel = 0,
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
+local topHideBtn = new("TextButton", {
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -8, 0.5, 0),
+    Size = UDim2.fromOffset(26, 22),
+    BackgroundColor3 = Color3.fromRGB(32, 38, 56),
+    BorderSizePixel = 0,
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextColor3 = Color3.fromRGB(205, 218, 245),
+    Text = "–",
+    AutoButtonColor = true,
+}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, topHideBtn)
+onClick(topHideBtn, titleBar, function() LowGfx.setHidden(true) end)
 
 local pinnedNotice = new("TextLabel", {
     Name = "PinnedNotice",
-    Position = UDim2.fromOffset(8, 38),
-    Size = UDim2.new(1, -16, 0, 26),
-    BackgroundColor3 = Color3.fromRGB(28, 34, 52),
+    Position = UDim2.fromOffset(8, 40),
+    Size = UDim2.new(1, -16, 0, 24),
+    BackgroundColor3 = Color3.fromRGB(20, 25, 39),
     BorderSizePixel = 0,
-    Font = LowGfx.FONT,
-    TextSize = 12,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11,
     TextWrapped = true,
-    TextColor3 = Color3.fromRGB(255, 224, 130),
+    TextColor3 = Color3.fromRGB(245, 208, 118),
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
     Text = "Có hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)",
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, pinnedNotice)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, pinnedNotice)
+new("UIStroke", { Color = Color3.fromRGB(78, 68, 42), Thickness = 1, Transparency = 0.45 }, pinnedNotice)
 
-local function column(x, w)
-    return new("ScrollingFrame", {
+local function column(x, w, isCard)
+    local sf = new("ScrollingFrame", {
         Position = UDim2.fromOffset(x, 68), Size = UDim2.fromOffset(w, PANEL_H - 76),
-        BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
-        ScrollBarThickness = 6, ScrollBarImageColor3 = Color3.fromRGB(118, 132, 174),
+        BackgroundColor3 = Color3.fromRGB(16, 20, 32),
+        BackgroundTransparency = isCard and 0 or 1,
+        BorderSizePixel = 0, Active = true,
+        ScrollBarThickness = 3, ScrollBarImageColor3 = Color3.fromRGB(92, 118, 178),
         CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
         ScrollingDirection = Enum.ScrollingDirection.Y,
     }, main)
+    if isCard then
+        new("UICorner", { CornerRadius = UDim.new(0, 10) }, sf)
+        new("UIStroke", { Color = Color3.fromRGB(46, 56, 82), Thickness = 1, Transparency = 0.25 }, sf)
+        new("UIPadding", {
+            PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
+            PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+        }, sf)
+    end
+    return sf
 end
-local left = column(8, 298)
-local right = column(314, PANEL_W - 322)
+local left = column(8, 298, false)
+local right = column(314, PANEL_W - 322, true)
 
 local function label(y, h, text, color)
     return new("TextLabel", {
         Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(284, h),
-        BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 15,
-        RichText = true, TextColor3 = color or C.text, TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11.5,
+        RichText = true, TextColor3 = color or Color3.fromRGB(132, 152, 202), TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Center, Text = text,
     }, left)
 end
 
 local info = new("TextLabel", {
-    Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14, RichText = true, TextWrapped = true,
+    Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 12.5, RichText = true, TextWrapped = true,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 }, right)
@@ -3743,10 +3781,11 @@ local info = new("TextLabel", {
 local function makeButton(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
+        BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 12.5,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
+    new("UIStroke", { Color = Color3.fromRGB(64, 78, 110), Thickness = 1, Transparency = 0.35 }, b)
     onClick(b, left, fn)
     return b
 end
@@ -3757,10 +3796,10 @@ local _SwMeta = setmetatable({}, { __mode = "k" })
 local function makeSwitch(text, x, y, w, h, fn)
     local b = new("TextButton", {
         Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-        BackgroundColor3 = C.card, BorderSizePixel = 0,
+        BackgroundColor3 = Color3.fromRGB(19, 24, 37), BorderSizePixel = 0,
         Text = "", AutoButtonColor = false,
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
     local st = new("UIStroke", { Color = Color3.fromRGB(52, 60, 82), Thickness = 1 }, b)
     local tw = (w >= 200) and 40 or 32
     local th = (w >= 200) and 20 or 18
@@ -4407,7 +4446,8 @@ LowGfx.fpsBox = new("TextBox", {
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.fpsBox)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.fpsBox)
+new("UIStroke", { Color = Color3.fromRGB(62, 78, 114), Thickness = 1, Transparency = 0.3 }, LowGfx.fpsBox)
 track(LowGfx.fpsBox.FocusLost:Connect(function(enterPressed)
     local n = tonumber(LowGfx.fpsBox.Text)
     if n then
@@ -4435,7 +4475,8 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 6) }, box)
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
+    new("UIStroke", { Color = Color3.fromRGB(62, 78, 114), Thickness = 1, Transparency = 0.3 }, box)
     track(box.FocusLost:Connect(function()
         local n = tonumber(box.Text)
         if n then
