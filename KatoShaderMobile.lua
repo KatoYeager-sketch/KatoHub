@@ -3,15 +3,6 @@ if ENV.Kato_Shader and type(ENV.Kato_Shader.Destroy) == "function" then pcall(EN
 ENV.Kato_Shader = nil
 
 local CONFIG = {
-    KEYS = {
-        Toggle  = Enum.KeyCode.LeftControl,
-        Mode    = Enum.KeyCode.P,
-        Hide    = Enum.KeyCode.PageDown,
-        Scenery = Enum.KeyCode.K,
-        Lock    = Enum.KeyCode.L,
-        Future  = Enum.KeyCode.M,
-        Reset   = Enum.KeyCode.U,
-    },
     SKILL_RADIUS = 85,
     LIGHT_CAP = 0.65,
     LAMP_CAP = 2.6,
@@ -20,10 +11,9 @@ local CONFIG = {
     FPS_MAX = 240,
     DAY_BRIGHT_DEFAULT = -0.04,
     NIGHT_BRIGHT_DEFAULT = 0.20,
-    SAVE_FILE = "KatoShader_Config.json",
-    KEYS_SAVE_FILE = "KatoShader_Keybinds.json",
-    SCRIPT_FILE = "KatoShaderPC.lua",
-    RAW_URL = "https://raw.githubusercontent.com/KatoYeager-sketch/KatoHub/refs/heads/master/KatoShaderPC.lua",
+    SAVE_FILE = "KatoShaderMobile_Config.json",
+    SCRIPT_FILE = "KatoShaderMobile.lua",
+    RAW_URL = "https://raw.githubusercontent.com/KatoYeager-sketch/KatoHub/refs/heads/master/KatoShaderMobile.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
 }
@@ -2835,7 +2825,7 @@ local function queueAutoLoad(force)
     elseif type(ENV.Kato_Shader_Source) == "string" and #ENV.Kato_Shader_Source > 0 then
         baseCode = ENV.Kato_Shader_Source
     elseif type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoShaderPC (1) (9).lua", "KatoShaderPC.lua", "scripts/" .. CONFIG.SCRIPT_FILE, "scripts/KatoShaderPC (1) (9).lua", "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoShaderMobile.lua", "scripts/KatoShaderMobile.lua", "Kato/KatoShaderMobile.lua", "workspace/KatoShaderMobile.lua" }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
                 baseCode = ('loadstring(readfile(%q))()'):format(path)
@@ -3267,14 +3257,6 @@ local function makeActionButton(parent, text, x, y, w, h, bgCol, onClick, textSi
     new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
     local st = new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.65 }, b)
     syncBtnAccent(b, bgCol or C.btn)
-    track(b.MouseEnter:Connect(function()
-        if not alive then return end
-        st.Transparency = 0.18
-    end))
-    track(b.MouseLeave:Connect(function()
-        if not alive then return end
-        syncBtnAccent(b, b.BackgroundColor3)
-    end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b
 end
@@ -3341,8 +3323,6 @@ local function makeSwitchRow(parent, labelText, x, y, w, h, onClick, textSize)
         BorderSizePixel = 0,
     }, swTrack)
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, swTrack.SwitchKnob)
-    track(b.MouseEnter:Connect(function() if alive then st.Transparency = 0.15 end end))
-    track(b.MouseLeave:Connect(function() if alive then st.Transparency = 0.35 end end))
     track(b.MouseButton1Click:Connect(function() pcall(onClick) end))
     return b, lbl
 end
@@ -3651,7 +3631,7 @@ end
 
 Fx.UI = Fx.UI or {}
 Fx.UI.syncAutoLoadGame = function()
-    local loaderPaths = { "autoexec/KatoShader_AutoLoad.lua", "../autoexec/KatoShader_AutoLoad.lua" }
+    local loaderPaths = { "autoexec/KatoShaderMobile_AutoLoad.lua", "../autoexec/KatoShaderMobile_AutoLoad.lua" }
     if not State.autoLoadGame then
         if type(delfile) == "function" then
             for _, lp in ipairs(loaderPaths) do
@@ -3674,7 +3654,7 @@ Fx.UI.syncAutoLoadGame = function()
     elseif type(ENV.Kato_Shader_Source) == "string" and #ENV.Kato_Shader_Source > 0 then
         baseCode = ENV.Kato_Shader_Source
     elseif type(isfile) == "function" and type(readfile) == "function" then
-        for _, p in ipairs({ CONFIG.SCRIPT_FILE, "KatoShaderPC (1) (9).lua", "KatoShaderPC.lua", "scripts/" .. CONFIG.SCRIPT_FILE, "scripts/KatoShaderPC (1) (9).lua", "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE, "../scripts/KatoShaderPC (1) (9).lua" }) do
+        for _, p in ipairs({ CONFIG.SCRIPT_FILE, "KatoShaderMobile.lua", "scripts/KatoShaderMobile.lua", "Kato/KatoShaderMobile.lua", "workspace/KatoShaderMobile.lua", "../scripts/KatoShaderMobile.lua" }) do
             local okEx, ex = pcall(isfile, p)
             if okEx and ex then
                 baseCode = ('local c=readfile(%q);if type(c)=="string" and #c>0 then local f=loadstring(c);if f then f() end end'):format(p)
@@ -5617,7 +5597,7 @@ Fx.UI.btnRescanSunset = makeActionButton(Fx.UI.cardCtrl, "Quét hoàng hôn", 10
 Fx.UI.btnSaveGfx = makeActionButton(Fx.UI.cardCtrl, "Lưu đồ họa", 212, 128, 192, 34, C.save, saveGraphicsSettings, 12)
 
 Fx.UI.btnReset = makeActionButton(Fx.UI.cardCtrl, "", 10, 170, 248, 32, C.reset, actReset, 12)
-Fx.UI.btnHideCtrl = makeActionButton(Fx.UI.cardCtrl, "Ẩn bảng (" .. CONFIG.KEYS.Hide.Name .. ")", 266, 170, 138, 32, C.btn, actHide, 12)
+Fx.UI.btnHideCtrl = makeActionButton(Fx.UI.cardCtrl, "Ẩn bảng", 266, 170, 138, 32, C.btn, actHide, 12)
 
 -- Modern sliding switches for Auto Load & Safe Sky (completely decoupled from Save Graphics!)
 Fx.UI.btnAutoLoad = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Server", 10, 210, 192, 32, actAutoLoad, 11)
@@ -5928,7 +5908,7 @@ for _, d in ipairs(Fx.UI.sceneryToggles) do
     d.button = makeSwitchRow(Fx.UI.cardFx, d.name, d.x, d.y, d.w, 32, function() actFeature("Scenery", d.key) end, 11)
 end
 
-Fx.UI.btnFuture = makeSwitchRow(Fx.UI.cardFx, "Future (" .. CONFIG.KEYS.Future.Name .. ")", 10, 232, 192, 34, actFuture, 11)
+Fx.UI.btnFuture = makeSwitchRow(Fx.UI.cardFx, "Future Lighting", 10, 232, 192, 34, actFuture, 11)
 Fx.UI.btnUltraFuture = makeSwitchRow(Fx.UI.cardFx, "Ultra Future 200%", 212, 232, 192, 34, Fx.UI.actUltraFuture, 11)
 Fx.UI.btnWarmSunFixed = makeSwitchRow(Fx.UI.cardFx, "Ánh nắng ấm", 10, 272, 192, 32, function() actFeature(State.mode, "warmSunFixed") end, 11)
 Fx.UI.btnBlueMoonFixed = makeSwitchRow(Fx.UI.cardFx, "Trăng xanh tỏa", 212, 272, 192, 32, function() actFeature(State.mode, "blueMoonFixed") end, 11)
@@ -6034,112 +6014,6 @@ Fx.UI.mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 34), Siz
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, Fx.UI.mainSizeLbl)
 makeActionButton(Fx.UI.cardUiSize, "+", 168, 34, 32, 26, C.btn, function() Fx.UI.adjustShaderScale(0.05) end, 15)
 
-Fx.UI.DEFAULT_KEYS = {
-    Toggle  = Enum.KeyCode.LeftControl,
-    Mode    = Enum.KeyCode.P,
-    Hide    = Enum.KeyCode.PageDown,
-    Scenery = Enum.KeyCode.K,
-    Lock    = Enum.KeyCode.L,
-    Future  = Enum.KeyCode.M,
-    Reset   = Enum.KeyCode.U,
-}
-Fx.UI.shortKeyName = function(kc)
-    if not kc then return "?" end
-    local n = kc.Name
-    if n == "LeftControl" then return "LCtrl" end
-    if n == "RightControl" then return "RCtrl" end
-    if n == "LeftShift" then return "LShift" end
-    if n == "RightShift" then return "RShift" end
-    if n == "LeftAlt" then return "LAlt" end
-    if n == "RightAlt" then return "RAlt" end
-    if n == "PageDown" then return "PgDn" end
-    if n == "PageUp" then return "PgUp" end
-    return n
-end
-
-Fx.UI.rebindingKey = nil
-Fx.UI.hkBtns = {}
-Fx.UI.cardHotkeys = makeCard(rightPanel, 4, 212)
-makeCardHeader(Fx.UI.cardHotkeys, "ĐỔI PHÍM TẮT", Color3.fromRGB(167, 139, 250))
-Fx.UI.hkDefs = {
-    { key = "Toggle", label = "Bật / Tắt" },
-    { key = "Mode", label = "Đổi chế độ" },
-    { key = "Scenery", label = "Cấp Scenery" },
-    { key = "Lock", label = "Khóa sáng" },
-    { key = "Future", label = "Future Light" },
-    { key = "Hide", label = "Ẩn / Hiện UI" },
-    { key = "Reset", label = "Reset cài đặt" },
-}
-for idx, hk in ipairs(Fx.UI.hkDefs) do
-    local hy = 34 + (idx - 1) * 20
-    new("TextLabel", { Position = UDim2.fromOffset(10, hy), Size = UDim2.fromOffset(102, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Text = hk.label }, Fx.UI.cardHotkeys)
-    local b = new("TextButton", { Position = UDim2.fromOffset(118, hy), Size = UDim2.fromOffset(82, 18), BackgroundColor3 = C.row, BorderSizePixel = 0, AutoButtonColor = true, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.gold, Text = Fx.UI.shortKeyName(CONFIG.KEYS[hk.key]) }, Fx.UI.cardHotkeys)
-    new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
-    new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.5 }, b)
-    track(b.MouseButton1Click:Connect(function()
-        if Fx.UI.rebindingKey == hk.key then
-            Fx.UI.rebindingKey = nil
-        else
-            Fx.UI.rebindingKey = hk.key
-        end
-        if refreshUI then pcall(refreshUI) end
-    end))
-    Fx.UI.hkBtns[hk.key] = b
-end
--- Lưu / tải phím tắt hoàn toàn tách riêng với cài đặt đồ họa chính
-Fx.UI.saveKeybinds = function()
-    local payload = {
-        Toggle = CONFIG.KEYS.Toggle.Name,
-        Mode = CONFIG.KEYS.Mode.Name,
-        Hide = CONFIG.KEYS.Hide.Name,
-        Scenery = CONFIG.KEYS.Scenery.Name,
-        Lock = CONFIG.KEYS.Lock.Name,
-        Future = CONFIG.KEYS.Future.Name,
-        Reset = CONFIG.KEYS.Reset.Name,
-    }
-    local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
-    if okJson and type(encoded) == "string" then
-        ENV.Kato_Shader_SavedKeybinds = encoded
-        if type(writefile) == "function" then
-            pcall(writefile, CONFIG.KEYS_SAVE_FILE, encoded)
-        end
-    end
-end
-
-Fx.UI.loadKeybinds = function()
-    local raw = nil
-    if type(isfile) == "function" and type(readfile) == "function" then
-        local okEx, ex = pcall(isfile, CONFIG.KEYS_SAVE_FILE)
-        if okEx and ex then
-            local okR, content = pcall(readfile, CONFIG.KEYS_SAVE_FILE)
-            if okR and type(content) == "string" and #content > 0 then
-                raw = content
-            end
-        end
-    end
-    if not raw and type(ENV.Kato_Shader_SavedKeybinds) == "string" then
-        raw = ENV.Kato_Shader_SavedKeybinds
-    end
-    if not raw then return end
-    local okDec, data = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not okDec or type(data) ~= "table" then return end
-    for kName, enumName in pairs(data) do
-        if CONFIG.KEYS[kName] ~= nil and type(enumName) == "string" then
-            local okE, kc = pcall(function() return Enum.KeyCode[enumName] end)
-            if okE and typeof(kc) == "EnumItem" and kc ~= Enum.KeyCode.Unknown then
-                CONFIG.KEYS[kName] = kc
-            end
-        end
-    end
-end
-
-makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 178, 190, 24, C.btnMuted, function()
-    Fx.UI.rebindingKey = nil
-    for k, v in pairs(Fx.UI.DEFAULT_KEYS) do CONFIG.KEYS[k] = v end
-    pcall(Fx.UI.saveKeybinds)
-    if refreshUI then pcall(refreshUI) end
-end, 10)
-
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
 Fx.UI.cardNotes = makeCard(scroll, 7, 0)
 Fx.cardNotesRef = Fx.UI.cardNotes
@@ -6166,7 +6040,7 @@ new("TextLabel", {
     TextYAlignment = Enum.TextYAlignment.Top,
     Text = table.concat({
         '<b><font color="#fbbf24">- Script có thể áp dụng cho mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)</font></b>',
-        '- <b><font color="#34d399">Chỉnh sửa (Bản PC Mới Nhất):</font></b> Tối ưu lại AI quét game không giới hạn (tách chuẩn game kinh dị khỏi game ngắm cảnh), thêm menu ▼ chọn lại đủ 11 chế độ bật/tắt [ON]/[OFF] không tự thu và quét xong tự ON đúng chế độ; tối ưu lại toàn bộ 11 chế độ cho màu sắc, ánh sáng và chiều sâu sống động hơn; thêm tự mở khóa chuột (Modal + RenderStepped) khi mở bảng trong game khóa góc nhìn thứ nhất hoặc kẹt ShiftLock; thêm đổi phím tắt tự do ở cột phải kèm lưu riêng KatoShader_Keybinds.json; thêm nút Auto Load Game kế bên Auto Load Server; giữ nguyên Chế độ An Toàn tách rời Lưu/Tải; tối ưu biến local và thanh ghi dưới ngưỡng 200 của Luau.',
+        '- <b><font color="#34d399">Chỉnh sửa:</font></b> Hiện tại đang là phiên bản mới nhất',
         '- Combat: Chế độ phù hợp cho game có nhiều hiệu ứng chiêu thức, game đối kháng có kỹ năng, v.v',
         '- Scenery: Chế độ dành riêng cho game theo hướng cảnh quan, phong cảnh, game kinh dị, v.v',
         '- Chức năng Future Lighting: Chức năng có tác dụng tăng toàn diện đồ họa của chế độ đang sài ( Combat + 35% / Scenery 4K - cấp 1 + 42%, cấp 2 + 50%, cấp 3 + 70% ). Thêm nút Ultra Future Lighting tăng tối đa đồ họa toàn game lên mức 200%.',
@@ -6373,125 +6247,6 @@ end
 track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 fit()
 
--- Tự động mở khóa chuột khi mở bảng UI (hỗ trợ game khóa góc nhìn thứ nhất / kẹt ShiftLock)
-Fx.UI.modalUnlockBtn = new("TextButton", {
-    Name = "KatoModalUnlock",
-    Position = UDim2.fromOffset(0, 0),
-    Size = UDim2.fromOffset(0, 0),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    Text = "",
-    Active = false,
-    Selectable = false,
-    Modal = true,
-    Visible = main and main.Visible or false,
-    ZIndex = 0,
-}, main)
-Fx.UI.savedMouseBehavior = nil
-Fx.UI.savedMouseIcon = nil
-
-Fx.UI.syncShiftLockPassthrough = function()
-    local panelOpen = (main ~= nil and main.Visible == true)
-    if Fx.UI.modalUnlockBtn then
-        Fx.UI.modalUnlockBtn.Visible = panelOpen
-    end
-    if panelOpen then
-        if Fx.UI.savedMouseBehavior == nil then
-            Fx.UI.savedMouseBehavior = UserInputService.MouseBehavior
-            Fx.UI.savedMouseIcon = UserInputService.MouseIconEnabled
-        end
-        if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
-            pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
-        end
-        if not UserInputService.MouseIconEnabled then
-            pcall(function() UserInputService.MouseIconEnabled = true end)
-        end
-        if main then main.Active = true end
-        if titleBar then titleBar.Active = true end
-        if Fx.UI.mini then Fx.UI.mini.Active = true end
-        if scroll then
-            scroll.Active = true
-            scroll.ScrollingEnabled = true
-        end
-        if rightPanel then
-            rightPanel.Active = true
-            rightPanel.ScrollingEnabled = true
-        end
-        if gui then
-            for _, inst in ipairs(gui:GetDescendants()) do
-                if inst ~= Fx.UI.modalUnlockBtn and (inst:IsA("TextButton") or inst:IsA("TextBox")) then
-                    inst.Active = true
-                end
-            end
-        end
-        return
-    end
-    -- Khi đóng bảng: trả lại trạng thái chuột / ShiftLock / First Person ban đầu cho game
-    if Fx.UI.savedMouseBehavior ~= nil then
-        local prevBeh = Fx.UI.savedMouseBehavior
-        local prevIcon = Fx.UI.savedMouseIcon
-        Fx.UI.savedMouseBehavior = nil
-        Fx.UI.savedMouseIcon = nil
-        pcall(function()
-            if prevBeh ~= nil then UserInputService.MouseBehavior = prevBeh end
-            if prevIcon ~= nil then UserInputService.MouseIconEnabled = prevIcon end
-        end)
-    end
-    local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
-    local allow = not locked
-    if Fx.UI.mini then Fx.UI.mini.Active = allow end
-    if scroll then
-        scroll.Active = allow
-        scroll.ScrollingEnabled = allow
-    end
-    if rightPanel then
-        rightPanel.Active = allow
-        rightPanel.ScrollingEnabled = allow
-    end
-end
-track(main:GetPropertyChangedSignal("Visible"):Connect(Fx.UI.syncShiftLockPassthrough))
-track(UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(Fx.UI.syncShiftLockPassthrough))
-track(RunService.RenderStepped:Connect(function()
-    if not alive or not main or not main.Visible then return end
-    if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
-        pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
-    end
-    if not UserInputService.MouseIconEnabled then
-        pcall(function() UserInputService.MouseIconEnabled = true end)
-    end
-end))
-Fx.UI.syncShiftLockPassthrough()
-track(UserInputService.InputBegan:Connect(function(input)
-    if not alive then return end
-    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-    if UserInputService:GetFocusedTextBox() then return end
-    local k = input.KeyCode
-    if Fx.UI.rebindingKey then
-        if k ~= Enum.KeyCode.Escape and k ~= Enum.KeyCode.Unknown then
-            CONFIG.KEYS[Fx.UI.rebindingKey] = k
-            if Fx.UI.saveKeybinds then pcall(Fx.UI.saveKeybinds) end
-        end
-        Fx.UI.rebindingKey = nil
-        if refreshUI then pcall(refreshUI) end
-        return
-    end
-    if k == CONFIG.KEYS.Toggle then
-        actToggle()
-    elseif k == CONFIG.KEYS.Mode then
-        actMode()
-    elseif k == CONFIG.KEYS.Hide then
-        actHide()
-    elseif k == CONFIG.KEYS.Scenery and State.mode == "Scenery" then
-        actSceneryCycle()
-    elseif k == CONFIG.KEYS.Lock and State.mode == "Combat" then
-        actLock()
-    elseif k == CONFIG.KEYS.Future then
-        actFuture()
-    elseif k == CONFIG.KEYS.Reset then
-        actReset()
-    end
-end))
-
 Fx.UI.GREEN, Fx.UI.RED, Fx.UI.YELLOW, Fx.UI.BLUE, Fx.UI.CYAN, Fx.UI.ORANGE = "#4ade80", "#f87171", "#fbbf24", "#93c5fd", "#38bdf8", "#fb923c"
 local function col(hex, text) return ('<font color="%s">%s</font>'):format(hex, text) end
 
@@ -6634,31 +6389,24 @@ refreshUI = function()
     if State.hidden then return end
     local combat = State.mode == "Combat"
     local savedFlash = tick() < State.saveStatusUntil
-    local toggleKeyLabel = (CONFIG.KEYS.Toggle == Enum.KeyCode.LeftControl) and "LeftCtrl" or CONFIG.KEYS.Toggle.Name
-    Fx.UI.btnPower.Text = "Shader: " .. (State.enabled and "ĐANG BẬT" or "ĐANG TẮT") .. " (" .. toggleKeyLabel .. ")"
+    Fx.UI.btnPower.Text = "Shader: " .. (State.enabled and "ĐANG BẬT" or "ĐANG TẮT")
     Fx.UI.btnPower.BackgroundColor3 = State.enabled and C.onSolid or C.off
-    Fx.UI.btnMode.Text = (combat and "Combat" or "Scenery 4K") .. " (" .. CONFIG.KEYS.Mode.Name .. ")"
+    Fx.UI.btnMode.Text = combat and "Combat" or "Scenery 4K"
     Fx.UI.btnMode.BackgroundColor3 = C.sel
     Fx.UI.btnLock.Visible = combat
     setSwitchVisual(Fx.UI.btnLock, State.Combat.lock, C.onSolid)
     Fx.UI.sceneTrack.Visible = not combat
     for i, b in ipairs(Fx.UI.sceneButtons) do
         b.Visible = not combat
-        b.Text = "Cấp " .. i .. (i == 1 and (" (" .. CONFIG.KEYS.Scenery.Name .. ")") or "")
+        b.Text = "Cấp " .. i
         b.BackgroundColor3 = (not combat and State.Scenery.scenery == i) and C.sel or C.btnMuted
         b.TextColor3 = (not combat and State.Scenery.scenery == i) and C.selText or C.sub
     end
-    Fx.UI.btnReset.Text = "RESET đã sửa (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Reset) .. ")"
-    if Fx.UI.btnHideCtrl then Fx.UI.btnHideCtrl.Text = "Ẩn bảng (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Hide) .. ")" end
+    Fx.UI.btnReset.Text = "RESET đã sửa"
+    if Fx.UI.btnHideCtrl then Fx.UI.btnHideCtrl.Text = "Ẩn bảng" end
     if Fx.UI.btnFuture then
         local fl = Fx.UI.btnFuture:FindFirstChildOfClass("TextLabel")
-        if fl then fl.Text = "Future (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Future) .. ")" end
-    end
-    for kName, kb in pairs(Fx.UI.hkBtns) do
-        local isWait = (Fx.UI.rebindingKey == kName)
-        kb.Text = isWait and "Nhấn phím..." or Fx.UI.shortKeyName(CONFIG.KEYS[kName])
-        kb.BackgroundColor3 = isWait and Color3.fromRGB(118, 72, 20) or C.row
-        kb.TextColor3 = isWait and Color3.fromRGB(255, 224, 150) or C.gold
+        if fl then fl.Text = "Future Lighting" end
     end
     Fx.UI.btnSaveGfx.Text = savedFlash and "Đã lưu đồ họa ✓" or "Lưu đồ họa"
     Fx.UI.btnSaveGfx.BackgroundColor3 = savedFlash and C.onSolid or C.save
@@ -6873,7 +6621,6 @@ startMainLoop()
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
-if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
 if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
 if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
 setEnabled(State.desiredEnabled)
