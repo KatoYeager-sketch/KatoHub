@@ -1173,7 +1173,7 @@ end
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
     if e:IsA("PostEffect") then
-        if isShaderObject(e) then return end
+        if isShaderObject(e) or isHakiEffect(e) then return end
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
@@ -1512,6 +1512,18 @@ local function updateOverlay3DData()
     Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, tostring(State.mode))
 end
 
+local function startOverlay3DLoop()
+    if Overlay3D.loopRunning then return end
+    Overlay3D.loopRunning = true
+    task.spawn(function()
+        while alive and Overlay3D.gui and Overlay3D.gui.Enabled do
+            pcall(updateOverlay3DData)
+            task.wait(0.25)
+        end
+        Overlay3D.loopRunning = false
+    end)
+end
+
 local function syncOverlay3D()
     if not Overlay3D.gui then
         if not State.render3d then createOverlay3D() else return end
@@ -1520,6 +1532,7 @@ local function syncOverlay3D()
     if Overlay3D.gui.Enabled then
         updateOverlay3DTheme()
         updateOverlay3DData()
+        startOverlay3DLoop()
     end
 end
 
@@ -1834,7 +1847,8 @@ local function setNoFog(on)
 end
 
 local function mutePostFxLow(obj)
-    if isShaderObject(obj) then return end
+    if isShaderObject(obj) or isHakiEffect(obj) then return end
+    if obj.ClassName == "Highlight" and isCharacterDesc(obj) then return end
     if Boost.origPostFx[obj] == nil then
         local ok, v = pcall(function() return obj.Enabled end)
         if ok then Boost.origPostFx[obj] = v end
@@ -1844,7 +1858,7 @@ local function mutePostFxLow(obj)
         Boost.locks[obj] = true
         local guard = false
         track(obj:GetPropertyChangedSignal("Enabled"):Connect(function()
-            if not alive or not LowGfx.active or guard or not obj.Enabled then return end
+            if not alive or not LowGfx.active or guard or not obj.Enabled or isHakiEffect(obj) then return end
             guard = true
             pcall(function() obj.Enabled = false end)
             guard = false
@@ -1868,7 +1882,7 @@ local function applyLowBoostObj(obj)
         if obj.Visible then obj.Visible = false end
         return
     elseif cls == "Highlight" then
-        mutePostFxLow(obj)
+        if not isHakiEffect(obj) and not isCharacterDesc(obj) then mutePostFxLow(obj) end
         return
     elseif isWaterPart(obj) then
         if not Boost.origWaterParts[obj] then
@@ -3099,21 +3113,23 @@ local function startLow()
     Done = setmetatable({}, { __mode = "k" })
     Counted = setmetatable({}, { __mode = "k" })
     LowGfx.retreat = nil
+    LowGfx.runToken = (LowGfx.runToken or 0) + 1
+    local tok = LowGfx.runToken
     LowGfx.active = true
     LowGfx.settleUntil = 0
     LowGfx.loadDeadline = 0
     clearQueue()
     pcall(applyLowEnv)
-    if not alive or not LowGfx.active then return end
+    if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
     local function runInstantPass()
-        if not alive or not LowGfx.active then return end
+        if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
         for _, ch in ipairs(Lighting:GetChildren()) do
             pcall(muteLightingChild, ch)
         end
         local cam = workspace.CurrentCamera
         if cam then
             for _, inst in ipairs(cam:GetDescendants()) do
-                if not alive or not LowGfx.active then return end
+                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
                 if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
                     pcall(reduce, inst)
                 end
@@ -3127,7 +3143,7 @@ local function startLow()
             local allDesc = workspace:GetDescendants()
             local total = #allDesc
             for i = 1, total do
-                if not alive or not LowGfx.active then return end
+                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
                 local inst = allDesc[i]
                 if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
                     if not cSet[inst] then
@@ -3147,7 +3163,7 @@ local function startLow()
             local cArr = LowGfx.cachedTargets
             local total = #cArr
             for i = 1, total do
-                if not alive or not LowGfx.active then return end
+                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
                 local inst = cArr[i]
                 if inst and inst.Parent and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
                     pcall(applyLowBoostObj, inst)
@@ -3171,6 +3187,8 @@ local function startLow()
 end
 
 local function stopLow(immediate)
+    LowGfx.runToken = (LowGfx.runToken or 0) + 1
+    local tok = LowGfx.runToken
     LowGfx.active = false
     LowGfx.retreat = nil
     LowGfx.ScArr, LowGfx.ScN = setmetatable({}, { __mode = "v" }), 0
@@ -3191,7 +3209,40 @@ local function stopLow(immediate)
     pcall(restoreLowBoost)
     pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
-    restoreAllMods(immediate)
+    if immediate then
+        restoreAllMods(true)
+    else
+        local pendingList, pN = {}, 0
+        for obj, props in pairs(Mods) do
+            pN = pN + 1
+            pendingList[pN] = { obj, props }
+        end
+        for obj, props in pairs(LowGfx.Restoring) do
+            pN = pN + 1
+            pendingList[pN] = { obj, props }
+        end
+        LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
+        DetachedMods = {}
+        LowGfx.Restoring = setmetatable({}, { __mode = "k" })
+        Mods = setmetatable({}, { __mode = "k" })
+        Missing = setmetatable({}, { __mode = "k" })
+        Done = setmetatable({}, { __mode = "k" })
+        Counted = setmetatable({}, { __mode = "k" })
+        if pN > 0 then
+            task.spawn(function()
+                for i = 1, pN do
+                    if not alive or tok ~= LowGfx.runToken then return end
+                    local rec = pendingList[i]
+                    if rec and rec[1] and rec[2] then
+                        pcall(restoreOneMod, rec[1], rec[2])
+                    end
+                    if i % 4000 == 0 then
+                        task.wait()
+                    end
+                end
+            end)
+        end
+    end
     pcall(restoreRobloxGfxLevel)
     if State.graySky and enforceGraySkyObjects then pcall(enforceGraySkyObjects) end
     State.gfxLevel = "AUTO"
