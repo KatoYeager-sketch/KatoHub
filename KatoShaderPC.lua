@@ -647,18 +647,16 @@ end
 local function computeSunsetFactor()
     local clock = Lighting.ClockTime % 24
     local evening = math.clamp(1 - math.abs(clock - 17.85) / 2.15, 0, 1)
-    local dawn = math.clamp(1 - math.abs(clock - 6.10) / 1.25, 0, 1) * 0.78
-    local timeFactor = math.max(evening, dawn)
+    local timeFactor = evening
     local okSun, sunDir = pcall(getSunDir)
     if okSun and typeof(sunDir) == "Vector3" then
-        local isHorizonWindow = (clock >= 4.8 and clock <= 8.0) or (clock >= 15.2 and clock <= 20.2)
-        if isHorizonWindow then
+        local isSunsetWindow = (clock >= 15.2 and clock <= 20.2)
+        if isSunsetWindow then
             local elev = math.clamp(1 - math.abs(sunDir.Y - 0.08) / 0.42, 0, 1)
             timeFactor = math.clamp(timeFactor * 0.65 + elev * 0.55, 0, 1)
         end
     end
-    local isSunrise = dawn > evening
-    return math.clamp(timeFactor, 0, 1), isSunrise
+    return math.clamp(timeFactor, 0, 1), false
 end
 
 local function getDefaultBrightOffset()
@@ -742,8 +740,9 @@ local function applyAll(fromUserAction)
     local rawSunset, isSunrise = computeSunsetFactor()
     local warmSunFixed = f.warmSunFixed
     local blueMoonFixed = f.blueMoonFixed
-    local sunsetAllowed = f.sunset and (not warmSunFixed) and (not blueMoonFixed)
-    local sunsetFactor = warmSunFixed and 0.95 or (sunsetAllowed and rawSunset or 0)
+    local warmSunFactor = warmSunFixed and 0.95 or 0
+    local sunsetFactor = (f.sunset and (not blueMoonFixed)) and rawSunset or 0
+    local sunGlow = math.max(sunsetFactor, warmSunFactor)
     local effNight = warmSunFixed and (nightFactor * 0.15) or nightFactor
     local blueMoonFactor = blueMoonFixed and 0.90 or 0
     local sceneLevel = State.Scenery.scenery
@@ -1048,14 +1047,14 @@ local function applyAll(fromUserAction)
             local sunShift = p.warm
                 :Lerp(p.sunGold or p.warm, (not combat and f.rays) and (0.42 * math.clamp(dayFactor + duskFactor, 0, 1)) or 0.14)
                 :Lerp(nightShift, (not combat) and (effNight * 0.45) or (effNight * 0.34))
-            if sunsetFactor > 0.03 then
-                local topWeight = combat and (sunsetFactor * (warmSunFixed and 0.86 or 0.68)) or math.clamp(sunsetFactor * (0.66 + 0.14 * sceneLevel), 0, 0.95)
+            if sunGlow > 0.03 then
+                local topWeight = combat and (sunGlow * (warmSunFixed and 0.86 or 0.68)) or math.clamp(sunGlow * (0.66 + 0.14 * sceneLevel), 0, 0.95)
                 sunShift = sunShift:Lerp(sunsetShift, topWeight)
             elseif blueMoonFactor > 0.03 then
                 sunShift = sunShift:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * (combat and 0.62 or 0.85))
             end
-            local shiftMix = sunsetFactor > 0.03 and math.max(warmMixVal, combat and (sunsetFactor * (warmSunFixed and 0.78 or 0.58)) or (sunsetFactor * 0.78)) or warmMixVal
-            local topCol = sunsetFactor > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.92)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal)
+            local shiftMix = sunGlow > 0.03 and math.max(warmMixVal, combat and (sunGlow * (warmSunFixed and 0.78 or 0.58)) or (sunGlow * 0.78)) or warmMixVal
+            local topCol = sunGlow > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.92)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal)
             if dlss5Boost > 0 and sunsetFactor <= 0.03 then
                 local keyCol = (nightFactor > 0.35)
                     and (State.sightsee and Color3.fromRGB(132, 174, 248) or Color3.fromRGB(142, 178, 245))
@@ -1265,8 +1264,8 @@ local function applyAll(fromUserAction)
             local moonBlue = Color3.fromRGB(184, 214, 252)
             local sunsetTint = Color3.fromRGB(255, 194, 148)
             tintCol = tintCol:Lerp(moonBlue, effNight * 0.22)
-            if sunsetFactor > 0.03 then
-                tintCol = tintCol:Lerp(sunsetTint, math.clamp(sunsetFactor * (warmSunFixed and 0.42 or 0.32), 0, 0.48))
+            if sunGlow > 0.03 then
+                tintCol = tintCol:Lerp(sunsetTint, math.clamp(sunGlow * (warmSunFixed and 0.42 or 0.32), 0, 0.48))
             elseif blueMoonFactor > 0.03 then
                 tintCol = tintCol:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
             end
@@ -1395,7 +1394,7 @@ local function applyAll(fromUserAction)
         end
         local ghRayBoost = State.fxGoldenHour and 0.10 or 0
         local futRayAdd = State.ultraFuture and 0.22 or (State.future and 0.09 or 0)
-        Fx.rays.Enabled = (State.ultraFuture or f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and (sunsetFactor > 0.08 or blueMoonFactor > 0.03))) and (not combat or sunsetFactor > 0.05 or dayFactor > 0.25 or State.fxGoldenHour or State.ultraFuture) and (raysInt + ghRayBoost + futRayAdd >= 0.02 or warmSunFixed or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
+        Fx.rays.Enabled = (State.ultraFuture or f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and sunsetFactor > 0.05) or (blueMoonFactor > 0.03)) and (not combat or sunsetFactor > 0.05 or warmSunFixed or dayFactor > 0.25 or State.fxGoldenHour or State.ultraFuture) and (raysInt + ghRayBoost + futRayAdd >= 0.02 or warmSunFixed or (f.sunset and sunsetFactor > 0.05) or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
         local rayCap = (not combat) and math.clamp(0.08 * math.max(sRayMult, 0.25) + ghRayBoost + futRayAdd, 0.02, 0.55) or ((dlss5Boost > 0) and 0.07 or 0.06) + ghRayBoost + futRayAdd
         local rayTarget = (not combat) and (raysInt + ghRayBoost + futRayAdd * 0.78) or ((dlss5Boost > 0) and math.min(raysInt, 0.045 * (1 - nightFactor * 0.90)) + ghRayBoost + futRayAdd * 0.65 or raysInt + ghRayBoost + futRayAdd * 0.70)
         Fx.rays.Intensity = math.clamp(rayTarget, 0, rayCap)
@@ -2581,25 +2580,26 @@ task.spawn(function()
                     local _, _, nightFactor = computeTimeProfile()
                     local cf = State.Combat.features
                     local rawSun = computeSunsetFactor()
-                    local sunOk = cf.sunset and (not cf.warmSunFixed) and (not cf.blueMoonFixed)
-                    local sunsetFactor = cf.warmSunFixed and 0.95 or (sunOk and rawSun or 0)
+                    local warmSunFactor = cf.warmSunFixed and 0.95 or 0
+                    local sunsetFactor = (cf.sunset and (not cf.blueMoonFixed)) and rawSun or 0
+                    local sunGlow = math.max(sunsetFactor, warmSunFactor)
                     local blueMoonFactor = cf.blueMoonFixed and 0.90 or 0
                     local effN = cf.warmSunFixed and (nightFactor * 0.15) or nightFactor
                     if o.ColorShift_Top then
                         local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), (sunsetFactor > 0.03) and (k * 0.08) or (k * 0.40))
                         baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), effN * 0.30)
-                        if sunsetFactor > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 196, 78), sunsetFactor * (cf.warmSunFixed and 0.86 or 0.68))
+                        if sunGlow > 0.03 then
+                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 196, 78), sunGlow * (cf.warmSunFixed and 0.86 or 0.68))
                         elseif blueMoonFactor > 0.03 then
                             baseWarm = baseWarm:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * 0.62)
                         end
-                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunsetFactor * (cf.warmSunFixed and 0.66 or 0.45) + blueMoonFactor * 0.28, 0, 0.92))
+                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunGlow * (cf.warmSunFixed and 0.66 or 0.45) + blueMoonFactor * 0.28, 0, 0.92))
                     end
                     if Fx.cc and (cf.color or sunsetFactor > 0.03 or blueMoonFactor > 0.03) then
                         local tc = p.tint:Lerp(Color3.fromRGB(242, 249, 255), (sunsetFactor > 0.03) and (((math.sin(t * 0.25) + 1) / 2) * 0.08) or (((math.sin(t * 0.25) + 1) / 2) * 0.40))
                         tc = tc:Lerp(Color3.fromRGB(184, 214, 252), effN * 0.22)
-                        if sunsetFactor > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(255, 216, 130), math.clamp(sunsetFactor * (cf.warmSunFixed and 0.42 or 0.32), 0, 0.48))
+                        if sunGlow > 0.03 then
+                            tc = tc:Lerp(Color3.fromRGB(255, 216, 130), math.clamp(sunGlow * (cf.warmSunFixed and 0.42 or 0.32), 0, 0.48))
                         elseif blueMoonFactor > 0.03 then
                             tc = tc:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
                         end
@@ -6059,7 +6059,16 @@ end
 
 Fx.UI.rebindingKey = nil
 Fx.UI.hkBtns = {}
-Fx.UI.cardHotkeys = makeCard(rightPanel, 4, 212)
+Fx.UI.cardMouseUnlock = makeCard(rightPanel, 4, 78)
+makeCardHeader(Fx.UI.cardMouseUnlock, "ĐIỀU KHIỂN CHUỘT", C.selStroke)
+Fx.UI.actToggleMouseUnlock = function()
+    State.unlockMouse = not (State.unlockMouse == true)
+    if Fx.UI.syncShiftLockPassthrough then pcall(Fx.UI.syncShiftLockPassthrough) end
+    if refreshUI then pcall(refreshUI) end
+end
+Fx.UI.btnMouseUnlock = makeSwitchRow(Fx.UI.cardMouseUnlock, "Mở khóa chuột", 10, 36, 190, 32, Fx.UI.actToggleMouseUnlock, 11)
+
+Fx.UI.cardHotkeys = makeCard(rightPanel, 5, 212)
 makeCardHeader(Fx.UI.cardHotkeys, "ĐỔI PHÍM TẮT", Color3.fromRGB(167, 139, 250))
 Fx.UI.hkDefs = {
     { key = "Toggle", label = "Bật / Tắt" },
@@ -6177,6 +6186,7 @@ new("TextLabel", {
         '- Cấp 2: Thời gian thực',
         '- Khi quét ra cấp này ánh hoàng hôn sẽ chạy theo thời gian thực được đặt ở trong game và sẽ dựa vào game đó đặt giờ như nào để có thể hoạt động.',
         '- Lưu ý khi sài "ÁNH NẮNG ẤM/TRĂNG XANH TỎA": không bật cùng lúc cả 2 chế độ tránh bị ghi đè bầu trời lên nhau làm lỗi map, xấu map.',
+        '- Thêm nút Mở khóa chuột (bảng phải): cơ chế hoạt động là tác động trực tiếp vào chuột để có thể chỉnh chế độ trong UI, khuyến khích sài chế độ này khi chơi game bị khóa cứng chuột (shiftlock) hoặc góc nhìn thứ nhất (góc nhìn của nhân vật).',
     }, "\n"),
 }, Fx.UI.cardNotes)
 track(Fx.UI.fpsCustomBox.Focused:Connect(function()
@@ -6389,22 +6399,34 @@ Fx.UI.modalUnlockBtn = new("TextButton", {
 }, main)
 Fx.UI.savedMouseBehavior = nil
 Fx.UI.savedMouseIcon = nil
+Fx.UI.wasMouseUnlockActive = false
+if State.unlockMouse == nil then State.unlockMouse = false end
 
 Fx.UI.syncShiftLockPassthrough = function()
     local panelOpen = (main ~= nil and main.Visible == true)
+    local shouldUnlock = panelOpen and (State.unlockMouse == true)
     if Fx.UI.modalUnlockBtn then
-        Fx.UI.modalUnlockBtn.Visible = panelOpen
+        Fx.UI.modalUnlockBtn.Visible = shouldUnlock
     end
     if panelOpen then
-        if Fx.UI.savedMouseBehavior == nil then
-            Fx.UI.savedMouseBehavior = UserInputService.MouseBehavior
-            Fx.UI.savedMouseIcon = UserInputService.MouseIconEnabled
-        end
-        if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
-            pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
-        end
-        if not UserInputService.MouseIconEnabled then
-            pcall(function() UserInputService.MouseIconEnabled = true end)
+        if shouldUnlock then
+            Fx.UI.wasMouseUnlockActive = true
+            if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
+            end
+            if not UserInputService.MouseIconEnabled then
+                pcall(function() UserInputService.MouseIconEnabled = true end)
+            end
+        elseif Fx.UI.wasMouseUnlockActive then
+            Fx.UI.wasMouseUnlockActive = false
+            pcall(function()
+                if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                end
+                if not UserInputService.MouseIconEnabled then
+                    UserInputService.MouseIconEnabled = true
+                end
+            end)
         end
         if main then main.Active = true end
         if titleBar then titleBar.Active = true end
@@ -6426,15 +6448,17 @@ Fx.UI.syncShiftLockPassthrough = function()
         end
         return
     end
-    -- Khi đóng bảng: trả lại trạng thái chuột / ShiftLock / First Person ban đầu cho game
-    if Fx.UI.savedMouseBehavior ~= nil then
-        local prevBeh = Fx.UI.savedMouseBehavior
-        local prevIcon = Fx.UI.savedMouseIcon
-        Fx.UI.savedMouseBehavior = nil
-        Fx.UI.savedMouseIcon = nil
+    Fx.UI.savedMouseBehavior = nil
+    Fx.UI.savedMouseIcon = nil
+    if Fx.UI.wasMouseUnlockActive then
+        Fx.UI.wasMouseUnlockActive = false
         pcall(function()
-            if prevBeh ~= nil then UserInputService.MouseBehavior = prevBeh end
-            if prevIcon ~= nil then UserInputService.MouseIconEnabled = prevIcon end
+            if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            end
+            if not UserInputService.MouseIconEnabled then
+                UserInputService.MouseIconEnabled = true
+            end
         end)
     end
     local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
@@ -6452,7 +6476,7 @@ end
 track(main:GetPropertyChangedSignal("Visible"):Connect(Fx.UI.syncShiftLockPassthrough))
 track(UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(Fx.UI.syncShiftLockPassthrough))
 track(RunService.RenderStepped:Connect(function()
-    if not alive or not main or not main.Visible then return end
+    if not alive or not main or not main.Visible or not (State.unlockMouse == true) then return end
     if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
         pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.Default end)
     end
@@ -6757,6 +6781,7 @@ refreshUI = function()
     Fx.UI.btnBlueMoonFixed.Visible = true
     setSwitchVisual(Fx.UI.btnWarmSunFixed, curF.warmSunFixed, C.resetStroke)
     setSwitchVisual(Fx.UI.btnBlueMoonFixed, curF.blueMoonFixed, C.selStroke)
+    if Fx.UI.btnMouseUnlock then setSwitchVisual(Fx.UI.btnMouseUnlock, State.unlockMouse == true, C.selStroke) end
     setSwitchVisual(Fx.UI.btnFuture, State.future, C.onSolid)
     if Fx.UI.btnUltraFuture then setSwitchVisual(Fx.UI.btnUltraFuture, State.ultraFuture, Color3.fromRGB(244, 114, 182)) end
     setSwitchVisual(Fx.UI.btnFxGolden, State.fxGoldenHour, C.resetStroke)
