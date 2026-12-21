@@ -89,7 +89,6 @@ local State = {
     fullBright = false,
     noFog = false,
     render3dTheme = "BLACK",
-    autoRamTrim = true,
     unlockMouse = false,
     level = CONFIG.DEFAULT_LEVEL,
     fpsMode = CONFIG.DEFAULT_FPS_MODE,
@@ -199,10 +198,10 @@ CONFIG.EFFECT = {
 CONFIG.STRIP = {
     Decal = { "Transparency", 1 },
     Texture = { "Transparency", 1 },
+    SurfaceAppearance = { "Parent", nil },
     Shirt = { "ShirtTemplate", "" },
     Pants = { "PantsTemplate", "" },
     ShirtGraphic = { "Graphic", "" },
-    SurfaceAppearance = { "Parent", nil },
     MaterialVariant = { "Parent", nil },
 }
 
@@ -801,15 +800,22 @@ local function restoreOneMod(obj, props)
     if not obj or type(props) ~= "table" then return end
     local pRec = props.Parent
     if pRec then
-        local okDesc, inGame = pcall(function() return pRec.orig and pRec.orig:IsDescendantOf(game) end)
-        if okDesc and inGame then
-            writeProp(obj, "Parent", pRec.orig, pRec.hidden)
+        if pRec.orig then
+            local okDir = pcall(function() obj.Parent = pRec.orig end)
+            if not okDir then
+                writeProp(obj, "Parent", pRec.orig, pRec.hidden)
+            end
         end
         DetachedMods[obj] = nil
     end
     for name, rec in pairs(props) do
         if name ~= "Parent" then
-            writeProp(obj, name, rec.orig, rec.hidden)
+            if name == "TextureID" or name == "TextureId" or name == "Material" or name == "MaterialVariant" or name == "LevelOfDetail" then
+                local okDirect = pcall(function() obj[name] = rec.orig end)
+                if not okDirect then writeProp(obj, name, rec.orig, rec.hidden) end
+            else
+                writeProp(obj, name, rec.orig, rec.hidden)
+            end
         end
     end
 end
@@ -1610,62 +1616,6 @@ local function setMouseUnlock(on)
 end
 LowGfx.syncMouseUnlock = syncMouseUnlock
 
-
-local AutoRam = {
-    lastRun = 0,
-    lastFreed = 0,
-    trims = 0,
-    running = false,
-}
-
-local function compactLowCache()
-    local arr = LowGfx.cachedTargets
-    if not arr then return end
-    local w = 0
-    for i = 1, #arr do
-        local o = arr[i]
-        if o and o.Parent then
-            w = w + 1
-            arr[w] = o
-        end
-    end
-    for i = w + 1, #arr do
-        arr[i] = nil
-    end
-end
-
-local function trimRamGentle(forceFull)
-    local before = (readStatsRam and readStatsRam()) or 0
-    local thresh = (State.levels and State.levels[State.level]) or 3200
-    local doFull = forceFull or (before >= thresh * 0.85)
-    pcall(compactLowCache)
-    if doFull then
-        pcall(function() collectgarbage("collect") end)
-        AutoRam.trims = AutoRam.trims + 1
-    else
-        pcall(function() collectgarbage("step", 240) end)
-    end
-    local after = (readStatsRam and readStatsRam()) or before
-    local delta = before - after
-    if delta > 0 then
-        AutoRam.lastFreed = delta
-    end
-    AutoRam.lastRun = os.clock()
-end
-
-local function startAutoRamLoop()
-    if AutoRam.running then return end
-    AutoRam.running = true
-    task.spawn(function()
-        while alive do
-            task.wait(15)
-            if alive and State.enabled and State.autoRamTrim then
-                pcall(trimRamGentle, false)
-            end
-        end
-        AutoRam.running = false
-    end)
-end
 
 local Boost = {
     origBright = nil,
@@ -3855,8 +3805,8 @@ local function setSwitch(b, isOn, labelText)
     local strokeCol = on and Color3.fromRGB(58, 178, 118) or Color3.fromRGB(52, 60, 82)
     local targetPos = on and UDim2.new(0, m.tw - m.ks - 2, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
     local okTw = pcall(function()
-        _TweenSvc:Create(m.track, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
-        _TweenSvc:Create(m.knob, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
+        _TweenSvc:Create(m.track, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
+        _TweenSvc:Create(m.knob, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
         m.stroke.Color = strokeCol
     end)
     if not okTw then
@@ -4285,7 +4235,6 @@ saveSettings = function()
         fullBright = State.fullBright,
         noFog = State.noFog,
         render3dTheme = State.render3dTheme,
-        autoRamTrim = State.autoRamTrim,
         unlockMouse = State.unlockMouse,
         gfxLevel = State.gfxLevel,
         autoLoad = State.autoLoad,
@@ -4352,7 +4301,6 @@ pcall(fit)
     if type(data.fullBright) == "boolean" then State.fullBright = data.fullBright end
     if type(data.noFog) == "boolean" then State.noFog = data.noFog end
     if data.render3dTheme == "BLACK" or data.render3dTheme == "WHITE" then State.render3dTheme = data.render3dTheme end
-    if type(data.autoRamTrim) == "boolean" then State.autoRamTrim = data.autoRamTrim end
     if type(data.unlockMouse) == "boolean" then State.unlockMouse = data.unlockMouse end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if data.gfxLevel == "AUTO" or (type(data.gfxLevel) == "number" and data.gfxLevel >= 1 and data.gfxLevel <= 10) then
@@ -4383,7 +4331,6 @@ function LowGfx.actReset()
     State.plasticSkills = false
     setAllBoost(false)
     State.render3dTheme = "BLACK"
-    State.autoRamTrim = true
     setMouseUnlock(false)
     pcall(updateOverlay3DTheme)
     State.uiScaleMain = 1
@@ -4672,16 +4619,10 @@ if not MouseUnlock.modalBtn then
     }, main)
 end
 
-LowGfx.btnAutoRam = makeSwitch("Tự giảm nhẹ RAM (15s)", 0, 824, 288, 34, function()
-    State.autoRamTrim = not State.autoRamTrim
-    if State.autoRamTrim then task.spawn(function() pcall(trimRamGentle, true) end) end
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
-
-label(864, 20, "PHÍM TẮT (CLICK Ô ĐỂ ĐỔI)", C.dim)
+label(828, 20, "PHÍM TẮT (CLICK Ô ĐỂ ĐỔI)", C.dim)
 for idx, item in ipairs(Keybind.order) do
     local kid = item.id
-    local y = 888 + (idx - 1) * 34
+    local y = 852 + (idx - 1) * 34
     new("TextLabel", {
         Position = UDim2.fromOffset(2, y), Size = UDim2.fromOffset(124, 30),
         BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
@@ -4698,7 +4639,7 @@ for idx, item in ipairs(Keybind.order) do
     end)
     Keybind.buttons[kid] = btn
 end
-LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 1096, 288, 32, resetKeybindsToDefault)
+LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 1060, 288, 32, resetKeybindsToDefault)
 LowGfx.btnResetKeys.BackgroundColor3 = C.bar
 
 
@@ -5107,7 +5048,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
     setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống (" .. CONFIG.KEYS.Toggle.Name .. ")")
     setTxt(LowGfx.btnHide, (State.uiHidden and "Hiện UI" or "Ẩn UI") .. " (" .. CONFIG.KEYS.HideUI.Name .. ")")
-    setSwitch(LowGfx.btnRender, State.render3d, "3D (" .. CONFIG.KEYS.Render3D.Name .. ")")
+    setSwitch(LowGfx.btnRender, State.render3d, "Render 3D (" .. CONFIG.KEYS.Render3D.Name .. ")")
     setSwitch(LowGfx.btnLow, State.lowGfx, "Giảm ĐH")
     setSwitch(LowGfx.btnGraySky, State.graySky, "Trời xám")
     setSwitch(LowGfx.btnAutoLoad, State.autoLoad, "Tự động bật (Auto Load)")
@@ -5131,9 +5072,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
     if LowGfx.btnNoFog then
         setSwitch(LowGfx.btnNoFog, State.noFog, "Xóa sương")
-    end
-    if LowGfx.btnAutoRam then
-        setSwitch(LowGfx.btnAutoRam, State.autoRamTrim, "Tự giảm nhẹ RAM (15s)")
     end
     if LowGfx.btnResetMain then
         setTxt(LowGfx.btnResetMain, "RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")")
@@ -5189,7 +5127,6 @@ if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
 if State.unlockMouse then setMouseUnlock(true) end
 syncOverlay3D()
-startAutoRamLoop()
 if State.autoLoad then pcall(queueAutoLoad) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
 task.delay(3.5, function() if alive then LowGfx.startModeScan() end end)
