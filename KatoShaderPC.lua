@@ -2246,16 +2246,34 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
     pcall(rawSet, inst, "Reflectance", math.clamp(targetRef, 0, maxRef))
     local sz = inst.Size
     local nmCs = string.lower(inst.Name)
-    local isLeaf = nmCs:find("leaf") or nmCs:find("leaves") or nmCs:find("foliage") or nmCs:find("canopy") or nmCs:find("tree") or nmCs:find("bush")
+    local pNmCs = (inst.Parent and string.lower(inst.Parent.Name)) or ""
+    local isLeaf = nmCs:find("leaf") or nmCs:find("leaves") or nmCs:find("foliage") or nmCs:find("canopy") or nmCs:find("tree") or nmCs:find("bush") or nmCs:find("palm") or nmCs:find("pine") or nmCs:find("oak")
+        or pNmCs:find("tree") or pNmCs:find("leaf") or pNmCs:find("leaves") or pNmCs:find("foliage") or pNmCs:find("canopy") or pNmCs:find("bush") or pNmCs:find("palm") or pNmCs:find("pine") or pNmCs:find("oak")
     local isCharPart = (inst:FindFirstAncestorOfClass("Model") and inst:FindFirstAncestorOfClass("Model"):FindFirstChildOfClass("Humanoid"))
         or inst:FindFirstAncestorOfClass("Accessory")
         or inst:FindFirstAncestorOfClass("Tool")
     local isSkipFx = nmCs:find("grass") or nmCs:find("lamp") or nmCs:find("light") or nmCs:find("neon") or nmCs:find("aura") or nmCs:find("effect") or nmCs:find("vfx") or nmCs:find("wing") or nmCs:find("hitbox") or nmCs:find("slash") or nmCs:find("handle")
     if (not isCharPart) and (not isSkipFx) then
-        if isLeaf and inst.Transparency <= 0.35 and (sz.X >= 1.5 or sz.Y >= 1.5 or sz.Z >= 1.5) then
+        if isLeaf and inst.Transparency <= 0.55 and (sz.X >= 1.2 or sz.Y >= 1.2 or sz.Z >= 1.2) then
             pcall(rawSet, inst, "CastShadow", true)
-        elseif inst.Transparency <= 0.05 and (sz.X >= 2.2 or sz.Y >= 2.2 or sz.Z >= 2.2) then
+        elseif inst.Transparency <= 0.15 and (sz.X >= 2.0 or sz.Y >= 2.0 or sz.Z >= 2.0) then
             pcall(rawSet, inst, "CastShadow", true)
+        end
+    end
+end
+
+function Fx.fixCharacterShadows()
+    local ch = LocalPlayer and LocalPlayer.Character
+    if not ch then return end
+    for _, inst in ipairs(ch:GetDescendants()) do
+        if inst:IsA("BasePart") then
+            local nm = string.lower(inst.Name)
+            local isOversized = inst.Size.Magnitude > 9 or inst.Transparency > 0.12
+            local isAcc = inst:FindFirstAncestorOfClass("Accessory") ~= nil or inst:FindFirstAncestorOfClass("Tool") ~= nil
+            local isFx = nm:find("wing") or nm:find("aura") or nm:find("effect") or nm:find("vfx") or nm:find("hitbox") or nm:find("slash") or nm:find("handle") or nm:find("halo") or nm:find("tail") or nm:find("cape") or nm:find("sword") or nm:find("weapon")
+            if isOversized or isAcc or isFx then
+                pcall(rawSet, inst, "CastShadow", false)
+            end
         end
     end
 end
@@ -2271,6 +2289,7 @@ function Fx.applyDlss5Materials(delaySec)
     local myTok = Fx.dlss5Token
     local presetMult = (State.dlss5Preset == "Cinematic" and 1.25) or (State.dlss5Preset == "Balance" and 0.95) or (State.dlss5Preset == "Natural" and 0.55) or 1.0
     local strength = math.clamp((State.dlss5Strength or 0.75) * presetMult, 0.1, 1.15)
+    pcall(Fx.fixCharacterShadows)
     if not Fx.dlss5DescConn then
         Fx.dlss5DescConn = track(workspace.DescendantAdded:Connect(function(inst)
             if alive and State.enabled and State.dlss5 and (State.dlss5Material or State.dlss5PbrReal) and inst:IsA("BasePart") and inst.Transparency < 0.65 then
