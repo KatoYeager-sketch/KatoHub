@@ -235,7 +235,7 @@ local LIGHT_PROPS = {
     "EnvironmentDiffuseScale", "EnvironmentSpecularScale",
     "FogStart", "FogEnd", "FogColor",
 }
-local SKY_PROPS = { "StarCount", "CelestialBodiesShown", "SunAngularSize", "MoonAngularSize" }
+local SKY_PROPS = { "StarCount", "CelestialBodiesShown", "SunAngularSize", "MoonAngularSize", "SunTextureId", "MoonTextureId" }
 local ATM_PROPS = { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }
 local CLOUDS_PROPS = { "Cover", "Density", "Color", "Enabled" }
 local TERRAIN_PROPS = { "WaterWaveSize", "WaterWaveSpeed", "WaterReflectance", "WaterTransparency", "Decoration", "WaterColor" }
@@ -1600,22 +1600,38 @@ local function applyAll(fromUserAction)
             end
         end
     else
-        if not sky and not State.safeSky then
+        if not sky then
             local okNS, ns = pcall(function() return Instance.new("Sky") end)
             if okNS and ns then
                 ns.Name = "KatoSky"
                 ns.CelestialBodiesShown = true
+                ns.SunTextureId = "rbxasset://sky/sun.jpg"
+                ns.MoonTextureId = "rbxasset://sky/moon.jpg"
                 ns.SunAngularSize = wantSun and 11 or 0
-                ns.MoonAngularSize = wantMoon and 11 or 0
+                ns.MoonAngularSize = wantMoon and 12 or 0
                 ns.Parent = Lighting
                 sky = ns
                 Fx.skyOwn = true
             end
-        elseif sky and not State.safeSky then
+        elseif sky then
             backup(sky, SKY_PROPS)
             put(sky, "CelestialBodiesShown", true)
-            put(sky, "SunAngularSize", wantSun and math.max(tonumber(sky.SunAngularSize) or 11, (sunGlow > 0.15) and 14 or 10) or 0)
-            put(sky, "MoonAngularSize", wantMoon and math.max(tonumber(sky.MoonAngularSize) or 11, (blueMoonFactor > 0.03) and 13 or 10) or 0)
+            if wantSun then
+                if sky.SunTextureId == nil or sky.SunTextureId == "" then
+                    put(sky, "SunTextureId", "rbxasset://sky/sun.jpg")
+                end
+                put(sky, "SunAngularSize", math.max(tonumber(sky.SunAngularSize) or 11, (sunGlow > 0.15) and 14 or 11))
+            else
+                put(sky, "SunAngularSize", 0)
+            end
+            if wantMoon then
+                if sky.MoonTextureId == nil or sky.MoonTextureId == "" then
+                    put(sky, "MoonTextureId", "rbxasset://sky/moon.jpg")
+                end
+                put(sky, "MoonAngularSize", math.max(tonumber(sky.MoonAngularSize) or 11, (blueMoonFactor > 0.03) and 15 or 12))
+            else
+                put(sky, "MoonAngularSize", 0)
+            end
         end
     end
     local allowSkyEdit = (not State.safeSky) and (Fx.userTouchedAtmo or warmSunFixed or blueMoonFixed)
@@ -1624,19 +1640,16 @@ local function applyAll(fromUserAction)
         local so = Orig[sky]
         local starTarget = combat and 2500 or ((State.Scenery.scenery == 3 and 4800) or (State.Scenery.scenery == 2 and 3400) or 2200)
         local starBase = (so and tonumber(so.StarCount)) or tonumber(sky.StarCount) or 1500
-        put(sky, "SunAngularSize", wantSun and ((sunGlow > 0.15) and 14 or (combat and 8 or 10)) or 0)
-        put(sky, "MoonAngularSize", wantMoon and ((blueMoonFactor > 0.03) and 13 or 10) or 0)
+        put(sky, "CelestialBodiesShown", true)
+        put(sky, "SunAngularSize", wantSun and ((sunGlow > 0.15) and 14 or (combat and 9 or 11)) or 0)
+        put(sky, "MoonAngularSize", wantMoon and ((blueMoonFactor > 0.03) and 15 or 12) or 0)
         if f.atmo and (nightFactor > 0.03 or combat) then
             local weight = combat and math.max(nightFactor, 0.35) or nightFactor
             local cappedTarget = math.min(starTarget, math.max(starBase, 2400))
             local countVal = math.floor(math.max(starBase, starBase + (cappedTarget - starBase) * weight))
             put(sky, "StarCount", math.clamp(math.floor(countVal * sStarBoost), 0, 5000))
-            put(sky, "CelestialBodiesShown", true)
-        elseif so then
-            pcall(function()
-                if so.StarCount ~= nil then sky.StarCount = so.StarCount end
-                if so.CelestialBodiesShown ~= nil then sky.CelestialBodiesShown = so.CelestialBodiesShown end
-            end)
+        elseif so and so.StarCount ~= nil then
+            pcall(function() sky.StarCount = so.StarCount end)
         end
     end
     if (not State.safeSky) and (f.atmo or allowSkyEdit or aiSubmerged > 0.5) then
