@@ -193,6 +193,8 @@ local State = {
     skillFlashGuard = true,
     autoPlaceSave = true,
     showMiniHud = true,
+    cloudPack = "Tự động",
+    waterEnhance = true,
     dlss5Lighting = true,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
@@ -1241,6 +1243,13 @@ local function applyAll(fromUserAction)
                 wSpeed = math.max(wSpeed, 16)
                 put(terrain, "WaterColor", Color3.fromRGB(14, 48, 72))
             end
+            if State.waterEnhance then
+                wRef = math.max(wRef, 0.92)
+                wTrans = math.min(wTrans, 0.36)
+                wWave = math.max(wWave, 0.16)
+                wSpeed = math.max(wSpeed, 12)
+                put(terrain, "WaterColor", Color3.fromRGB(28, 128, 168))
+            end
             if sWaterRef then wRef = sWaterRef end
             if State.ultraFuture then
                 wRef = 1.0
@@ -1257,24 +1266,60 @@ local function applyAll(fromUserAction)
             Fx.terrainModified = false
             restoreObj(terrain)
         end
+        local _cPack = State.cloudPack or "Tự động"
         local clouds = terrain:FindFirstChildOfClass("Clouds")
+        if (not clouds) and (not State.safeSky) and f.atmo and _cPack ~= "Tắt" then
+            local okNC, nc = pcall(function() return Instance.new("Clouds") end)
+            if okNC and nc then
+                nc.Name = "KatoClouds"
+                nc.Parent = terrain
+                clouds = nc
+                Fx.cloudsOwn = true
+            end
+        end
         if clouds then
-            backup(clouds, CLOUDS_PROPS)
-            if f.atmo and (not combat or State.dlss5) then
-                local cCol = Color3.fromRGB(234, 240, 248)
+            if not Fx.cloudsOwn then backup(clouds, CLOUDS_PROPS) end
+            if _cPack == "Tắt" or State.safeSky then
+                if Fx.cloudsOwn then
+                    pcall(function() clouds:Destroy() end)
+                    Fx.cloudsOwn = false
+                else
+                    restoreObj(clouds)
+                end
+            elseif f.atmo and (not combat or State.dlss5 or _cPack ~= "Tự động") then
+                local cCol = Color3.fromRGB(238, 244, 252)
                     :Lerp(Color3.fromRGB(255, 192, 134), math.clamp(sunsetFactor * 0.72, 0, 0.82))
-                    :Lerp(Color3.fromRGB(36, 44, 62), nightFactor * 0.88)
-                if blueMoonFactor > 0.03 then cCol = cCol:Lerp(Color3.fromRGB(68, 96, 146), blueMoonFactor * 0.68) end
+                    :Lerp(Color3.fromRGB(40, 50, 72), nightFactor * 0.86)
                 local dayCov = State.sightsee and 0.58 or ((State.dlss5 or sceneLevel == 3) and 0.52 or (sceneLevel == 2 and 0.48 or 0.44))
                 local dayDens = State.sightsee and 0.50 or ((State.dlss5 or sceneLevel == 3) and 0.42 or (sceneLevel == 2 and 0.36 or 0.30))
                 local cCov = sCloudCov or (dayCov * (1 - nightFactor * 0.22) + sunsetFactor * 0.04)
                 local cDens = sCloudCov and math.clamp(0.16 + sCloudCov * 0.68, 0.08, 0.90) or math.clamp(dayDens * (1 - nightFactor * 0.42) + sunsetFactor * 0.05, 0.16, State.sightsee and 0.58 or 0.52)
+                if _cPack == "Mây Xanh" then
+                    cCol = Color3.fromRGB(244, 248, 255)
+                    cCov = math.max(cCov, 0.54)
+                    cDens = math.max(cDens, 0.46)
+                elseif _cPack == "Hoàng Hôn" then
+                    cCol = Color3.fromRGB(255, 196, 136)
+                    cCov = 0.60
+                    cDens = 0.52
+                elseif _cPack == "Đêm Sao" then
+                    cCol = Color3.fromRGB(42, 56, 88)
+                    cCov = 0.34
+                    cDens = 0.32
+                elseif blueMoonFactor > 0.03 then
+                    cCol = cCol:Lerp(Color3.fromRGB(68, 96, 146), blueMoonFactor * 0.68)
+                end
                 put(clouds, "Enabled", cCov > 0.02)
                 put(clouds, "Cover", math.clamp(cCov, 0, 1))
-                put(clouds, "Density", cDens)
+                put(clouds, "Density", math.clamp(cDens, 0.12, 0.85))
                 put(clouds, "Color", cCol)
             else
-                restoreObj(clouds)
+                if Fx.cloudsOwn then
+                    pcall(function() clouds:Destroy() end)
+                    Fx.cloudsOwn = false
+                else
+                    restoreObj(clouds)
+                end
             end
         end
     end
@@ -3137,7 +3182,7 @@ new("TextLabel", {
     TextSize = 15,
     TextColor3 = C.text,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "KATO SHADER",
+    Text = "KATO VISUAL",
 }, titleBar)
 local studioBadge = new("TextLabel", {
     Position = UDim2.fromOffset(156, 15),
@@ -3147,7 +3192,7 @@ local studioBadge = new("TextLabel", {
     Font = FONT_BOLD,
     TextSize = 10,
     TextColor3 = C.gold,
-    Text = "STUDIO",
+    Text = "MAP+",
 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, studioBadge)
 new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.55 }, studioBadge)
@@ -5366,6 +5411,20 @@ local function applyAutoScanProfile(m, saveSnap)
     State.dlss5PbrReal = true
     State.dlss5Preset = preset
     State.dlss5Strength = d5Str
+    State.waterEnhance = (bestKey ~= "indoor")
+    if bestKey == "neon_city" or bestKey == "horror" then
+        State.cloudPack = "Đêm Sao"
+        State.masterIntensity = 0.84
+    elseif m.clock >= 15.5 and m.clock <= 19.5 then
+        State.cloudPack = "Hoàng Hôn"
+        State.masterIntensity = 0.86
+    elseif bestKey == "fps" then
+        State.cloudPack = "Tự động"
+        State.masterIntensity = 0.78
+    else
+        State.cloudPack = "Mây Xanh"
+        State.masterIntensity = 0.85
+    end
     State.safeSky = useSafeSky
     if not useSafeSky then
         Fx.userTouchedAtmo = true
@@ -5964,7 +6023,7 @@ for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
-Fx.UI.cardFx = makeCard(scroll, 6, 560)
+Fx.UI.cardFx = makeCard(scroll, 6, 600)
 
 Fx.UI.cardAutoScan = makeCard(scroll, 2, 188)
 do
@@ -6203,7 +6262,7 @@ Fx.UI.clearSharedFx = function()
         end)
     end
 end
-Fx.UI.btnFxClear = makeActionButton(Fx.UI.cardFx, "Tắt lọc màu nhanh", 212, 388, 192, 32, C.btnMuted, Fx.UI.clearSharedFx, 11)
+Fx.UI.btnFxClear = makeActionButton(Fx.UI.cardFx, "Tắt bộ lọc map", 212, 388, 192, 32, C.btnMuted, Fx.UI.clearSharedFx, 11)
 
 Fx.UI.placeFile = "KatoShader_PlaceProfiles.json"
 Fx.UI.savePlaceProfile = function()
@@ -6231,6 +6290,8 @@ Fx.UI.savePlaceProfile = function()
         fxPastel = State.fxPastel == true,
         fxNoir = State.fxNoir == true,
         skillFlashGuard = State.skillFlashGuard == true,
+        cloudPack = State.cloudPack or "Tự động",
+        waterEnhance = State.waterEnhance == true,
     }
     if type(writefile) == "function" then
         local okJ, enc = pcall(function() return HttpService:JSONEncode(all) end)
@@ -6258,6 +6319,8 @@ Fx.UI.loadPlaceProfile = function()
     State.fxPastel = p.fxPastel == true
     State.fxNoir = p.fxNoir == true
     if type(p.skillFlashGuard) == "boolean" then State.skillFlashGuard = p.skillFlashGuard end
+    if type(p.cloudPack) == "string" then State.cloudPack = p.cloudPack end
+    if type(p.waterEnhance) == "boolean" then State.waterEnhance = p.waterEnhance end
 end
 
 new("TextLabel", { Position = UDim2.fromOffset(12, 466), Size = UDim2.fromOffset(168, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Cường độ tổng" }, Fx.UI.cardFx)
@@ -6276,6 +6339,24 @@ Fx.UI.btnFlashGuard = makeSwitchRow(Fx.UI.cardFx, "Chống chói chiêu", 10, 50
     State.skillFlashGuard = not State.skillFlashGuard
     if State.autoPlaceSave then pcall(Fx.UI.savePlaceProfile) end
     if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.cloudPacks = { "Tự động", "Mây Xanh", "Hoàng Hôn", "Đêm Sao", "Tắt" }
+Fx.UI.btnCloudPack = makeActionButton(Fx.UI.cardFx, "Mây 3D: Tự động", 10, 542, 192, 32, C.btn, function()
+    local cur = State.cloudPack or "Tự động"
+    local nextIdx = 1
+    for i, nm in ipairs(Fx.UI.cloudPacks) do
+        if nm == cur then nextIdx = (i % #Fx.UI.cloudPacks) + 1; break end
+    end
+    State.cloudPack = Fx.UI.cloudPacks[nextIdx]
+    if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+end, 11)
+Fx.UI.btnWater3D = makeSwitchRow(Fx.UI.cardFx, "Nước trong 3D", 212, 542, 192, 32, function()
+    State.waterEnhance = not State.waterEnhance
+    if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
 Fx.UI.btnMiniHud = makeSwitchRow(Fx.UI.cardFx, "Mini HUD khi ẩn", 212, 504, 192, 32, function()
     State.showMiniHud = not State.showMiniHud
@@ -7338,6 +7419,8 @@ refreshUI = function()
     if Fx.UI.lblMasterPct then Fx.UI.lblMasterPct.Text = ("%d%%"):format(math.floor((State.masterIntensity or 1.0) * 100 + 0.5)) end
     if Fx.UI.btnFlashGuard then setSwitchVisual(Fx.UI.btnFlashGuard, State.skillFlashGuard, C.onSolid) end
     if Fx.UI.btnMiniHud then setSwitchVisual(Fx.UI.btnMiniHud, State.showMiniHud, C.selStroke) end
+    if Fx.UI.btnCloudPack then Fx.UI.btnCloudPack.Text = "Mây 3D: " .. (State.cloudPack or "Tự động") end
+    if Fx.UI.btnWater3D then setSwitchVisual(Fx.UI.btnWater3D, State.waterEnhance, Color3.fromRGB(56, 189, 248)) end
     if Fx.UI.miniHudLbl then
         local _lk = (State.fxNoir and "Noir") or (State.fxPastel and "Pastel") or (State.fxAnime and "Anime") or (State.fxCinema4K and "4K") or (State.fxCrispHDR and "HDR+") or (State.fxCyberNeon and "Neon") or (State.fxGoldenHour and "Vàng") or (State.fxSoftCinema and "Dịu") or "Gốc"
         Fx.UI.miniHudLbl.Text = ("%d FPS • %s • %s • %d%%"):format(math.floor((State.fps or 0) + 0.5), State.mode or "Combat", _lk, math.floor((State.masterIntensity or 1.0) * 100 + 0.5))
