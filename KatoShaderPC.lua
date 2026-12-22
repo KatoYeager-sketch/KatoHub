@@ -550,10 +550,10 @@ Fx.applyFutureMapLights = function()
     local isUltra = (State.ultraFuture == true)
     local maxDist = isUltra and 360 or 220
     local maxLights = isUltra and 120 or 70
-    local bMult = isUltra and 1.32 or 1.15
-    local rMult = isUltra and 1.35 or 1.18
-    local bCap = isUltra and 6.0 or 4.5
-    local rCap = isUltra and 48 or 36
+    local bMult = isUltra and 1.55 or 1.12
+    local rMult = isUltra and 1.60 or 1.15
+    local bCap = isUltra and 8.0 or 4.2
+    local rCap = isUltra and 60 or 34
     local applied, checked = 0, 0
     local function handleLight(inst)
         if applied >= maxLights then return end
@@ -840,25 +840,25 @@ local function applyAll(fromUserAction)
     if futureBoost > 0 then
         local fbEff = math.min(futureBoost, 2.00)
         if State.ultraFuture then
-            b = math.clamp(b * 1.12 + 0.10, -0.5, 0.95)
-            e = math.clamp(e + 0.05, -0.8, 0.55)
-            contrastVal = math.clamp(contrastVal + 0.18, -0.4, 0.44)
-            satVal = math.clamp(satVal + 0.16, -0.4, 0.48)
-            bloomInt = math.clamp(bloomInt * 1.50, 0.12, 0.38)
-            bloomThrVal = math.max(1.25, bloomThrVal - 0.20)
-            raysInt = math.min(raysInt * 1.65, 0.26)
-            ambMixVal = math.clamp(ambMixVal * 1.45, 0, 0.85)
-            warmMixVal = math.clamp(warmMixVal * 1.38, 0, 0.86)
+            b = math.clamp(b * 1.26 + 0.24, 1.2, 3.2)
+            e = math.clamp(e + 0.14, -0.5, 0.65)
+            contrastVal = math.clamp(contrastVal + 0.22, -0.4, 0.48)
+            satVal = math.clamp(satVal + 0.20, -0.4, 0.50)
+            bloomInt = math.clamp(bloomInt * 1.65, 0.18, 0.52)
+            bloomThrVal = math.max(0.95, bloomThrVal - 0.35)
+            raysInt = math.clamp(raysInt * 1.85 + 0.06, 0.12, 0.42)
+            ambMixVal = math.clamp(ambMixVal * 1.55, 0, 0.88)
+            warmMixVal = math.clamp(warmMixVal * 1.50, 0, 0.90)
         else
-            b = b * (1 + fbEff * 0.08) + fbEff * 0.10
-            e = e + fbEff * 0.04
-            contrastVal = contrastVal + fbEff * 0.14
-            satVal = satVal + fbEff * 0.11
-            bloomInt = math.clamp(bloomInt * (1 + fbEff * 0.55), 0.10, 0.46)
-            bloomThrVal = math.max(1.12, bloomThrVal - fbEff * 0.14)
-            raysInt = raysInt * (1 + fbEff * 0.65)
-            ambMixVal = math.clamp(ambMixVal * futureMult, 0, 0.88)
-            warmMixVal = math.clamp(warmMixVal * futureMult, 0, 0.92)
+            b = math.clamp(b * 1.06 + 0.06, 0.8, 2.8)
+            e = math.clamp(e + 0.03, -0.6, 0.42)
+            contrastVal = contrastVal + 0.09
+            satVal = satVal + 0.07
+            bloomInt = math.clamp(bloomInt * 1.22, 0.08, 0.30)
+            bloomThrVal = math.max(1.45, bloomThrVal - 0.10)
+            raysInt = math.min(raysInt * 1.22, 0.19)
+            ambMixVal = math.clamp(ambMixVal * 1.22, 0, 0.72)
+            warmMixVal = math.clamp(warmMixVal * 1.20, 0, 0.76)
         end
     end
     local dlss5Boost = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
@@ -954,13 +954,7 @@ local function applyAll(fromUserAction)
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
-    if Fx.cc and State.colorTemp and State.colorTemp ~= "Trung tính" then
-        local cMul = (State.colorTemp == "Ấm") and Color3.fromRGB(255, 244, 228) or Color3.fromRGB(232, 244, 255)
-        pcall(function()
-            local cur = Fx.cc.TintColor
-            Fx.cc.TintColor = Color3.new(math.clamp(cur.R * cMul.R, 0, 1), math.clamp(cur.G * cMul.G, 0, 1), math.clamp(cur.B * cMul.B, 0, 1))
-        end)
-    end
+
     local minBrightFloor = (f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.96 or (0.94 + d5Indoor * 0.18))) + duskFactor * 0.18
     local targetB = math.max(b, minBrightFloor)
     local maxB = (State.hdrClamp ~= false) and 2.85 or 3.2
@@ -1225,9 +1219,10 @@ local function applyAll(fromUserAction)
             put(Lighting, "GlobalShadows", true)
             put(Lighting, "EnvironmentDiffuseScale", 1.0)
             put(Lighting, "EnvironmentSpecularScale", 1.0)
-            put(Lighting, "ShadowSoftness", math.clamp(Lighting.ShadowSoftness, 0.36, 0.56))
+            put(Lighting, "ShadowSoftness", 0.48)
         elseif State.future then
             put(Lighting, "GlobalShadows", true)
+            put(Lighting, "ShadowSoftness", math.clamp(Lighting.ShadowSoftness, 0.18, 0.30))
         end
     end
     local terrain = workspace:FindFirstChildOfClass("Terrain")
@@ -1379,11 +1374,11 @@ local function applyAll(fromUserAction)
         if dlss5Boost > 0 and not combat and not State.ultraFuture then bloomTarget = math.min(bloomTarget, bloomCap) end
         Fx.bloom.Intensity = math.clamp((blueMoonFactor > 0.03 and math.max(bloomTarget, 0.10) or bloomTarget) * _mInt * (_flashOn and 0.45 or 1.0), 0, bloomCap)
         local baseBloomSize = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
-        Fx.bloom.Size = State.ultraFuture and 22 or (State.fxCyberNeon and 18 or (State.future and math.max(baseBloomSize + 3, 16) or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)))
+        Fx.bloom.Size = State.ultraFuture and 26 or (State.fxCyberNeon and 18 or (State.future and math.max(baseBloomSize + 2, 14) or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)))
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
         local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.25 or 2.55) or ((nightFactor > 0.35) and 2.35 or 2.65)) - combatThrCut * 0.4 + sharedThrDelta * 0.4 - futThrCut * 0.35, 1.90, 3.20)
         Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut) + (_flashOn and 0.55 or 0)
-        Fx.cc.Enabled = f.color or (sunGlow > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
+        Fx.cc.Enabled = f.color or (sunGlow > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0) or (State.colorTemp == "Ấm") or (State.colorTemp == "Lạnh")
         local cNightEff = combat and (cNightB * (0.28 + 0.72 * math.max(nightFactor, duskFactor * 0.75))) or 0
         local futCcBri = (dlss5Boost == 0) and (State.ultraFuture and 0.035 or (State.future and 0.015 or 0)) or 0
         local futCcCon = (dlss5Boost == 0) and (State.ultraFuture and 0.24 or (State.future and 0.11 or 0)) or 0
@@ -1449,6 +1444,11 @@ local function applyAll(fromUserAction)
             tintCol = tintCol:Lerp(Color3.fromRGB(224, 246, 255), 0.46)
         elseif _autoTone == "Rực rỡ" then
             tintCol = tintCol:Lerp(Color3.fromRGB(255, 238, 218), 0.28)
+        end
+        if State.colorTemp == "Ấm" then
+            tintCol = tintCol:Lerp(Color3.fromRGB(255, 204, 144), 0.42)
+        elseif State.colorTemp == "Lạnh" then
+            tintCol = tintCol:Lerp(Color3.fromRGB(158, 204, 255), 0.42)
         end
         Fx.cc.TintColor = tintCol
         if Fx.dlss5CC then
@@ -3192,7 +3192,9 @@ local function queueAutoLoad(force)
     local qot = getQueueOnTeleport()
     if not qot then return end
     local baseCode = nil
-    if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
+    if type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
+        baseCode = ('loadstring(game:HttpGet(%q, true))()'):format(CONFIG.RAW_URL)
+    elseif type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
         baseCode = ENV.Kato_Shader_AutoLoadCode
     elseif type(ENV.Kato_Shader_Source) == "string" and #ENV.Kato_Shader_Source > 0 then
         baseCode = ENV.Kato_Shader_Source
@@ -4081,7 +4083,9 @@ Fx.UI.syncAutoLoadGame = function()
         return
     end
     local baseCode = nil
-    if type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
+    if type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
+        baseCode = ('loadstring(game:HttpGet(%q, true))()'):format(CONFIG.RAW_URL)
+    elseif type(ENV.Kato_Shader_AutoLoadCode) == "string" and #ENV.Kato_Shader_AutoLoadCode > 0 then
         baseCode = ENV.Kato_Shader_AutoLoadCode
     elseif type(ENV.Kato_Shader_Source) == "string" and #ENV.Kato_Shader_Source > 0 then
         baseCode = ENV.Kato_Shader_Source
@@ -4163,6 +4167,8 @@ local function actFuture()
     local nextVal = not State.future
     State.future = nextVal
     if nextVal then State.ultraFuture = false end
+    Fx.lastFutureScanPos = nil
+    Fx.lastFutureScanAt = 0
     applyTech()
     if Fx.applyFutureMapLights then task.spawn(function() pcall(Fx.applyFutureMapLights) end) end
     if refreshUI then pcall(refreshUI) end
@@ -4178,6 +4184,8 @@ Fx.UI.actUltraFuture = function()
     local nextVal = not State.ultraFuture
     State.ultraFuture = nextVal
     if nextVal then State.future = false end
+    Fx.lastFutureScanPos = nil
+    Fx.lastFutureScanAt = 0
     applyTech()
     if Fx.applyFutureMapLights then task.spawn(function() pcall(Fx.applyFutureMapLights) end) end
     if refreshUI then pcall(refreshUI) end
@@ -5252,7 +5260,7 @@ local function applyAutoScanProfile(m, saveSnap)
     m.aiKey = bestKey
     m.aiConfidence = confidence
 
-    local profile = "Tự Nhiên • Cân Bằng"
+    local profile = "Cân bằng (hợp hầu hết map)"
     local useSafeSky = false
     local c = State.Combat
     local s = State.Scenery
@@ -5326,7 +5334,7 @@ local function applyAutoScanProfile(m, saveSnap)
     State.aiRimLight = true
 
     if bestKey == "fps" then
-        profile = "Chiến Thuật • Rõ Nét"
+        profile = "Bắn súng / FPS (rõ địch, ít hiệu ứng)"
         bestMode = "Combat"
         preset = "Balance"
         d5Str = 0.62
@@ -5354,7 +5362,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.10
         s.starBoost = 0.36
     elseif bestKey == "skill_rpg" then
-        profile = "Huyền Ảo • Tự Nhiên"
+        profile = "RPG / Đánh skill (gọn chiêu, rõ màn hình)"
         bestMode = "Combat"
         preset = "Cinematic"
         d5Str = 0.70
@@ -5386,7 +5394,7 @@ local function applyAutoScanProfile(m, saveSnap)
         State.aiParticles = true
         State.dlss5FullReflect = false
     elseif bestKey == "action" then
-        profile = "Đối Kháng • Sống Động"
+        profile = "PvP / Đánh nhau (tương phản rõ, mượt)"
         bestMode = "Combat"
         preset = "Cinematic"
         d5Str = 0.68
@@ -5417,7 +5425,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.starBoost = 0.42
         State.aiParticles = true
     elseif bestKey == "horror" then
-        profile = "Bóng Đêm • Sâu Lắng"
+        profile = "Kinh dị / Map tối (sáng vừa, giữ không khí)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
@@ -5445,7 +5453,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.48
         s.starBoost = 0.18
     elseif bestKey == "survival" then
-        profile = "Hoang Dã • Thực Tế"
+        profile = "Sinh tồn (tự nhiên, dễ nhìn đêm)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.68
@@ -5473,7 +5481,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.28
         s.starBoost = 0.42
     elseif bestKey == "neon_city" then
-        profile = "Đô Thị Đêm • Dịu Mắt"
+        profile = "Phố đêm neon (đèn dịu, đỡ chói)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.74
@@ -5505,7 +5513,7 @@ local function applyAutoScanProfile(m, saveSnap)
         State.dlss5FullReflect = false
         State.dlss5RayTrace = true
     elseif bestKey == "indoor" then
-        profile = "Nội Thất • Ấm Cúng"
+        profile = "Trong nhà (sáng ấm, rõ góc tối)"
         bestMode = "Scenery"
         preset = "Balance"
         d5Str = 0.64
@@ -5534,7 +5542,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.starBoost = 0.25
         State.dlss5FullReflect = false
     elseif bestKey == "water_scenery" then
-        profile = "Biển Xanh • Trong Trẻo"
+        profile = "Biển & sông (nước trong, phản chiếu)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.72
@@ -5565,7 +5573,7 @@ local function applyAutoScanProfile(m, saveSnap)
         State.dlss5FullReflect = false
         State.dlss5RayTrace = true
     elseif bestKey == "forest_scenery" then
-        profile = "Rừng Già • Xanh Mướt"
+        profile = "Rừng cây (xanh dịu, sáng lá)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.68
@@ -5593,7 +5601,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.30
         s.starBoost = 0.52
     elseif bestKey == "anime_world" then
-        profile = "Thế Giới Mở • Tươi Sáng"
+        profile = "Map tươi sáng (màu trong, nổi khối)"
         bestMode = "Combat"
         preset = "Balance"
         d5Str = 0.68
@@ -5615,7 +5623,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.56
         s.fogHaze = 0.18
     elseif bestKey == "desert_ruins" then
-        profile = "Hoang Mạc • Nắng Vàng"
+        profile = "Sa mạc (nắng vàng ấm, đỡ lóa cát)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
@@ -5636,7 +5644,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.38
         s.fogHaze = 0.26
     elseif bestKey == "snow_arctic" then
-        profile = "Tuyết Trắng • Thanh Mát"
+        profile = "Map tuyết (mát mắt, giảm chói trắng)"
         bestMode = "Scenery"
         preset = "Natural"
         d5Str = 0.60
@@ -5657,7 +5665,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.52
         s.fogHaze = 0.22
     elseif bestKey == "obby_parkour" then
-        profile = "Vượt Chướng • Sắc Nét"
+        profile = "Obby / Parkour (rõ mép, dễ canh nhảy)"
         bestMode = "Combat"
         preset = "Natural"
         d5Str = 0.56
@@ -5678,7 +5686,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.44
         s.fogHaze = 0.08
     elseif bestKey == "city_scenery" then
-        profile = "Phố Thị • Hiện Đại"
+        profile = "Thành phố (sạch mắt, rõ nhà cửa)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.70
@@ -5707,7 +5715,7 @@ local function applyAutoScanProfile(m, saveSnap)
         State.dlss5FullReflect = false
         State.dlss5RayTrace = true
     else
-        profile = isNight and "Đêm Dịu • Thực Tế" or "Tự Nhiên • Cân Bằng"
+        profile = isNight and "Đêm dịu (sáng vừa, đỡ mỏi mắt)" or "Cân bằng (hợp hầu hết map)"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
@@ -6390,21 +6398,21 @@ end
 Fx.UI = Fx.UI or {}
 Fx.UI.autoScanDropOpen = false
 Fx.UI.autoScanProfiles = {
-    { key = "balanced_scenery", label = "Tự Nhiên • Cân Bằng" },
-    { key = "forest_scenery", label = "Rừng Già • Xanh Mướt" },
-    { key = "water_scenery", label = "Biển Xanh • Trong Trẻo" },
-    { key = "city_scenery", label = "Phố Thị • Hiện Đại" },
-    { key = "neon_city", label = "Đô Thị Đêm • Dịu Mắt" },
-    { key = "indoor", label = "Nội Thất • Ấm Cúng" },
-    { key = "anime_world", label = "Thế Giới Mở • Tươi Sáng" },
-    { key = "desert_ruins", label = "Hoang Mạc • Nắng Vàng" },
-    { key = "snow_arctic", label = "Tuyết Trắng • Thanh Mát" },
-    { key = "obby_parkour", label = "Vượt Chướng • Sắc Nét" },
-    { key = "fps", label = "Chiến Thuật • Rõ Nét" },
-    { key = "skill_rpg", label = "Huyền Ảo • Tự Nhiên" },
-    { key = "action", label = "Đối Kháng • Sống Động" },
-    { key = "survival", label = "Hoang Dã • Thực Tế" },
-    { key = "horror", label = "Bóng Đêm • Sâu Lắng" },
+    { key = "balanced_scenery", label = "Cân bằng (hợp hầu hết map)" },
+    { key = "forest_scenery", label = "Rừng cây (xanh dịu, sáng lá)" },
+    { key = "water_scenery", label = "Biển & sông (nước trong, phản chiếu)" },
+    { key = "city_scenery", label = "Thành phố (sạch mắt, rõ nhà cửa)" },
+    { key = "neon_city", label = "Phố đêm neon (đèn dịu, đỡ chói)" },
+    { key = "indoor", label = "Trong nhà (sáng ấm, rõ góc tối)" },
+    { key = "anime_world", label = "Map tươi sáng (màu trong, nổi khối)" },
+    { key = "desert_ruins", label = "Sa mạc (nắng vàng ấm, đỡ lóa cát)" },
+    { key = "snow_arctic", label = "Map tuyết (mát mắt, giảm chói trắng)" },
+    { key = "obby_parkour", label = "Obby / Parkour (rõ mép, dễ canh nhảy)" },
+    { key = "fps", label = "Bắn súng / FPS (rõ địch, ít hiệu ứng)" },
+    { key = "skill_rpg", label = "RPG / Đánh skill (gọn chiêu, rõ màn hình)" },
+    { key = "action", label = "PvP / Đánh nhau (tương phản rõ, mượt)" },
+    { key = "survival", label = "Sinh tồn (tự nhiên, dễ nhìn đêm)" },
+    { key = "horror", label = "Kinh dị / Map tối (sáng vừa, giữ không khí)" },
 }
 Fx.UI.autoScanDropBtns = {}
 Fx.UI.btnAutoScanRun = makeActionButton(Fx.UI.cardAutoScan, "Quét & Tự chỉnh Game", 10, 140, 214, 36, C.onSolid, actRunAutoScan, 13)
