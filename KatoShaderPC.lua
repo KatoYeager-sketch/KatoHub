@@ -1172,7 +1172,7 @@ local function applyAll(fromUserAction)
             put(Lighting, "ColorShift_Bottom", botCol)
         end
     end
-    put(Lighting, "GlobalShadows", true)
+    pcall(rawSet, Lighting, "GlobalShadows", true)
     if f.shadows or State.dlss5 then
         local dlss5S = (State.dlss5 and State.dlss5Lighting) and math.clamp(State.dlss5Strength or 0.75, 0.1, 1) or 0
         local baseSoft = (dlss5S > 0) and ((State.dlss5Preset == "Cinematic" and 0.38) or (State.dlss5Preset == "Balance" and 0.44) or (State.dlss5Preset == "Natural" and 0.50) or 0.44) or math.max(cfg.shadowSoft, 0.38)
@@ -1289,32 +1289,44 @@ local function applyAll(fromUserAction)
                 else
                     restoreObj(clouds)
                 end
-            elseif f.atmo and (not combat or State.dlss5 or _cPack ~= "Tự động") then
-                local cCol = Color3.fromRGB(238, 244, 252)
-                    :Lerp(Color3.fromRGB(255, 192, 134), math.clamp(sunsetFactor * 0.72, 0, 0.82))
-                    :Lerp(Color3.fromRGB(40, 50, 72), nightFactor * 0.86)
-                local dayCov = State.sightsee and 0.58 or ((State.dlss5 or sceneLevel == 3) and 0.52 or (sceneLevel == 2 and 0.48 or 0.44))
-                local dayDens = State.sightsee and 0.50 or ((State.dlss5 or sceneLevel == 3) and 0.42 or (sceneLevel == 2 and 0.36 or 0.30))
-                local cCov = sCloudCov or (dayCov * (1 - nightFactor * 0.22) + sunsetFactor * 0.04)
-                local cDens = sCloudCov and math.clamp(0.16 + sCloudCov * 0.68, 0.08, 0.90) or math.clamp(dayDens * (1 - nightFactor * 0.42) + sunsetFactor * 0.05, 0.16, State.sightsee and 0.58 or 0.52)
-                if _cPack == "Mây Xanh" then
-                    cCol = Color3.fromRGB(244, 248, 255)
-                    cCov = math.max(cCov, 0.54)
-                    cDens = math.max(cDens, 0.46)
-                elseif _cPack == "Hoàng Hôn" then
-                    cCol = Color3.fromRGB(255, 196, 136)
-                    cCov = 0.60
-                    cDens = 0.52
-                elseif _cPack == "Đêm Sao" then
-                    cCol = Color3.fromRGB(42, 56, 88)
-                    cCov = 0.34
-                    cDens = 0.32
+            elseif f.atmo then
+                local skyRef = (Fx.atm and Fx.atm.Color) or Lighting.FogColor or Color3.fromRGB(220, 232, 248)
+                local dayCloud = Color3.fromRGB(246, 248, 252):Lerp(skyRef, 0.14)
+                local riseCloud = Color3.fromRGB(255, 206, 172):Lerp(Color3.fromRGB(255, 176, 148), 0.35)
+                local setCloud = Color3.fromRGB(255, 168, 108):Lerp(Color3.fromRGB(232, 128, 106), 0.35)
+                local sunCloud = isSunrise and riseCloud or setCloud
+                local moonCloud = Color3.fromRGB(108, 134, 178)
+                local nightCloud = Color3.fromRGB(36, 46, 68)
+                local cCol = dayCloud
+                if sunGlow > 0.02 then
+                    cCol = cCol:Lerp(sunCloud, math.clamp(sunGlow * 0.85 + sunsetFactor * 0.35, 0, 0.90))
+                end
+                if nightFactor > 0.02 then
+                    local nTarget = (blueMoonFactor > 0.03) and moonCloud:Lerp(Color3.fromRGB(92, 142, 208), blueMoonFactor * 0.55) or nightCloud:Lerp(moonCloud, math.clamp(0.45 - nightFactor * 0.15, 0.18, 0.48))
+                    cCol = cCol:Lerp(nTarget, math.clamp(nightFactor * 0.90, 0, 0.92))
                 elseif blueMoonFactor > 0.03 then
-                    cCol = cCol:Lerp(Color3.fromRGB(68, 96, 146), blueMoonFactor * 0.68)
+                    cCol = cCol:Lerp(Color3.fromRGB(96, 148, 214), blueMoonFactor * 0.62)
+                end
+                local dayCov = State.sightsee and 0.56 or ((State.dlss5 or sceneLevel == 3) and 0.50 or (sceneLevel == 2 and 0.46 or 0.42))
+                local dayDens = State.sightsee and 0.48 or ((State.dlss5 or sceneLevel == 3) and 0.40 or (sceneLevel == 2 and 0.34 or 0.28))
+                local cCov = sCloudCov or (dayCov * (1 - nightFactor * 0.18) + sunsetFactor * 0.06)
+                local cDens = sCloudCov and math.clamp(0.16 + sCloudCov * 0.62, 0.08, 0.82) or math.clamp(dayDens * (1 - nightFactor * 0.34) + sunsetFactor * 0.06, 0.16, State.sightsee and 0.54 or 0.48)
+                if _cPack == "Mây Xanh" then
+                    cCol = Color3.fromRGB(246, 250, 255):Lerp(skyRef, 0.16)
+                    cCov = math.max(cCov, 0.54)
+                    cDens = math.max(cDens, 0.44)
+                elseif _cPack == "Hoàng Hôn" then
+                    cCol = Color3.fromRGB(255, 178, 122):Lerp(Color3.fromRGB(238, 132, 108), 0.28)
+                    cCov = 0.58
+                    cDens = 0.48
+                elseif _cPack == "Đêm Sao" then
+                    cCol = Color3.fromRGB(58, 78, 118)
+                    cCov = 0.34
+                    cDens = 0.30
                 end
                 put(clouds, "Enabled", cCov > 0.02)
                 put(clouds, "Cover", math.clamp(cCov, 0, 1))
-                put(clouds, "Density", math.clamp(cDens, 0.12, 0.85))
+                put(clouds, "Density", math.clamp(cDens, 0.12, 0.80))
                 put(clouds, "Color", cCol)
             else
                 if Fx.cloudsOwn then
@@ -2378,6 +2390,42 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
             pcall(rawSet, inst, "CastShadow", true)
         end
     end
+end
+
+function Fx.enforceAllShadows()
+    pcall(rawSet, Lighting, "GlobalShadows", true)
+    if Fx.fixCharacterShadows then pcall(Fx.fixCharacterShadows) end
+    local cam = workspace.CurrentCamera
+    local camPos = cam and cam.CFrame.Position
+    if not camPos then return end
+    task.spawn(function()
+        local checked = 0
+        local okList, list = pcall(function() return workspace:GetDescendants() end)
+        if not okList or not list then return end
+        for _, inst in ipairs(list) do
+            if inst:IsA("BasePart") and not inst.CastShadow then
+                local okPos, pos = pcall(rawGet, inst, "Position")
+                if okPos and pos and (pos - camPos).Magnitude <= 420 then
+                    local sz = inst.Size
+                    if (sz.X >= 0.6 or sz.Y >= 0.6 or sz.Z >= 0.6) and inst.Transparency <= 0.65 then
+                        local mat = inst.Material
+                        if mat ~= Enum.Material.Neon and mat ~= Enum.Material.Glass and mat ~= Enum.Material.Water then
+                            local nm = string.lower(inst.Name)
+                            if not (nm:find("hitbox") or nm:find("aura") or nm:find("vfx") or nm:find("slash") or nm:find("effect") or nm:find("wing")) then
+                                local mdl = inst:FindFirstAncestorOfClass("Model")
+                                local isChar = (mdl and mdl:FindFirstChildOfClass("Humanoid") ~= nil) or inst:FindFirstAncestorOfClass("Accessory") ~= nil or inst:FindFirstAncestorOfClass("Tool") ~= nil
+                                if not isChar then
+                                    pcall(rawSet, inst, "CastShadow", true)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            checked = checked + 1
+            if checked % 350 == 0 then task.wait() end
+        end
+    end)
 end
 
 function Fx.fixCharacterShadows()
@@ -5058,7 +5106,7 @@ local function applyAutoScanProfile(m, saveSnap)
     m.aiKey = bestKey
     m.aiConfidence = confidence
 
-    local profile = "Ngắm cảnh • Cân bằng"
+    local profile = "Tự Nhiên • Cân Bằng"
     local useSafeSky = false
     local c = State.Combat
     local s = State.Scenery
@@ -5102,7 +5150,7 @@ local function applyAutoScanProfile(m, saveSnap)
     State.dlss5AiAuto = true
     State.dlss5Lighting = true
     -- Đặt mặc định các thông số sống động để mỗi chế độ đều có hồn và rõ nét
-    c.bloomCap = 0.28
+    c.bloomCap = 0.18
     c.nightBoost = 0.12
     c.sharpness = 0.16
     s.sunRays = 0.14
@@ -5116,7 +5164,7 @@ local function applyAutoScanProfile(m, saveSnap)
     State.aiRimLight = true
 
     if bestKey == "fps" then
-        profile = "Bắn súng • FPS"
+        profile = "Chiến Thuật • Rõ Nét"
         bestMode = "Combat"
         preset = "Balance"
         d5Str = 0.62
@@ -5144,7 +5192,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.10
         s.starBoost = 0.36
     elseif bestKey == "skill_rpg" then
-        profile = "Chiêu thức • Skill/RPG"
+        profile = "Huyền Ảo • Tự Nhiên"
         bestMode = "Combat"
         preset = "Cinematic"
         d5Str = 0.70
@@ -5157,7 +5205,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.skillLight = 1.24
         c.skillDetail = 1.30
         c.atmDensity = 0.11
-        c.bloomCap = 0.34
+        c.bloomCap = 0.18
         c.nightBoost = 0.14
         c.sharpness = 0.20
         s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
@@ -5174,9 +5222,9 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.22
         s.starBoost = 0.45
         State.aiParticles = true
-        State.dlss5FullReflect = true
+        State.dlss5FullReflect = false
     elseif bestKey == "action" then
-        profile = "Hành động • Đối kháng"
+        profile = "Đối Kháng • Sống Động"
         bestMode = "Combat"
         preset = "Cinematic"
         d5Str = 0.68
@@ -5189,7 +5237,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.skillLight = 1.20
         c.skillDetail = 1.26
         c.atmDensity = 0.10
-        c.bloomCap = 0.30
+        c.bloomCap = 0.18
         c.nightBoost = 0.14
         c.sharpness = 0.20
         s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
@@ -5207,7 +5255,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.starBoost = 0.42
         State.aiParticles = true
     elseif bestKey == "horror" then
-        profile = "Kinh dị • Jumpscare"
+        profile = "Bóng Đêm • Sâu Lắng"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
@@ -5218,7 +5266,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.lampCap = 2.8
         c.lightCap = 0.70
         c.atmDensity = 0.22
-        c.bloomCap = 0.26
+        c.bloomCap = 0.18
         c.nightBoost = 0.20
         c.sharpness = 0.16
         s.bright = math.clamp(0.08 + tBright, -0.5, 1.0)
@@ -5235,7 +5283,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.48
         s.starBoost = 0.18
     elseif bestKey == "survival" then
-        profile = "Sinh tồn • Phiêu lưu"
+        profile = "Hoang Dã • Thực Tế"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.68
@@ -5246,7 +5294,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.lampCap = 2.6
         c.lightCap = 0.66
         c.atmDensity = 0.14
-        c.bloomCap = 0.28
+        c.bloomCap = 0.18
         c.nightBoost = 0.16
         c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.10 or 0.02) + tBright, -0.5, 1.0)
@@ -5263,7 +5311,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.28
         s.starBoost = 0.42
     elseif bestKey == "neon_city" then
-        profile = "Neon • Đô thị đêm"
+        profile = "Đô Thị Đêm • Dịu Mắt"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.74
@@ -5276,14 +5324,14 @@ local function applyAutoScanProfile(m, saveSnap)
         c.skillLight = 1.22
         c.skillDetail = 1.28
         c.atmDensity = 0.12
-        c.bloomCap = 0.38
+        c.bloomCap = 0.18
         c.nightBoost = 0.16
         c.sharpness = 0.18
         s.bright = math.clamp(0.07 + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.86
+        s.envReflect = 0.72
         s.shadowSoft = 0.40
         s.dofFar = 0.06
         s.atmDensity = 0.16
@@ -5292,10 +5340,10 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.46
         s.fogHaze = 0.22
         s.starBoost = 0.65
-        State.dlss5FullReflect = true
+        State.dlss5FullReflect = false
         State.dlss5RayTrace = true
     elseif bestKey == "indoor" then
-        profile = "Trong nhà • Gara"
+        profile = "Nội Thất • Ấm Cúng"
         bestMode = "Scenery"
         preset = "Balance"
         d5Str = 0.64
@@ -5306,7 +5354,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.lampCap = 2.8
         c.lightCap = 0.70
         c.atmDensity = 0.05
-        c.bloomCap = 0.26
+        c.bloomCap = 0.18
         c.nightBoost = 0.14
         c.sharpness = 0.16
         s.bright = math.clamp(0.12 + tBright, -0.5, 1.0)
@@ -5322,9 +5370,9 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.40
         s.fogHaze = 0.06
         s.starBoost = 0.25
-        State.dlss5FullReflect = true
+        State.dlss5FullReflect = false
     elseif bestKey == "water_scenery" then
-        profile = "Biển • Ngắm cảnh"
+        profile = "Biển Xanh • Trong Trẻo"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.72
@@ -5337,13 +5385,13 @@ local function applyAutoScanProfile(m, saveSnap)
         c.skillLight = 1.16
         c.skillDetail = 1.22
         c.atmDensity = 0.16
-        c.bloomCap = 0.30
+        c.bloomCap = 0.18
         c.sharpness = 0.16
         s.bright = math.clamp(0.03 + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.88
+        s.envReflect = 0.72
         s.shadowSoft = 0.40
         s.dofFar = 0.08
         s.atmDensity = 0.17
@@ -5352,10 +5400,10 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.48
         s.fogHaze = 0.22
         s.starBoost = 0.58
-        State.dlss5FullReflect = true
+        State.dlss5FullReflect = false
         State.dlss5RayTrace = true
     elseif bestKey == "forest_scenery" then
-        profile = "Rừng • Ngắm cảnh"
+        profile = "Rừng Già • Xanh Mướt"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.68
@@ -5366,7 +5414,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.lampCap = 2.5
         c.lightCap = 0.64
         c.atmDensity = 0.18
-        c.bloomCap = 0.28
+        c.bloomCap = 0.18
         c.nightBoost = 0.14
         c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
@@ -5383,7 +5431,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.fogHaze = 0.30
         s.starBoost = 0.52
     elseif bestKey == "anime_world" then
-        profile = "Anime • Thế giới mở"
+        profile = "Thế Giới Mở • Tươi Sáng"
         bestMode = "Combat"
         preset = "Balance"
         d5Str = 0.68
@@ -5391,7 +5439,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         c.shadowSoft = 0.40
-        c.bloomCap = 0.26
+        c.bloomCap = 0.18
         c.sharpness = 0.18
         s.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
@@ -5405,7 +5453,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.56
         s.fogHaze = 0.18
     elseif bestKey == "desert_ruins" then
-        profile = "Sa mạc • Cổ đại"
+        profile = "Hoang Mạc • Nắng Vàng"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
@@ -5426,7 +5474,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.38
         s.fogHaze = 0.26
     elseif bestKey == "snow_arctic" then
-        profile = "Băng tuyết • Bắc cực"
+        profile = "Tuyết Trắng • Thanh Mát"
         bestMode = "Scenery"
         preset = "Natural"
         d5Str = 0.60
@@ -5447,7 +5495,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.52
         s.fogHaze = 0.22
     elseif bestKey == "obby_parkour" then
-        profile = "Obby • Parkour"
+        profile = "Vượt Chướng • Sắc Nét"
         bestMode = "Combat"
         preset = "Natural"
         d5Str = 0.56
@@ -5468,7 +5516,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.44
         s.fogHaze = 0.08
     elseif bestKey == "city_scenery" then
-        profile = "Thành phố • Hiện đại"
+        profile = "Phố Thị • Hiện Đại"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.70
@@ -5479,13 +5527,13 @@ local function applyAutoScanProfile(m, saveSnap)
         c.lampCap = 2.6
         c.lightCap = 0.66
         c.atmDensity = 0.12
-        c.bloomCap = 0.30
+        c.bloomCap = 0.18
         c.sharpness = 0.18
         s.bright = math.clamp((isNight and 0.08 or 0.02) + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.84
+        s.envReflect = 0.72
         s.shadowSoft = 0.40
         s.dofFar = 0.05
         s.atmDensity = 0.13
@@ -5494,10 +5542,10 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.44
         s.fogHaze = 0.16
         s.starBoost = 0.50
-        State.dlss5FullReflect = true
+        State.dlss5FullReflect = false
         State.dlss5RayTrace = true
     else
-        profile = isNight and "Ngắm cảnh • Đêm dịu" or "Ngắm cảnh • Cân bằng"
+        profile = isNight and "Đêm Dịu • Thực Tế" or "Tự Nhiên • Cân Bằng"
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
@@ -5506,7 +5554,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.vibrance = math.clamp(0.11 + tVib, -0.4, 0.35)
         c.shadowSoft = 0.40
         c.atmDensity = 0.14
-        c.bloomCap = 0.28
+        c.bloomCap = 0.18
         c.nightBoost = 0.14
         c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.08 or 0.02) + tBright, -0.5, 1.0)
@@ -5522,7 +5570,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.cloudCover = 0.52
         s.fogHaze = 0.20
         s.starBoost = 0.48
-        State.dlss5FullReflect = true
+        State.dlss5FullReflect = false
     end
     State.mode = bestMode
 
@@ -5532,6 +5580,7 @@ local function applyAutoScanProfile(m, saveSnap)
     c.features.rays = true
     c.features.color = true
     c.features.shadows = true
+    if Fx.enforceAllShadows then pcall(Fx.enforceAllShadows) end
     c.features.tame = true
     c.features.atmo = true
     s.features.bloom = true
@@ -6182,17 +6231,21 @@ end
 Fx.UI = Fx.UI or {}
 Fx.UI.autoScanDropOpen = false
 Fx.UI.autoScanProfiles = {
-    { key = "horror", label = "Kinh dị • Jumpscare" },
-    { key = "balanced_scenery", label = "Ngắm cảnh • Cân bằng" },
-    { key = "forest_scenery", label = "Rừng • Ngắm cảnh" },
-    { key = "water_scenery", label = "Nước • Biển" },
-    { key = "city_scenery", label = "Đô thị • Cảnh quan" },
-    { key = "neon_city", label = "Neon • Đô thị đêm" },
-    { key = "indoor", label = "Trong nhà • Gara" },
-    { key = "fps", label = "Bắn súng • FPS" },
-    { key = "skill_rpg", label = "Chiêu thức • Skill/RPG" },
-    { key = "action", label = "Hành động • Đối kháng" },
-    { key = "survival", label = "Sinh tồn • Phiêu lưu" },
+    { key = "balanced_scenery", label = "Tự Nhiên • Cân Bằng" },
+    { key = "forest_scenery", label = "Rừng Già • Xanh Mướt" },
+    { key = "water_scenery", label = "Biển Xanh • Trong Trẻo" },
+    { key = "city_scenery", label = "Phố Thị • Hiện Đại" },
+    { key = "neon_city", label = "Đô Thị Đêm • Dịu Mắt" },
+    { key = "indoor", label = "Nội Thất • Ấm Cúng" },
+    { key = "anime_world", label = "Thế Giới Mở • Tươi Sáng" },
+    { key = "desert_ruins", label = "Hoang Mạc • Nắng Vàng" },
+    { key = "snow_arctic", label = "Tuyết Trắng • Thanh Mát" },
+    { key = "obby_parkour", label = "Vượt Chướng • Sắc Nét" },
+    { key = "fps", label = "Chiến Thuật • Rõ Nét" },
+    { key = "skill_rpg", label = "Huyền Ảo • Tự Nhiên" },
+    { key = "action", label = "Đối Kháng • Sống Động" },
+    { key = "survival", label = "Hoang Dã • Thực Tế" },
+    { key = "horror", label = "Bóng Đêm • Sâu Lắng" },
 }
 Fx.UI.autoScanDropBtns = {}
 Fx.UI.btnAutoScanRun = makeActionButton(Fx.UI.cardAutoScan, "Quét & Tự chỉnh Game", 10, 140, 214, 36, C.onSolid, actRunAutoScan, 13)
