@@ -1234,21 +1234,21 @@ local function applyAll(fromUserAction)
             if State.dlss5 and (State.dlss5Lighting or State.dlss5FullReflect) then
                 wRef = State.dlss5FullReflect and 1.0 or math.max(wRef, 0.96)
                 wTrans = math.max(wTrans, 0.88)
-                put(terrain, "WaterColor", Color3.fromRGB(22, 56, 74))
+                put(terrain, "WaterColor", Color3.fromRGB(52, 162, 208))
             end
             if State.sightsee then
                 wRef = 1.0
                 wTrans = 0.84
                 wWave = math.max(wWave, 0.28)
                 wSpeed = math.max(wSpeed, 16)
-                put(terrain, "WaterColor", Color3.fromRGB(14, 48, 72))
+                put(terrain, "WaterColor", Color3.fromRGB(48, 158, 204))
             end
             if State.waterEnhance then
-                wRef = math.max(wRef, 0.92)
-                wTrans = math.min(wTrans, 0.36)
+                wRef = math.max(wRef, 0.96)
+                wTrans = math.min(wTrans, 0.28)
                 wWave = math.max(wWave, 0.16)
                 wSpeed = math.max(wSpeed, 12)
-                put(terrain, "WaterColor", Color3.fromRGB(28, 128, 168))
+                put(terrain, "WaterColor", Color3.fromRGB(58, 178, 222))
             end
             if sWaterRef then wRef = sWaterRef end
             if State.ultraFuture then
@@ -1261,6 +1261,13 @@ local function applyAll(fromUserAction)
             put(terrain, "WaterTransparency", wTrans)
             put(terrain, "WaterWaveSize", wWave)
             put(terrain, "WaterWaveSpeed", wSpeed)
+            Fx.terrainModified = true
+        elseif combat and State.waterEnhance then
+            put(terrain, "WaterColor", Color3.fromRGB(58, 178, 222))
+            put(terrain, "WaterReflectance", 0.94)
+            put(terrain, "WaterTransparency", 0.28)
+            put(terrain, "WaterWaveSize", 0.16)
+            put(terrain, "WaterWaveSpeed", 12)
             Fx.terrainModified = true
         elseif Fx.terrainModified then
             Fx.terrainModified = false
