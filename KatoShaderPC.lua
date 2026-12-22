@@ -1118,9 +1118,9 @@ local function applyAll(fromUserAction)
             elseif State.fxCrispHDR then
                 topCol = topCol:Lerp(Color3.fromRGB(255, 255, 255), 0.60)
             elseif State.fxCinema4K then
-                topCol = topCol:Lerp(Color3.fromRGB(255, 224, 186), 0.48)
+                topCol = topCol:Lerp(Color3.fromRGB(255, 232, 198), 0.44)
             elseif State.fxAnime then
-                topCol = topCol:Lerp(Color3.fromRGB(255, 250, 234), 0.50)
+                topCol = topCol:Lerp(Color3.fromRGB(242, 248, 255), 0.46)
             elseif State.fxPastel then
                 topCol = topCol:Lerp(Color3.fromRGB(255, 236, 232), 0.52)
             elseif State.fxNoir then
@@ -1314,8 +1314,8 @@ local function applyAll(fromUserAction)
         local futCcCon = (dlss5Boost == 0) and (State.ultraFuture and 0.24 or (State.future and 0.11 or 0)) or 0
         local futCcSat = (dlss5Boost == 0) and (State.ultraFuture and 0.22 or (State.future and 0.11 or 0)) or 0
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005)) + cNightEff * 0.22 + sharedBriAdd + futCcBri
-        local _rawCon = math.clamp(contrastVal + cSharpDelta * 0.24 + sharedConAdd * 0.68 + futCcCon * 0.55, -0.35, 0.34)
-        local _rawSat = State.fxNoir and -0.96 or math.clamp(satVal + cSharpDelta * 0.05 + sharedSatAdd * 0.60 + futCcSat * 0.50, -0.45, 0.30)
+        local _rawCon = math.clamp(contrastVal + cSharpDelta * 0.22 + sharedConAdd * 0.62 + futCcCon * 0.48, -0.28, 0.28)
+        local _rawSat = State.fxNoir and -0.96 or math.clamp(satVal + cSharpDelta * 0.05 + sharedSatAdd * 0.52 + futCcSat * 0.42, -0.35, 0.24)
         Fx.cc.Contrast = _rawCon * _mInt
         Fx.cc.Saturation = _rawSat * _mInt
         local tintCol = p.tint
@@ -1829,7 +1829,7 @@ function Fx.restoreLocalLightShadows()
 end
 
 function Fx.updateLocalLightShadows()
-    if not (alive and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and (Fx.dlss5FpsScale or 1) >= 0.85) then
+    if not (alive and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and (Fx.dlss5FpsScale or 1) >= 0.90 and (State.fps or 60) >= 40) then
         Fx.restoreLocalLightShadows()
         return
     end
@@ -1840,12 +1840,12 @@ function Fx.updateLocalLightShadows()
     local ch = LocalPlayer and LocalPlayer.Character
     local count = 0
     for inst in pairs(Fx.dlss5CachedLights) do
-        if count >= 14 then break end
+        if count >= 6 then break end
         if not inst.Parent then
             Fx.dlss5CachedLights[inst] = nil
-        elseif not (ch and inst:IsDescendantOf(ch)) and inst.Enabled and (tonumber(inst.Brightness) or 0) >= 0.6 and (tonumber(inst.Range) or 0) >= 10 then
+        elseif not (ch and inst:IsDescendantOf(ch)) and inst.Enabled and (tonumber(inst.Brightness) or 0) >= 0.8 and (tonumber(inst.Range) or 0) >= 12 then
             local par = inst.Parent
-            if par and par:IsA("BasePart") and (par.Position - camPos).Magnitude <= 95 then
+            if par and par:IsA("BasePart") and (par.Position - camPos).Magnitude <= 60 then
                 if Fx.dlss5LightOrig[inst] == nil then
                     local okS, curS = pcall(rawGet, inst, "Shadows")
                     if okS then Fx.dlss5LightOrig[inst] = curS end
@@ -3464,7 +3464,7 @@ local function setSwitchVisual(btn, isOn, accentColor)
     local knbCol = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(174, 186, 208)
     local stCol = isOn and (accentColor or C.onStroke) or Color3.fromRGB(48, 58, 82)
     local stTr = isOn and 0.34 or 0.44
-    if Fx.UI.ts and Fx.UI.twSwitch then
+    if Fx.UI.ts and Fx.UI.twSwitch and (State.fps or 60) >= 28 then
         if trackObj and knobObj then
             Fx.UI.ts:Create(trackObj, Fx.UI.twSwitch, { BackgroundColor3 = trkTarget }):Play()
             Fx.UI.ts:Create(knobObj, Fx.UI.twSwitch, { Position = knbPos, BackgroundColor3 = knbCol }):Play()
@@ -6286,24 +6286,31 @@ end, 11)
 Fx.UI.miniHud = new("Frame", {
     Name = "KatoMiniHud",
     AnchorPoint = Vector2.new(0.5, 0),
-    Position = UDim2.new(0.5, 0, 0, 8),
-    Size = UDim2.fromOffset(224, 28),
+    Position = UDim2.new(0.5, 0, 0, 6),
+    Size = UDim2.fromOffset(212, 24),
     BackgroundColor3 = Color3.fromRGB(12, 16, 26),
-    BackgroundTransparency = 0.22,
+    BackgroundTransparency = 0.28,
     BorderSizePixel = 0,
     Visible = false,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, Fx.UI.miniHud)
-new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.45 }, Fx.UI.miniHud)
+new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.50 }, Fx.UI.miniHud)
 Fx.UI.miniHudLbl = new("TextLabel", {
-    Size = UDim2.new(1, -16, 1, 0),
-    Position = UDim2.fromOffset(8, 0),
+    Size = UDim2.new(1, -14, 1, 0),
+    Position = UDim2.fromOffset(7, 0),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
-    TextSize = 11,
+    TextSize = 10,
     TextColor3 = C.text,
     Text = "KATO • -- FPS",
 }, Fx.UI.miniHud)
+if LocalPlayer then
+    track(LocalPlayer.CharacterAdded:Connect(function()
+        task.delay(0.8, function() if alive and Fx.fixCharacterShadows then pcall(Fx.fixCharacterShadows) end end)
+        task.delay(2.2, function() if alive and Fx.fixCharacterShadows then pcall(Fx.fixCharacterShadows) end end)
+    end))
+    if LocalPlayer.Character then task.defer(function() if alive and Fx.fixCharacterShadows then pcall(Fx.fixCharacterShadows) end end) end
+end
 track(main:GetPropertyChangedSignal("Visible"):Connect(function()
     if Fx.UI.miniHud then Fx.UI.miniHud.Visible = (State.showMiniHud == true) and (not main.Visible) end
 end))
