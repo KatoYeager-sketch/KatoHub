@@ -1296,8 +1296,8 @@ local function applyAll(fromUserAction)
         local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K or State.fxAnime or State.fxPastel or State.fxNoir
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
-        local baseBloomCap = combat and math.max(cBloomCap, 0.24) or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.28 or 0.22) or ((nightFactor > 0.35) and 0.26 or 0.20))
-        local futBloomAdd = State.ultraFuture and 0.34 or (State.future and 0.14 or 0)
+        local baseBloomCap = combat and math.min(cBloomCap, 0.14) or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.16 or 0.12) or ((nightFactor > 0.35) and 0.15 or 0.11))
+        local futBloomAdd = State.ultraFuture and 0.16 or (State.future and 0.08 or 0)
         local futThrCut = State.ultraFuture and 0.95 or (State.future and 0.42 or 0)
         local bloomCap = math.clamp(baseBloomCap + math.max(0, sharedBloomAdd) + futBloomAdd, 0.05, 0.85)
         local bloomTarget = (combat and (bloomInt + math.max(0, cBloomCap - 0.28) * 0.65) or bloomInt) + sharedBloomAdd + (futBloomAdd * 0.72)
@@ -1306,7 +1306,7 @@ local function applyAll(fromUserAction)
         local baseBloomSize = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
         Fx.bloom.Size = State.ultraFuture and 22 or (State.fxCyberNeon and 18 or (State.future and math.max(baseBloomSize + 3, 16) or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)))
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
-        local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 1.65 or 1.85) or ((nightFactor > 0.35) and 1.75 or 1.95)) - combatThrCut + sharedThrDelta - futThrCut, 0.75, 2.80)
+        local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 2.25 or 2.55) or ((nightFactor > 0.35) and 2.35 or 2.65)) - combatThrCut * 0.4 + sharedThrDelta * 0.4 - futThrCut * 0.35, 1.90, 3.20)
         Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut) + (_flashOn and 0.55 or 0)
         Fx.cc.Enabled = f.color or (sunGlow > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
         local cNightEff = combat and (cNightB * (0.28 + 0.72 * math.max(nightFactor, duskFactor * 0.75))) or 0
@@ -1486,13 +1486,13 @@ local function applyAll(fromUserAction)
             end
         end
         local ghRayBoost = State.fxGoldenHour and 0.10 or 0
-        local futRayAdd = State.ultraFuture and 0.22 or (State.future and 0.09 or 0)
+        local futRayAdd = State.ultraFuture and 0.09 or (State.future and 0.04 or 0)
         Fx.rays.Enabled = (State.ultraFuture or f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and sunsetFactor > 0.05) or (blueMoonFactor > 0.03)) and (not combat or sunsetFactor > 0.05 or warmSunFixed or dayFactor > 0.25 or State.fxGoldenHour or State.ultraFuture) and (raysInt + ghRayBoost + futRayAdd >= 0.02 or warmSunFixed or (f.sunset and sunsetFactor > 0.05) or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
-        local rayCap = (not combat) and math.clamp(0.18 * math.max(sRayMult, 0.35) + ghRayBoost + futRayAdd, 0.06, 0.55) or ((dlss5Boost > 0) and 0.16 or 0.14) + ghRayBoost + futRayAdd
-        local rayTarget = (not combat) and (math.max(raysInt, 0.10 * (1 - nightFactor * 0.85)) + ghRayBoost + futRayAdd * 0.78) or ((dlss5Boost > 0) and (math.max(raysInt, 0.08 * (1 - nightFactor * 0.85)) + ghRayBoost + futRayAdd * 0.65) or (math.max(raysInt, 0.07 * (1 - nightFactor * 0.85)) + ghRayBoost + futRayAdd * 0.70))
-        Fx.rays.Intensity = math.clamp(rayTarget * _mInt * (_flashOn and 0.50 or 1.0), 0, rayCap)
-        local raySpreadShift = (not combat) and math.clamp(sRayMult - 1.0, -0.20, 0.35) * 0.18 or 0
-        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.56 or (p.raysSpread or 0.58)) + sunsetFactor * 0.08 + raySpreadShift + (State.fxGoldenHour and 0.14 or 0) + (State.ultraFuture and 0.20 or (State.future and 0.10 or 0)), 0.20, 0.94)
+        local rayCap = (not combat) and math.clamp(0.12 * math.max(sRayMult, 0.35) + ghRayBoost * 0.5 + futRayAdd, 0.04, 0.24) or ((dlss5Boost > 0) and 0.07 or 0.06) + ghRayBoost * 0.4 + futRayAdd
+        local rayTarget = (not combat) and (math.min(raysInt, 0.09) + ghRayBoost * 0.5 + futRayAdd * 0.65) or ((dlss5Boost > 0) and (math.min(raysInt, 0.045 * (1 - nightFactor * 0.85)) + ghRayBoost * 0.4 + futRayAdd * 0.55) or (math.min(raysInt, 0.04 * (1 - nightFactor * 0.85)) + ghRayBoost * 0.4 + futRayAdd * 0.55))
+        Fx.rays.Intensity = math.clamp(rayTarget * _mInt * (_flashOn and 0.45 or 1.0), 0, rayCap)
+        local raySpreadShift = (not combat) and math.clamp(sRayMult - 1.0, -0.20, 0.35) * 0.14 or 0
+        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.42 or (p.raysSpread or 0.46)) + sunsetFactor * 0.06 + raySpreadShift + (State.fxGoldenHour and 0.10 or 0) + (State.ultraFuture and 0.12 or (State.future and 0.06 or 0)), 0.18, 0.72)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
@@ -6285,8 +6285,8 @@ end, 11)
 
 Fx.UI.miniHud = new("Frame", {
     Name = "KatoMiniHud",
-    AnchorPoint = Vector2.new(1, 0),
-    Position = UDim2.new(1, -16, 0, 16),
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.new(0.5, 0, 0, 8),
     Size = UDim2.fromOffset(224, 28),
     BackgroundColor3 = Color3.fromRGB(12, 16, 26),
     BackgroundTransparency = 0.22,
