@@ -195,6 +195,8 @@ local State = {
     showMiniHud = true,
     cloudPack = "Tự động",
     waterEnhance = true,
+    showSun = true,
+    showMoon = true,
     dlss5Lighting = true,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
@@ -1573,14 +1575,46 @@ local function applyAll(fromUserAction)
         end
     end)
     local sky = Lighting:FindFirstChildOfClass("Sky")
+    local wantSun = (State.showSun ~= false)
+    local wantMoon = (State.showMoon ~= false)
+    if (not wantSun) and (not wantMoon) then
+        if sky then
+            if Fx.skyOwn then
+                pcall(function() sky:Destroy() end)
+                sky = nil
+                Fx.skyOwn = false
+            else
+                backup(sky, SKY_PROPS)
+                put(sky, "CelestialBodiesShown", false)
+            end
+        end
+    else
+        if not sky and not State.safeSky then
+            local okNS, ns = pcall(function() return Instance.new("Sky") end)
+            if okNS and ns then
+                ns.Name = "KatoSky"
+                ns.CelestialBodiesShown = true
+                ns.SunAngularSize = wantSun and 11 or 0
+                ns.MoonAngularSize = wantMoon and 11 or 0
+                ns.Parent = Lighting
+                sky = ns
+                Fx.skyOwn = true
+            end
+        elseif sky and not State.safeSky then
+            backup(sky, SKY_PROPS)
+            put(sky, "CelestialBodiesShown", true)
+            put(sky, "SunAngularSize", wantSun and math.max(tonumber(sky.SunAngularSize) or 11, (sunGlow > 0.15) and 14 or 10) or 0)
+            put(sky, "MoonAngularSize", wantMoon and math.max(tonumber(sky.MoonAngularSize) or 11, (blueMoonFactor > 0.03) and 13 or 10) or 0)
+        end
+    end
     local allowSkyEdit = (not State.safeSky) and (Fx.userTouchedAtmo or warmSunFixed or blueMoonFixed)
-    if sky and allowSkyEdit then
+    if sky and allowSkyEdit and (wantSun or wantMoon) then
         backup(sky, SKY_PROPS)
         local so = Orig[sky]
         local starTarget = combat and 2500 or ((State.Scenery.scenery == 3 and 4800) or (State.Scenery.scenery == 2 and 3400) or 2200)
         local starBase = (so and tonumber(so.StarCount)) or tonumber(sky.StarCount) or 1500
-        put(sky, "SunAngularSize", (sunGlow > 0.15) and 14 or (combat and 8 or 10))
-        put(sky, "MoonAngularSize", (blueMoonFactor > 0.03) and 12 or 10)
+        put(sky, "SunAngularSize", wantSun and ((sunGlow > 0.15) and 14 or (combat and 8 or 10)) or 0)
+        put(sky, "MoonAngularSize", wantMoon and ((blueMoonFactor > 0.03) and 13 or 10) or 0)
         if f.atmo and (nightFactor > 0.03 or combat) then
             local weight = combat and math.max(nightFactor, 0.35) or nightFactor
             local cappedTarget = math.min(starTarget, math.max(starBase, 2400))
@@ -3167,11 +3201,8 @@ local function queueAutoLoad(force)
         ENV.Kato_Shader_AutoLoadCode = baseCode
         local targetPlaceId = tonumber(game.PlaceId) or 0
         local payload
-        if State.autoLoadGame then
-            payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) and (raw:find(%q,1,true) or (tonumber(game.PlaceId) or 0)~=PID) then return end end end;if E.Kato_Shader then return end;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f then pcall(f) end end)'):format(baseCode, targetPlaceId, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoadGame":false', '"autoLoad":false')
-        else
-            payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;if (tonumber(game.PlaceId) or 0)~=PID then return end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;if E.Kato_Shader then return end;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f then pcall(f) end end)'):format(baseCode, targetPlaceId, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
-        end
+        local modeAll = State.autoLoadGame and "true" or "false"
+        payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;local ALL=%s;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(0.6);if E._KatoAutoLoadJob==game.JobId and E.Kato_Shader then return end;local H=game:GetService("HttpService");local allow=ALL or ((tonumber(game.PlaceId) or 0)==PID);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" then local okJ,d=pcall(function()return H:JSONDecode(raw)end);if okJ and type(d)=="table" then if d.autoLoadGame==true then allow=true elseif d.autoLoad==true and (tonumber(game.PlaceId) or 0)==PID then allow=true elseif d.autoLoadGame==false and d.autoLoad==false then allow=false end end end end end;if not allow then return end;if E.Kato_Shader then return end;E._KatoAutoLoadJob=game.JobId;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f then pcall(f) end end)'):format(baseCode, targetPlaceId, modeAll, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE)
         local okQ = pcall(qot, payload)
         if okQ then teleportQueued = true end
     end
@@ -3181,7 +3212,7 @@ pcall(function()
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad or State.autoLoadGame then
                 if saveGraphicsSettings then pcall(saveGraphicsSettings) end
-                queueAutoLoad(true)
+                if not teleportQueued then queueAutoLoad(true) end
             end
         elseif state == Enum.TeleportState.Failed then
             teleportQueued = false
@@ -3811,6 +3842,8 @@ saveGraphicsSettings = function()
         autoLoadGame = State.autoLoadGame,
         autoTone = State.autoTone,
         uiScaleMain = State.uiScaleMain,
+        showSun = State.showSun ~= false,
+        showMoon = State.showMoon ~= false,
         robloxGfxAuto = State.robloxGfxAuto,
         robloxGfxLevel = State.robloxGfxLevel,
         fpsCustomActive = State.fpsCustomActive,
@@ -3867,6 +3900,8 @@ local function loadGraphicsSettings()
     if type(data.autoLoadGame) == "boolean" then State.autoLoadGame = data.autoLoadGame end
     if type(data.autoTone) == "string" then State.autoTone = data.autoTone end
     if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
+    if type(data.showSun) == "boolean" then State.showSun = data.showSun end
+    if type(data.showMoon) == "boolean" then State.showMoon = data.showMoon end
     if type(data.robloxGfxAuto) == "boolean" then applyRobloxGraphics(data.robloxGfxAuto, tonumber(data.robloxGfxLevel) or State.robloxGfxLevel) end
     if type(data.fpsCustomActive) == "boolean" and tonumber(data.customFps) then applyCustomFps(tonumber(data.customFps), data.fpsCustomActive) end
     applyLoadedMode(State.Combat, data.Combat)
@@ -6138,11 +6173,11 @@ local function actRevertAutoScan()
     if refreshUI then pcall(refreshUI) end
 end
 
-Fx.UI.cardInfo = makeCard(scroll, 1, 134)
+Fx.UI.cardInfo = makeCard(scroll, 6, 134)
 makeCardHeader(Fx.UI.cardInfo, "GAME & TÀI KHOẢN", C.gold)
 Fx.UI.lblInfo = makeRichLabel(Fx.UI.cardInfo, 14, 38, 386, 88, 13)
 
-Fx.UI.cardCtrl = makeCard(scroll, 3, 286)
+Fx.UI.cardCtrl = makeCard(scroll, 1, 286)
 makeCardHeader(Fx.UI.cardCtrl, "ĐIỀU KHIỂN NHANH", C.onStroke)
 Fx.UI.btnPower = makeActionButton(Fx.UI.cardCtrl, "", 10, 40, 192, 38, C.onSolid, actToggle, 13)
 Fx.UI.btnMode  = makeActionButton(Fx.UI.cardCtrl, "", 212, 40, 192, 38, C.sel, actMode, 13)
@@ -6202,13 +6237,13 @@ Fx.UI.sceneryStepDefs = {
 do
     local cardDlss5 = makeCard(scroll, 4, 444)
     Fx.cardDlss5Ref = cardDlss5
-    makeCardHeader(cardDlss5, "DLSS 5 • NEURAL RENDERING & AI", Color3.fromRGB(96, 165, 250))
+    makeCardHeader(cardDlss5, "CÂN MÀU & ÁNH SÁNG TỰ ĐỘNG", Color3.fromRGB(96, 165, 250))
 
-    Fx.btnDlss5 = makeSwitchRow(cardDlss5, "DLSS 5 Neural", 10, 40, 192, 34, Fx.actDlss5, 12)
+    Fx.btnDlss5 = makeSwitchRow(cardDlss5, "Bật làm đẹp tự động", 10, 40, 192, 34, Fx.actDlss5, 12)
     Fx.btnDlss5Preset = makeActionButton(cardDlss5, "", 212, 40, 192, 34, C.sel, Fx.actDlss5Preset, 12)
 
-    Fx.btnDlss5Mat = makeSwitchRow(cardDlss5, "Vật liệu 3D", 10, 80, 192, 32, Fx.actDlss5Material, 11)
-    Fx.btnDlss5Light = makeSwitchRow(cardDlss5, "Ánh sáng GI", 212, 80, 192, 32, Fx.actDlss5Lighting, 11)
+    Fx.btnDlss5Mat = makeSwitchRow(cardDlss5, "Làm mịn chất liệu", 10, 80, 192, 32, Fx.actDlss5Material, 11)
+    Fx.btnDlss5Light = makeSwitchRow(cardDlss5, "Ánh sáng tự nhiên", 212, 80, 192, 32, Fx.actDlss5Lighting, 11)
 
     -- Clean pill row for DLSS5 Strength
     local strRow = new("Frame", { Position = UDim2.fromOffset(10, 118), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, cardDlss5)
@@ -6230,18 +6265,18 @@ do
         Fx.setDlss5Strength((State.dlss5Strength or 0.75) + 0.05)
     end, 16)
 
-    Fx.btnDlss5FullRef = makeSwitchRow(cardDlss5, "RTX Phản chiếu", 10, 158, 192, 32, Fx.actDlss5FullReflect, 11)
-    Fx.btnDlss5RT = makeSwitchRow(cardDlss5, "Ray-Tracing GI", 212, 158, 192, 32, Fx.actDlss5RayTrace, 11)
+    Fx.btnDlss5FullRef = makeSwitchRow(cardDlss5, "Phản chiếu nước/kính", 10, 158, 192, 32, Fx.actDlss5FullReflect, 11)
+    Fx.btnDlss5RT = makeSwitchRow(cardDlss5, "Phản xạ môi trường", 212, 158, 192, 32, Fx.actDlss5RayTrace, 11)
 
-    Fx.btnAiParticles = makeSwitchRow(cardDlss5, "Hạt không khí 3D", 10, 196, 192, 32, Fx.actAiParticles, 11)
-    Fx.btnAiRim = makeSwitchRow(cardDlss5, "Viền sáng 3D", 212, 196, 192, 32, Fx.actAiRimLight, 11)
+    Fx.btnAiParticles = makeSwitchRow(cardDlss5, "Hạt bụi nắng nhẹ", 10, 196, 192, 32, Fx.actAiParticles, 11)
+    Fx.btnAiRim = makeSwitchRow(cardDlss5, "Viền sáng nhân vật", 212, 196, 192, 32, Fx.actAiRimLight, 11)
 
-    Fx.btnDlss5PbrReal = makeSwitchRow(cardDlss5, "Khử nhựa • PBR Thực tế", 10, 234, 394, 32, Fx.actDlss5PbrReal, 11)
-    Fx.btnDlss5AiAuto = makeSwitchRow(cardDlss5, "AI Thích ứng (Auto Bối cảnh)", 10, 272, 394, 32, Fx.actDlss5AiAuto, 11)
+    Fx.btnDlss5PbrReal = makeSwitchRow(cardDlss5, "Khử bóng nhựa vật thể", 10, 234, 394, 32, Fx.actDlss5PbrReal, 11)
+    Fx.btnDlss5AiAuto = makeSwitchRow(cardDlss5, "Tự chỉnh theo cảnh quanh", 10, 272, 394, 32, Fx.actDlss5AiAuto, 11)
 
-    Fx.btnEcoReal = makeSwitchRow(cardDlss5, "Eco Real • 75 FPS", 10, 310, 192, 32, Fx.actEcoReal, 11)
-    Fx.btnEcoCombat = makeSwitchRow(cardDlss5, "Eco Combat • 90", 212, 310, 192, 32, Fx.actEcoCombat, 11)
-    Fx.btnSightsee = makeSwitchRow(cardDlss5, "Ngắm cảnh • Max FPS", 10, 348, 394, 32, Fx.actSightsee, 11)
+    Fx.btnEcoReal = makeSwitchRow(cardDlss5, "Đẹp nhẹ (75 FPS)", 10, 310, 192, 32, Fx.actEcoReal, 11)
+    Fx.btnEcoCombat = makeSwitchRow(cardDlss5, "Chiến đấu mượt (90)", 212, 310, 192, 32, Fx.actEcoCombat, 11)
+    Fx.btnSightsee = makeSwitchRow(cardDlss5, "Ngắm cảnh mượt", 10, 348, 394, 32, Fx.actSightsee, 11)
 
     Fx.btnDlss5Compare = makeActionButton(cardDlss5, "Giữ để xem Gốc (So sánh Trước / Sau)", 10, 386, 394, 28, C.sel, function() end, 11)
     do
@@ -6287,7 +6322,7 @@ for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
-Fx.UI.cardFx = makeCard(scroll, 6, 600)
+Fx.UI.cardFx = makeCard(scroll, 3, 624)
 
 Fx.UI.cardAutoScan = makeCard(scroll, 2, 188)
 do
@@ -6476,8 +6511,8 @@ for _, d in ipairs(Fx.UI.sceneryToggles) do
     d.button = makeSwitchRow(Fx.UI.cardFx, d.name, d.x, d.y, d.w, 32, function() actFeature("Scenery", d.key) end, 11)
 end
 
-Fx.UI.btnFuture = makeSwitchRow(Fx.UI.cardFx, "Future (" .. CONFIG.KEYS.Future.Name .. ")", 10, 232, 192, 34, actFuture, 11)
-Fx.UI.btnUltraFuture = makeSwitchRow(Fx.UI.cardFx, "Ultra Future 200%", 212, 232, 192, 34, Fx.UI.actUltraFuture, 11)
+Fx.UI.btnFuture = makeSwitchRow(Fx.UI.cardFx, "Ánh sáng Future (" .. CONFIG.KEYS.Future.Name .. ")", 10, 232, 192, 34, actFuture, 11)
+Fx.UI.btnUltraFuture = makeSwitchRow(Fx.UI.cardFx, "Ánh sáng tối đa", 212, 232, 192, 34, Fx.UI.actUltraFuture, 11)
 Fx.UI.btnWarmSunFixed = makeSwitchRow(Fx.UI.cardFx, "Ánh nắng ấm", 10, 272, 192, 32, function() actFeature(State.mode, "warmSunFixed") end, 11)
 Fx.UI.btnBlueMoonFixed = makeSwitchRow(Fx.UI.cardFx, "Trăng xanh tỏa", 212, 272, 192, 32, function() actFeature(State.mode, "blueMoonFixed") end, 11)
 Fx.UI.btnWarmSunFixed.Visible = true
@@ -6560,6 +6595,8 @@ Fx.UI.savePlaceProfile = function()
         skillFlashGuard = State.skillFlashGuard == true,
         cloudPack = State.cloudPack or "Tự động",
         waterEnhance = State.waterEnhance == true,
+        showSun = State.showSun ~= false,
+        showMoon = State.showMoon ~= false,
     }
     if type(writefile) == "function" then
         local okJ, enc = pcall(function() return HttpService:JSONEncode(all) end)
@@ -6589,6 +6626,8 @@ Fx.UI.loadPlaceProfile = function()
     if type(p.skillFlashGuard) == "boolean" then State.skillFlashGuard = p.skillFlashGuard end
     if type(p.cloudPack) == "string" then State.cloudPack = p.cloudPack end
     if type(p.waterEnhance) == "boolean" then State.waterEnhance = p.waterEnhance end
+    if type(p.showSun) == "boolean" then State.showSun = p.showSun end
+    if type(p.showMoon) == "boolean" then State.showMoon = p.showMoon end
 end
 
 new("TextLabel", { Position = UDim2.fromOffset(12, 466), Size = UDim2.fromOffset(168, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Cường độ tổng" }, Fx.UI.cardFx)
@@ -6603,13 +6642,13 @@ end
 Fx.UI.btnMasterMinus = makeActionButton(Fx.UI.cardFx, "− 10%", 204, 466, 62, 28, C.btn, function() Fx.UI.stepMaster(-0.10) end, 11)
 Fx.UI.btnMasterPlus = makeActionButton(Fx.UI.cardFx, "+ 10%", 346, 466, 58, 28, C.btn, function() Fx.UI.stepMaster(0.10) end, 11)
 
-Fx.UI.btnFlashGuard = makeSwitchRow(Fx.UI.cardFx, "Chống chói chiêu", 10, 504, 192, 32, function()
+Fx.UI.btnFlashGuard = makeSwitchRow(Fx.UI.cardFx, "Giảm chói chiêu thức", 10, 504, 192, 32, function()
     State.skillFlashGuard = not State.skillFlashGuard
     if State.autoPlaceSave then pcall(Fx.UI.savePlaceProfile) end
     if refreshUI then pcall(refreshUI) end
 end, 11)
 Fx.UI.cloudPacks = { "Tự động", "Mây Xanh", "Hoàng Hôn", "Đêm Sao", "Tắt" }
-Fx.UI.btnCloudPack = makeActionButton(Fx.UI.cardFx, "Mây 3D: Tự động", 10, 542, 192, 32, C.btn, function()
+Fx.UI.btnCloudPack = makeActionButton(Fx.UI.cardFx, "Mây trời: Tự động", 10, 542, 192, 32, C.btn, function()
     local cur = State.cloudPack or "Tự động"
     local nextIdx = 1
     for i, nm in ipairs(Fx.UI.cloudPacks) do
@@ -6620,13 +6659,25 @@ Fx.UI.btnCloudPack = makeActionButton(Fx.UI.cardFx, "Mây 3D: Tự động", 10,
     if refreshUI then pcall(refreshUI) end
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
-Fx.UI.btnWater3D = makeSwitchRow(Fx.UI.cardFx, "Nước trong 3D", 212, 542, 192, 32, function()
+Fx.UI.btnWater3D = makeSwitchRow(Fx.UI.cardFx, "Nước biển trong xanh", 212, 542, 192, 32, function()
     State.waterEnhance = not State.waterEnhance
     if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
-Fx.UI.btnMiniHud = makeSwitchRow(Fx.UI.cardFx, "Mini HUD khi ẩn", 212, 504, 192, 32, function()
+Fx.UI.btnShowSun = makeSwitchRow(Fx.UI.cardFx, "Hiện mặt trời", 10, 580, 192, 32, function()
+    State.showSun = (State.showSun == false)
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+end, 11)
+Fx.UI.btnShowMoon = makeSwitchRow(Fx.UI.cardFx, "Hiện mặt trăng", 212, 580, 192, 32, function()
+    State.showMoon = (State.showMoon == false)
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+end, 11)
+Fx.UI.btnMiniHud = makeSwitchRow(Fx.UI.cardFx, "Thanh FPS nhỏ khi ẩn", 212, 504, 192, 32, function()
     State.showMiniHud = not State.showMiniHud
     if Fx.UI.miniHud then Fx.UI.miniHud.Visible = State.showMiniHud and (not main.Visible) end
     if refreshUI then pcall(refreshUI) end
@@ -7564,7 +7615,7 @@ refreshUI = function()
     if Fx.UI.btnHideCtrl then Fx.UI.btnHideCtrl.Text = "Ẩn bảng (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Hide) .. ")" end
     if Fx.UI.btnFuture then
         local fl = Fx.UI.btnFuture:FindFirstChildOfClass("TextLabel")
-        if fl then fl.Text = "Future (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Future) .. ")" end
+        if fl then fl.Text = "Ánh sáng Future (" .. Fx.UI.shortKeyName(CONFIG.KEYS.Future) .. ")" end
     end
     for kName, kb in pairs(Fx.UI.hkBtns) do
         local isWait = (Fx.UI.rebindingKey == kName)
@@ -7689,8 +7740,10 @@ refreshUI = function()
     if Fx.UI.lblMasterPct then Fx.UI.lblMasterPct.Text = ("%d%%"):format(math.floor((State.masterIntensity or 1.0) * 100 + 0.5)) end
     if Fx.UI.btnFlashGuard then setSwitchVisual(Fx.UI.btnFlashGuard, State.skillFlashGuard, C.onSolid) end
     if Fx.UI.btnMiniHud then setSwitchVisual(Fx.UI.btnMiniHud, State.showMiniHud, C.selStroke) end
-    if Fx.UI.btnCloudPack then Fx.UI.btnCloudPack.Text = "Mây 3D: " .. (State.cloudPack or "Tự động") end
+    if Fx.UI.btnCloudPack then Fx.UI.btnCloudPack.Text = "Mây trời: " .. (State.cloudPack or "Tự động") end
     if Fx.UI.btnWater3D then setSwitchVisual(Fx.UI.btnWater3D, State.waterEnhance, Color3.fromRGB(56, 189, 248)) end
+    if Fx.UI.btnShowSun then setSwitchVisual(Fx.UI.btnShowSun, State.showSun ~= false, C.gold) end
+    if Fx.UI.btnShowMoon then setSwitchVisual(Fx.UI.btnShowMoon, State.showMoon ~= false, Color3.fromRGB(147, 197, 253)) end
     if Fx.UI.miniHudLbl then
         local _lk = (State.fxNoir and "Noir") or (State.fxPastel and "Pastel") or (State.fxAnime and "Anime") or (State.fxCinema4K and "4K") or (State.fxCrispHDR and "HDR+") or (State.fxCyberNeon and "Neon") or (State.fxGoldenHour and "Vàng") or (State.fxSoftCinema and "Dịu") or "Gốc"
         Fx.UI.miniHudLbl.Text = ("%d FPS • %s • %s • %d%%"):format(math.floor((State.fps or 0) + 0.5), State.mode or "Combat", _lk, math.floor((State.masterIntensity or 1.0) * 100 + 0.5))
