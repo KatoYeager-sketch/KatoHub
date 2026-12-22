@@ -186,6 +186,13 @@ local State = {
     fxSoftCinema = false,
     fxCrispHDR = false,
     fxCinema4K = false,
+    fxAnime = false,
+    fxPastel = false,
+    fxNoir = false,
+    masterIntensity = 1.0,
+    skillFlashGuard = true,
+    autoPlaceSave = true,
+    showMiniHud = true,
     dlss5Lighting = true,
     lockVals = nil,
     Combat = makeModeSettings("Combat"),
@@ -988,17 +995,17 @@ local function applyAll(fromUserAction)
                 targetOutAmb = targetOutAmb:Lerp(cOut, 0.30 * dlss5Boost)
             elseif dlss5Mode == "Balance" then
                 local bAmb = Color3.fromRGB(92, 102, 120):Lerp(nightAmbLift, nightFactor * 0.48)
-                local bOut = Color3.fromRGB(128, 142, 168):Lerp(nightOutLift, nightFactor * 0.40)
+                local bOut = Color3.fromRGB(148, 166, 194):Lerp(nightOutLift, nightFactor * 0.40)
                 targetAmb = targetAmb:Lerp(bAmb, 0.34 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(bOut, 0.26 * dlss5Boost)
             elseif dlss5Mode == "Natural" then
                 local nAmb = Color3.fromRGB(98, 108, 126):Lerp(nightAmbLift, nightFactor * 0.45)
-                local nOut = Color3.fromRGB(136, 148, 170):Lerp(nightOutLift, nightFactor * 0.35)
+                local nOut = Color3.fromRGB(152, 168, 194):Lerp(nightOutLift, nightFactor * 0.35)
                 targetAmb = targetAmb:Lerp(nAmb, 0.28 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(nOut, 0.22 * dlss5Boost)
             else
                 local dAmb = Color3.fromRGB(90, 100, 118):Lerp(nightAmbLift, nightFactor * 0.48)
-                local dOut = Color3.fromRGB(126, 140, 166):Lerp(nightOutLift, nightFactor * 0.40)
+                local dOut = Color3.fromRGB(146, 164, 192):Lerp(nightOutLift, nightFactor * 0.40)
                 targetAmb = targetAmb:Lerp(dAmb, 0.34 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(dOut, 0.26 * dlss5Boost)
             end
@@ -1028,6 +1035,12 @@ local function applyAll(fromUserAction)
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(132, 148, 174), 0.22)
             elseif State.fxCinema4K then
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(108, 148, 160), 0.26)
+            elseif State.fxAnime then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(142, 186, 224), 0.26)
+            elseif State.fxPastel then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(196, 186, 206), 0.34)
+            elseif State.fxNoir then
+                finalAmb = finalAmb:Lerp(Color3.fromRGB(118, 122, 128), 0.42)
             end
             local _tAmb = State.autoTone or "Tự động"
             if _tAmb == "Ấm áp" then
@@ -1057,6 +1070,12 @@ local function applyAll(fromUserAction)
                 finalOut = finalOut:Lerp(Color3.fromRGB(118, 140, 172), 0.30)
             elseif State.fxCinema4K then
                 finalOut = finalOut:Lerp(Color3.fromRGB(162, 174, 182), 0.24)
+            elseif State.fxAnime then
+                finalOut = finalOut:Lerp(Color3.fromRGB(186, 214, 240), 0.28)
+            elseif State.fxPastel then
+                finalOut = finalOut:Lerp(Color3.fromRGB(224, 214, 228), 0.36)
+            elseif State.fxNoir then
+                finalOut = finalOut:Lerp(Color3.fromRGB(152, 156, 162), 0.45)
             end
             local _tOut = State.autoTone or "Tự động"
             if _tOut == "Ấm áp" then
@@ -1086,9 +1105,9 @@ local function applyAll(fromUserAction)
             local topCol = sunGlow > 0.03 and sunShift:Lerp(o.ColorShift_Top, 1 - math.clamp(shiftMix, 0, 0.92)) or o.ColorShift_Top:Lerp(sunShift, warmMixVal)
             if dlss5Boost > 0 and sunsetFactor <= 0.03 then
                 local keyCol = (nightFactor > 0.35)
-                    and (State.sightsee and Color3.fromRGB(132, 174, 248) or Color3.fromRGB(142, 178, 245))
-                    or (State.sightsee and Color3.fromRGB(255, 238, 212) or Color3.fromRGB(255, 242, 220))
-                topCol = topCol:Lerp(keyCol, (State.sightsee and 0.42 or 0.34) * dlss5Boost)
+                    and (State.sightsee and Color3.fromRGB(136, 178, 250) or Color3.fromRGB(146, 182, 248))
+                    or (State.sightsee and Color3.fromRGB(255, 236, 204) or Color3.fromRGB(255, 244, 218))
+                topCol = topCol:Lerp(keyCol, (State.sightsee and 0.48 or 0.40) * dlss5Boost)
             end
             if State.fxGoldenHour then
                 topCol = topCol:Lerp(Color3.fromRGB(255, 170, 92), 0.62)
@@ -1100,6 +1119,12 @@ local function applyAll(fromUserAction)
                 topCol = topCol:Lerp(Color3.fromRGB(255, 255, 255), 0.60)
             elseif State.fxCinema4K then
                 topCol = topCol:Lerp(Color3.fromRGB(255, 224, 186), 0.48)
+            elseif State.fxAnime then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 250, 234), 0.50)
+            elseif State.fxPastel then
+                topCol = topCol:Lerp(Color3.fromRGB(255, 236, 232), 0.52)
+            elseif State.fxNoir then
+                topCol = topCol:Lerp(Color3.fromRGB(238, 240, 244), 0.55)
             end
             local _tTop = State.autoTone or "Tự động"
             if _tTop == "Ấm áp" then
@@ -1135,6 +1160,12 @@ local function applyAll(fromUserAction)
                 botCol = botCol:Lerp(Color3.fromRGB(116, 162, 224), 0.50)
             elseif State.fxCinema4K then
                 botCol = botCol:Lerp(Color3.fromRGB(82, 132, 148), 0.46)
+            elseif State.fxAnime then
+                botCol = botCol:Lerp(Color3.fromRGB(128, 182, 238), 0.42)
+            elseif State.fxPastel then
+                botCol = botCol:Lerp(Color3.fromRGB(204, 186, 214), 0.44)
+            elseif State.fxNoir then
+                botCol = botCol:Lerp(Color3.fromRGB(108, 112, 118), 0.48)
             end
             put(Lighting, "ColorShift_Bottom", botCol)
         end
@@ -1255,12 +1286,14 @@ local function applyAll(fromUserAction)
         local toneSatAdd = (_toneNow == "Rực rỡ" and 0.52) or (_toneNow == "Ấm áp" and 0.20) or (_toneNow == "Trong trẻo" and 0.14) or (_toneNow == "Lạnh sâu" and -0.10) or 0
         local toneBriAdd = (_toneNow == "Trong trẻo" and 0.065) or (_toneNow == "Ấm áp" and 0.03) or (_toneNow == "Rực rỡ" and 0.02) or (_toneNow == "Lạnh sâu" and -0.04) or 0
 
-        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCinema4K and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
-        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxCinema4K and -0.20) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
-        local sharedConAdd = ((State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxCinema4K and 0.20) or (State.fxGoldenHour and 0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
-        local sharedSatAdd = ((State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxCinema4K and 0.14) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
-        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxGoldenHour and 0.03) or (State.fxCrispHDR and 0.015) or (State.fxCinema4K and -0.005) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
-        local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K
+        local _mInt = math.clamp(tonumber(State.masterIntensity) or 1.0, 0, 1)
+        local _flashOn = State.skillFlashGuard and (Fx.flashGuardUntil or 0) > os.clock()
+        local sharedBloomAdd = ((State.fxCyberNeon and 0.18) or (State.fxGoldenHour and 0.08) or (State.fxCinema4K and 0.08) or (State.fxCrispHDR and 0.06) or (State.fxAnime and 0.05) or (State.fxPastel and 0.02) or (State.fxSoftCinema and -0.03) or 0) + toneBloomAdd
+        local sharedThrDelta = ((State.fxCyberNeon and -0.78) or (State.fxGoldenHour and -0.35) or (State.fxCrispHDR and -0.25) or (State.fxCinema4K and -0.20) or (State.fxAnime and -0.14) or (State.fxSoftCinema and 0.25) or 0) + toneThrDelta
+        local sharedConAdd = ((State.fxNoir and 0.26) or (State.fxCrispHDR and 0.30) or (State.fxCyberNeon and 0.26) or (State.fxCinema4K and 0.20) or (State.fxGoldenHour and 0.12) or (State.fxAnime and 0.08) or (State.fxPastel and -0.12) or (State.fxSoftCinema and -0.14) or 0) + toneConAdd
+        local sharedSatAdd = ((State.fxNoir and -0.96) or (State.fxCyberNeon and 0.42) or (State.fxCrispHDR and 0.26) or (State.fxGoldenHour and 0.20) or (State.fxAnime and 0.18) or (State.fxCinema4K and 0.14) or (State.fxPastel and -0.18) or (State.fxSoftCinema and -0.26) or 0) + toneSatAdd
+        local sharedBriAdd = ((State.fxSoftCinema and 0.045) or (State.fxPastel and 0.03) or (State.fxGoldenHour and 0.03) or (State.fxAnime and 0.02) or (State.fxCrispHDR and 0.015) or (State.fxCinema4K and -0.005) or (State.fxNoir and -0.01) or (State.fxCyberNeon and -0.045) or 0) + toneBriAdd
+        local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K or State.fxAnime or State.fxPastel or State.fxNoir
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
         local baseBloomCap = combat and math.max(cBloomCap, 0.24) or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.28 or 0.22) or ((nightFactor > 0.35) and 0.26 or 0.20))
@@ -1269,20 +1302,22 @@ local function applyAll(fromUserAction)
         local bloomCap = math.clamp(baseBloomCap + math.max(0, sharedBloomAdd) + futBloomAdd, 0.05, 0.85)
         local bloomTarget = (combat and (bloomInt + math.max(0, cBloomCap - 0.28) * 0.65) or bloomInt) + sharedBloomAdd + (futBloomAdd * 0.72)
         if dlss5Boost > 0 and not combat and not State.ultraFuture then bloomTarget = math.min(bloomTarget, bloomCap) end
-        Fx.bloom.Intensity = math.clamp(blueMoonFactor > 0.03 and math.max(bloomTarget, 0.10) or bloomTarget, 0, bloomCap)
+        Fx.bloom.Intensity = math.clamp((blueMoonFactor > 0.03 and math.max(bloomTarget, 0.10) or bloomTarget) * _mInt * (_flashOn and 0.45 or 1.0), 0, bloomCap)
         local baseBloomSize = dlss5Boost > 0 and (dlss5Mode == "Cinematic" and 14 or 12) or math.clamp(math.floor(((blueMoonFactor > 0.03 and math.max(p.bloomSize, 14) or p.bloomSize) + fpFactor) * d5FpsScale), 10, 16)
         Fx.bloom.Size = State.ultraFuture and 22 or (State.fxCyberNeon and 18 or (State.future and math.max(baseBloomSize + 3, 16) or (State.fxGoldenHour and math.max(baseBloomSize + 2, 14) or baseBloomSize)))
         local combatThrCut = combat and (math.max(0, cBloomCap - 0.28) * 1.45 + cSharpDelta * 0.35) or 0
         local thrFloor = math.clamp(((dlss5Boost > 0) and ((nightFactor > 0.35) and 1.65 or 1.85) or ((nightFactor > 0.35) and 1.75 or 1.95)) - combatThrCut + sharedThrDelta - futThrCut, 0.75, 2.80)
-        Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut)
+        Fx.bloom.Threshold = math.max(thrFloor, (blueMoonFactor > 0.03 and math.min(bloomThrVal, 2.00) or bloomThrVal) - combatThrCut + sharedThrDelta - futThrCut) + (_flashOn and 0.55 or 0)
         Fx.cc.Enabled = f.color or (sunGlow > 0.03) or (blueMoonFactor > 0.03) or anySharedFx or (cSharpDelta ~= 0) or (cNightB ~= 0)
         local cNightEff = combat and (cNightB * (0.28 + 0.72 * math.max(nightFactor, duskFactor * 0.75))) or 0
         local futCcBri = (dlss5Boost == 0) and (State.ultraFuture and 0.035 or (State.future and 0.015 or 0)) or 0
         local futCcCon = (dlss5Boost == 0) and (State.ultraFuture and 0.24 or (State.future and 0.11 or 0)) or 0
         local futCcSat = (dlss5Boost == 0) and (State.ultraFuture and 0.22 or (State.future and 0.11 or 0)) or 0
         Fx.cc.Brightness = (combat and 0.00 or -0.02) + (d5Indoor * 0.015 * dlss5Boost) + (f.nightVision and (nightFactor * 0.07) or (nightFactor * 0.02)) + ((not combat) and (fpFactor * 0.005) or (nightFactor * 0.02 + sunsetFactor * 0.005)) + cNightEff * 0.22 + sharedBriAdd + futCcBri
-        Fx.cc.Contrast = math.clamp(contrastVal + cSharpDelta * 0.24 + sharedConAdd * 0.68 + futCcCon * 0.55, -0.35, 0.34)
-        Fx.cc.Saturation = math.clamp(satVal + cSharpDelta * 0.05 + sharedSatAdd * 0.60 + futCcSat * 0.50, -0.45, 0.30)
+        local _rawCon = math.clamp(contrastVal + cSharpDelta * 0.24 + sharedConAdd * 0.68 + futCcCon * 0.55, -0.35, 0.34)
+        local _rawSat = State.fxNoir and -0.96 or math.clamp(satVal + cSharpDelta * 0.05 + sharedSatAdd * 0.60 + futCcSat * 0.50, -0.45, 0.30)
+        Fx.cc.Contrast = _rawCon * _mInt
+        Fx.cc.Saturation = _rawSat * _mInt
         local tintCol = p.tint
         if not combat and f.rays and p.sunGold then tintCol = tintCol:Lerp(p.sunGold, 0.07 * math.clamp(dayFactor + duskFactor * 0.6, 0, 1)) end
         if not combat then
@@ -1323,6 +1358,12 @@ local function applyAll(fromUserAction)
             tintCol = tintCol:Lerp(Color3.fromRGB(238, 248, 255), 0.40)
         elseif State.fxCinema4K then
             tintCol = tintCol:Lerp(Color3.fromRGB(255, 244, 228), 0.38)
+        elseif State.fxAnime then
+            tintCol = tintCol:Lerp(Color3.fromRGB(234, 246, 255), 0.34)
+        elseif State.fxPastel then
+            tintCol = tintCol:Lerp(Color3.fromRGB(255, 238, 242), 0.38)
+        elseif State.fxNoir then
+            tintCol = tintCol:Lerp(Color3.fromRGB(236, 238, 242), 0.42)
         end
         local _autoTone = State.autoTone or "Tự động"
         if _autoTone == "Ấm áp" then
@@ -1406,6 +1447,17 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 240, 218), 0.36)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.04
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.02
+                elseif State.fxAnime then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(234, 246, 255), 0.32)
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.03
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.05
+                elseif State.fxPastel then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 238, 242), 0.34)
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast - 0.05
+                    Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation - 0.08
+                elseif State.fxNoir then
+                    Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(236, 238, 242), 0.38)
+                    Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.08
                 end
                 if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
                 if closeZoom > 0 then
@@ -1426,9 +1478,9 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.03
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.02
                 end
-                Fx.dlss5CC.Brightness = math.clamp(Fx.dlss5CC.Brightness, -0.06, 0.06)
-                Fx.dlss5CC.Contrast = math.clamp(Fx.dlss5CC.Contrast, -0.18, 0.18)
-                Fx.dlss5CC.Saturation = math.clamp(Fx.dlss5CC.Saturation, -0.25, 0.16)
+                Fx.dlss5CC.Brightness = math.clamp(Fx.dlss5CC.Brightness, -0.06, 0.06) * _mInt
+                Fx.dlss5CC.Contrast = math.clamp(Fx.dlss5CC.Contrast, -0.18, 0.18) * _mInt
+                Fx.dlss5CC.Saturation = State.fxNoir and 0 or (math.clamp(Fx.dlss5CC.Saturation, -0.25, 0.16) * _mInt)
             else
                 Fx.dlss5CC.Enabled = false
             end
@@ -1436,11 +1488,11 @@ local function applyAll(fromUserAction)
         local ghRayBoost = State.fxGoldenHour and 0.10 or 0
         local futRayAdd = State.ultraFuture and 0.22 or (State.future and 0.09 or 0)
         Fx.rays.Enabled = (State.ultraFuture or f.rays or warmSunFixed or State.fxGoldenHour or (f.sunset and sunsetFactor > 0.05) or (blueMoonFactor > 0.03)) and (not combat or sunsetFactor > 0.05 or warmSunFixed or dayFactor > 0.25 or State.fxGoldenHour or State.ultraFuture) and (raysInt + ghRayBoost + futRayAdd >= 0.02 or warmSunFixed or (f.sunset and sunsetFactor > 0.05) or blueMoonFactor > 0.03 or (not combat and sRayMult > 0.05))
-        local rayCap = (not combat) and math.clamp(0.08 * math.max(sRayMult, 0.25) + ghRayBoost + futRayAdd, 0.02, 0.55) or ((dlss5Boost > 0) and 0.07 or 0.06) + ghRayBoost + futRayAdd
-        local rayTarget = (not combat) and (raysInt + ghRayBoost + futRayAdd * 0.78) or ((dlss5Boost > 0) and math.min(raysInt, 0.045 * (1 - nightFactor * 0.90)) + ghRayBoost + futRayAdd * 0.65 or raysInt + ghRayBoost + futRayAdd * 0.70)
-        Fx.rays.Intensity = math.clamp(rayTarget, 0, rayCap)
+        local rayCap = (not combat) and math.clamp(0.18 * math.max(sRayMult, 0.35) + ghRayBoost + futRayAdd, 0.06, 0.55) or ((dlss5Boost > 0) and 0.16 or 0.14) + ghRayBoost + futRayAdd
+        local rayTarget = (not combat) and (math.max(raysInt, 0.10 * (1 - nightFactor * 0.85)) + ghRayBoost + futRayAdd * 0.78) or ((dlss5Boost > 0) and (math.max(raysInt, 0.08 * (1 - nightFactor * 0.85)) + ghRayBoost + futRayAdd * 0.65) or (math.max(raysInt, 0.07 * (1 - nightFactor * 0.85)) + ghRayBoost + futRayAdd * 0.70))
+        Fx.rays.Intensity = math.clamp(rayTarget * _mInt * (_flashOn and 0.50 or 1.0), 0, rayCap)
         local raySpreadShift = (not combat) and math.clamp(sRayMult - 1.0, -0.20, 0.35) * 0.18 or 0
-        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.42 or (p.raysSpread or 0.48)) + sunsetFactor * 0.05 + raySpreadShift + (State.fxGoldenHour and 0.14 or 0) + (State.ultraFuture and 0.24 or (State.future and 0.12 or 0)), 0.15, 0.92)
+        Fx.rays.Spread = math.clamp((dlss5Boost > 0 and 0.56 or (p.raysSpread or 0.58)) + sunsetFactor * 0.08 + raySpreadShift + (State.fxGoldenHour and 0.14 or 0) + (State.ultraFuture and 0.20 or (State.future and 0.10 or 0)), 0.20, 0.94)
         local useAA = (not combat) and (f.aa and (cfg.dofFar > 0.005) and (p.dof or cfg.dofFar > 0.08))
         Fx.dof.Enabled = useAA
         if useAA then
@@ -1480,10 +1532,10 @@ local function applyAll(fromUserAction)
             end)
         end
     end
-    if (not State.safeSky) and (allowSkyEdit or aiSubmerged > 0.5) then
+    if (not State.safeSky) and (f.atmo or allowSkyEdit or aiSubmerged > 0.5) then
         ensureAtmosphere()
     end
-    if Fx.atm and (not State.safeSky) and (allowSkyEdit or aiSubmerged > 0.5) then
+    if Fx.atm and (not State.safeSky) and (f.atmo or allowSkyEdit or aiSubmerged > 0.5) then
         if aiSubmerged > 0.5 then
             put(Fx.atm, "Density", 0.62)
             put(Fx.atm, "Offset", 0)
@@ -2719,6 +2771,14 @@ track(RunService.Heartbeat:Connect(function()
     if hbFrames % 6 == 0 and State.enabled and (not State.safeSky) and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and Fx.aiTargetExposure ~= nil and not (State.mode == "Combat" and activeCfg().lock) then
         local curE = tonumber(Lighting.ExposureCompensation) or Fx.aiTargetExposure
         if math.abs(Fx.aiTargetExposure - curE) > 0.004 then pcall(rawSet, Lighting, "ExposureCompensation", curE + (Fx.aiTargetExposure - curE) * 0.08) end
+    end
+    if hbFrames % 12 == 0 and State.enabled and State.skillFlashGuard and Fx.lastAppliedBright then
+        local _cb = tonumber(Lighting.Brightness) or Fx.lastAppliedBright
+        if (_cb - Fx.lastAppliedBright) > 0.65 and os.clock() > (Fx.flashGuardUntil or 0) then
+            Fx.flashGuardUntil = os.clock() + 0.55
+            task.defer(function() if alive and State.enabled then pcall(applyAll, false) end end)
+            task.delay(0.58, function() if alive and State.enabled then pcall(applyAll, false) end end)
+        end
     end
     if hbFrames % 30 == 0 and State.enabled then
         local cam = workspace.CurrentCamera
@@ -4920,7 +4980,7 @@ local function applyAutoScanProfile(m, saveSnap)
     local c = State.Combat
     local s = State.Scenery
     local preset = "Balance"
-    local d5Str = 0.84
+    local d5Str = 0.64
     local bestMode = "Scenery"
     local guns = m.guns or 0
     local skills = m.skills or 0
@@ -4936,7 +4996,7 @@ local function applyAutoScanProfile(m, saveSnap)
         State.fxCyberNeon = true
     elseif bestKey == "horror" then
         State.fxSoftCinema = true
-    elseif bestKey == "fps" or bestKey == "action" or bestKey == "skill_rpg" then
+    elseif bestKey == "fps" then
         State.fxCrispHDR = true
     elseif m.clock >= 15.5 and m.clock <= 19.5 then
         State.fxGoldenHour = true
@@ -4947,9 +5007,9 @@ local function applyAutoScanProfile(m, saveSnap)
     State.dlss5AiAuto = true
     State.dlss5Lighting = true
     -- Đặt mặc định các thông số sống động để mỗi chế độ đều có hồn và rõ nét
-    c.bloomCap = 0.54
-    c.nightBoost = 0.14
-    c.sharpness = 0.24
+    c.bloomCap = 0.28
+    c.nightBoost = 0.12
+    c.sharpness = 0.16
     s.sunRays = 0.14
     s.waterReflect = 0.84
     s.cloudCover = 0.50
@@ -4964,23 +5024,23 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Bắn súng • FPS"
         bestMode = "Combat"
         preset = "Balance"
-        d5Str = 0.84
-        c.bright = math.clamp((isNight and 0.14 or 0.05) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.18 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.18 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.06
-        c.lampCap = 2.6
-        c.lightCap = 0.64
-        c.atmDensity = 0.04
-        c.bloomCap = 0.42
-        c.nightBoost = 0.16
-        c.sharpness = 0.42
-        s.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.19 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.20 + tVib, -0.4, 0.5)
+        d5Str = 0.62
+        c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.22
+        c.lampCap = 2.4
+        c.lightCap = 0.62
+        c.atmDensity = 0.06
+        c.bloomCap = 0.24
+        c.nightBoost = 0.14
+        c.sharpness = 0.22
+        s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
         s.scenery = 2
-        s.envReflect = 0.72
-        s.shadowSoft = 0.06
+        s.envReflect = 0.66
+        s.shadowSoft = 0.22
         s.dofFar = 0.01
         s.atmDensity = 0.06
         s.sunRays = 0.10
@@ -4992,25 +5052,25 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Chiêu thức • Skill/RPG"
         bestMode = "Combat"
         preset = "Cinematic"
-        d5Str = 0.92
-        c.bright = math.clamp((isNight and 0.15 or 0.06) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.20 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.28 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.06
-        c.lampCap = 3.0
-        c.lightCap = 0.70
-        c.skillLight = 1.38
-        c.skillDetail = 1.48
-        c.atmDensity = 0.09
-        c.bloomCap = 0.72
-        c.nightBoost = 0.18
-        c.sharpness = 0.34
-        s.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.21 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.30 + tVib, -0.4, 0.5)
+        d5Str = 0.70
+        c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.20
+        c.lampCap = 2.6
+        c.lightCap = 0.68
+        c.skillLight = 1.24
+        c.skillDetail = 1.30
+        c.atmDensity = 0.11
+        c.bloomCap = 0.34
+        c.nightBoost = 0.14
+        c.sharpness = 0.20
+        s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.16 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.90
-        s.shadowSoft = 0.06
+        s.envReflect = 0.78
+        s.shadowSoft = 0.20
         s.dofFar = 0.05
         s.atmDensity = 0.14
         s.sunRays = 0.18
@@ -5024,25 +5084,25 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Hành động • Đối kháng"
         bestMode = "Combat"
         preset = "Cinematic"
-        d5Str = 0.88
-        c.bright = math.clamp((isNight and 0.14 or 0.05) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.19 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.24 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.06
-        c.lampCap = 2.8
-        c.lightCap = 0.68
-        c.skillLight = 1.30
-        c.skillDetail = 1.40
-        c.atmDensity = 0.08
-        c.bloomCap = 0.62
-        c.nightBoost = 0.16
-        c.sharpness = 0.38
-        s.bright = math.clamp((isNight and 0.09 or 0.03) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.20 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.26 + tVib, -0.4, 0.5)
+        d5Str = 0.68
+        c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.13 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.20
+        c.lampCap = 2.6
+        c.lightCap = 0.66
+        c.skillLight = 1.20
+        c.skillDetail = 1.26
+        c.atmDensity = 0.10
+        c.bloomCap = 0.30
+        c.nightBoost = 0.14
+        c.sharpness = 0.20
+        s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.84
-        s.shadowSoft = 0.06
+        s.envReflect = 0.74
+        s.shadowSoft = 0.20
         s.dofFar = 0.04
         s.atmDensity = 0.12
         s.sunRays = 0.15
@@ -5055,24 +5115,24 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Kinh dị • Jumpscare"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.90
+        d5Str = 0.66
         useSafeSky = true
         c.bright = math.clamp(0.10 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.20 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(-0.02 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.07
-        c.lampCap = 3.4
-        c.lightCap = 0.76
+        c.contrast = math.clamp(0.14 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(-0.04 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.26
+        c.lampCap = 2.8
+        c.lightCap = 0.70
         c.atmDensity = 0.22
-        c.bloomCap = 0.48
-        c.nightBoost = 0.24
-        c.sharpness = 0.30
+        c.bloomCap = 0.26
+        c.nightBoost = 0.20
+        c.sharpness = 0.16
         s.bright = math.clamp(0.08 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.22 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.00 + tVib, -0.4, 0.5)
+        s.contrast = math.clamp(0.15 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(-0.02 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.74
-        s.shadowSoft = 0.07
+        s.envReflect = 0.66
+        s.shadowSoft = 0.26
         s.dofFar = 0.03
         s.atmDensity = 0.26
         s.sunRays = 0.06
@@ -5084,23 +5144,23 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Sinh tồn • Phiêu lưu"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.88
-        c.bright = math.clamp((isNight and 0.16 or 0.05) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.16 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.20 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.08
-        c.lampCap = 3.0
-        c.lightCap = 0.70
-        c.atmDensity = 0.11
-        c.bloomCap = 0.56
-        c.nightBoost = 0.18
-        c.sharpness = 0.26
-        s.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.18 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.22 + tVib, -0.4, 0.5)
+        d5Str = 0.68
+        c.bright = math.clamp((isNight and 0.13 or 0.03) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.24
+        c.lampCap = 2.6
+        c.lightCap = 0.66
+        c.atmDensity = 0.14
+        c.bloomCap = 0.28
+        c.nightBoost = 0.16
+        c.sharpness = 0.16
+        s.bright = math.clamp((isNight and 0.10 or 0.02) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.76
-        s.shadowSoft = 0.08
+        s.envReflect = 0.70
+        s.shadowSoft = 0.24
         s.dofFar = 0.05
         s.atmDensity = 0.18
         s.sunRays = 0.18
@@ -5112,25 +5172,25 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Neon • Đô thị đêm"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.94
-        c.bright = math.clamp(0.12 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.22 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.28 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.06
-        c.lampCap = 3.2
-        c.lightCap = 0.74
-        c.skillLight = 1.28
-        c.skillDetail = 1.38
-        c.atmDensity = 0.10
-        c.bloomCap = 0.82
-        c.nightBoost = 0.20
-        c.sharpness = 0.32
-        s.bright = math.clamp(0.08 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.24 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.32 + tVib, -0.4, 0.5)
+        d5Str = 0.74
+        c.bright = math.clamp(0.10 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.16 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.18 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.20
+        c.lampCap = 2.8
+        c.lightCap = 0.70
+        c.skillLight = 1.22
+        c.skillDetail = 1.28
+        c.atmDensity = 0.12
+        c.bloomCap = 0.38
+        c.nightBoost = 0.16
+        c.sharpness = 0.18
+        s.bright = math.clamp(0.07 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.16 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.18 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.96
-        s.shadowSoft = 0.05
+        s.envReflect = 0.86
+        s.shadowSoft = 0.20
         s.dofFar = 0.06
         s.atmDensity = 0.16
         s.sunRays = 0.12
@@ -5144,23 +5204,23 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Trong nhà • Gara"
         bestMode = "Scenery"
         preset = "Balance"
-        d5Str = 0.86
-        c.bright = math.clamp(0.16 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.16 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.18 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.10
-        c.lampCap = 3.2
-        c.lightCap = 0.74
-        c.atmDensity = 0.04
-        c.bloomCap = 0.50
-        c.nightBoost = 0.16
-        c.sharpness = 0.28
-        s.bright = math.clamp(0.14 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.18 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.20 + tVib, -0.4, 0.5)
+        d5Str = 0.64
+        c.bright = math.clamp(0.14 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.28
+        c.lampCap = 2.8
+        c.lightCap = 0.70
+        c.atmDensity = 0.05
+        c.bloomCap = 0.26
+        c.nightBoost = 0.14
+        c.sharpness = 0.16
+        s.bright = math.clamp(0.12 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.11 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.84
-        s.shadowSoft = 0.08
+        s.envReflect = 0.76
+        s.shadowSoft = 0.26
         s.dofFar = 0.04
         s.atmDensity = 0.06
         s.sunRays = 0.08
@@ -5173,24 +5233,24 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Biển • Ngắm cảnh"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.93
-        c.bright = math.clamp(0.06 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.17 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.26 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.06
-        c.lampCap = 2.8
-        c.lightCap = 0.68
-        c.skillLight = 1.24
-        c.skillDetail = 1.32
-        c.atmDensity = 0.11
-        c.bloomCap = 0.62
-        c.sharpness = 0.24
-        s.bright = math.clamp(0.04 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.19 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.30 + tVib, -0.4, 0.5)
+        d5Str = 0.72
+        c.bright = math.clamp(0.04 + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.15 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.22
+        c.lampCap = 2.5
+        c.lightCap = 0.64
+        c.skillLight = 1.16
+        c.skillDetail = 1.22
+        c.atmDensity = 0.16
+        c.bloomCap = 0.30
+        c.sharpness = 0.16
+        s.bright = math.clamp(0.03 + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.16 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.98
-        s.shadowSoft = 0.06
+        s.envReflect = 0.88
+        s.shadowSoft = 0.22
         s.dofFar = 0.08
         s.atmDensity = 0.17
         s.sunRays = 0.22
@@ -5204,23 +5264,23 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Rừng • Ngắm cảnh"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.90
-        c.bright = math.clamp((isNight and 0.14 or 0.05) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.16 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.24 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.08
-        c.lampCap = 2.8
-        c.lightCap = 0.68
-        c.atmDensity = 0.14
-        c.bloomCap = 0.58
-        c.nightBoost = 0.18
-        c.sharpness = 0.26
-        s.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.19 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.28 + tVib, -0.4, 0.5)
+        d5Str = 0.68
+        c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.24
+        c.lampCap = 2.5
+        c.lightCap = 0.64
+        c.atmDensity = 0.18
+        c.bloomCap = 0.28
+        c.nightBoost = 0.14
+        c.sharpness = 0.16
+        s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
+        s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.78
-        s.shadowSoft = 0.07
+        s.envReflect = 0.72
+        s.shadowSoft = 0.24
         s.dofFar = 0.07
         s.atmDensity = 0.20
         s.sunRays = 0.24
@@ -5232,22 +5292,22 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = "Thành phố • Hiện đại"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.92
-        c.bright = math.clamp((isNight and 0.12 or 0.04) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.19 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.22 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.06
-        c.lampCap = 2.8
-        c.lightCap = 0.68
-        c.atmDensity = 0.08
-        c.bloomCap = 0.60
-        c.sharpness = 0.26
+        d5Str = 0.70
+        c.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.22
+        c.lampCap = 2.6
+        c.lightCap = 0.66
+        c.atmDensity = 0.12
+        c.bloomCap = 0.30
+        c.sharpness = 0.18
         s.bright = math.clamp((isNight and 0.08 or 0.02) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.22 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.25 + tVib, -0.4, 0.5)
+        s.contrast = math.clamp(0.14 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.96
-        s.shadowSoft = 0.05
+        s.envReflect = 0.84
+        s.shadowSoft = 0.22
         s.dofFar = 0.05
         s.atmDensity = 0.13
         s.sunRays = 0.16
@@ -5261,21 +5321,21 @@ local function applyAutoScanProfile(m, saveSnap)
         profile = isNight and "Ngắm cảnh • Đêm dịu" or "Ngắm cảnh • Cân bằng"
         bestMode = "Scenery"
         preset = "Cinematic"
-        d5Str = 0.89
-        c.bright = math.clamp((isNight and 0.12 or 0.04) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.16 + tCon, -0.4, 0.45)
-        c.vibrance = math.clamp(0.22 + tVib, -0.4, 0.5)
-        c.shadowSoft = 0.08
-        c.atmDensity = 0.10
-        c.bloomCap = 0.56
-        c.nightBoost = 0.16
-        c.sharpness = 0.22
+        d5Str = 0.66
+        c.bright = math.clamp((isNight and 0.10 or 0.02) + tBright, -0.5, 1.0)
+        c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.11 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.24
+        c.atmDensity = 0.14
+        c.bloomCap = 0.28
+        c.nightBoost = 0.14
+        c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.08 or 0.02) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.18 + tCon, -0.4, 0.45)
-        s.vibrance = math.clamp(0.25 + tVib, -0.4, 0.5)
+        s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.13 + tVib, -0.4, 0.35)
         s.scenery = 3
-        s.envReflect = 0.84
-        s.shadowSoft = 0.07
+        s.envReflect = 0.76
+        s.shadowSoft = 0.24
         s.dofFar = 0.06
         s.atmDensity = 0.15
         s.sunRays = 0.18
@@ -5904,7 +5964,7 @@ for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
-Fx.UI.cardFx = makeCard(scroll, 6, 434)
+Fx.UI.cardFx = makeCard(scroll, 6, 560)
 
 Fx.UI.cardAutoScan = makeCard(scroll, 2, 188)
 do
@@ -6103,10 +6163,14 @@ Fx.UI.actSharedFx = function(field)
     State.fxSoftCinema = false
     State.fxCrispHDR = false
     State.fxCinema4K = false
+    State.fxAnime = false
+    State.fxPastel = false
+    State.fxNoir = false
     State[field] = nextVal
     if field == "fxGoldenHour" and nextVal and not State.safeSky then
         Fx.userTouchedAtmo = true
     end
+    if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then
         task.defer(function()
@@ -6119,12 +6183,19 @@ Fx.UI.btnFxNeon = makeSwitchRow(Fx.UI.cardFx, "Neon tương phản", 212, 312, 1
 Fx.UI.btnFxSoft = makeSwitchRow(Fx.UI.cardFx, "Điện ảnh dịu mắt", 10, 350, 192, 32, function() Fx.UI.actSharedFx("fxSoftCinema") end, 11)
 Fx.UI.btnFxHdr = makeSwitchRow(Fx.UI.cardFx, "Tương phản HDR+", 212, 350, 192, 32, function() Fx.UI.actSharedFx("fxCrispHDR") end, 11)
 Fx.UI.btnFxCinema4K = makeSwitchRow(Fx.UI.cardFx, "Điện ảnh 4K Thực", 10, 388, 192, 32, function() Fx.UI.actSharedFx("fxCinema4K") end, 11)
+Fx.UI.btnFxAnime = makeSwitchRow(Fx.UI.cardFx, "Anime Tươi", 10, 426, 126, 32, function() Fx.UI.actSharedFx("fxAnime") end, 10)
+Fx.UI.btnFxPastel = makeSwitchRow(Fx.UI.cardFx, "Pastel Nhẹ", 142, 426, 126, 32, function() Fx.UI.actSharedFx("fxPastel") end, 10)
+Fx.UI.btnFxNoir = makeSwitchRow(Fx.UI.cardFx, "Noir Cổ Điển", 274, 426, 130, 32, function() Fx.UI.actSharedFx("fxNoir") end, 10)
 Fx.UI.clearSharedFx = function()
     State.fxGoldenHour = false
     State.fxCyberNeon = false
     State.fxSoftCinema = false
     State.fxCrispHDR = false
     State.fxCinema4K = false
+    State.fxAnime = false
+    State.fxPastel = false
+    State.fxNoir = false
+    if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then
         task.defer(function()
@@ -6133,6 +6204,109 @@ Fx.UI.clearSharedFx = function()
     end
 end
 Fx.UI.btnFxClear = makeActionButton(Fx.UI.cardFx, "Tắt lọc màu nhanh", 212, 388, 192, 32, C.btnMuted, Fx.UI.clearSharedFx, 11)
+
+Fx.UI.placeFile = "KatoShader_PlaceProfiles.json"
+Fx.UI.savePlaceProfile = function()
+    local pid = tostring(game.PlaceId or 0)
+    if pid == "0" then return end
+    local all = {}
+    if type(isfile) == "function" and type(readfile) == "function" then
+        local okE, ex = pcall(isfile, Fx.UI.placeFile)
+        if okE and ex then
+            local okR, raw = pcall(readfile, Fx.UI.placeFile)
+            if okR and type(raw) == "string" then
+                local okD, dec = pcall(function() return HttpService:JSONDecode(raw) end)
+                if okD and type(dec) == "table" then all = dec end
+            end
+        end
+    end
+    all[pid] = {
+        masterIntensity = State.masterIntensity or 1.0,
+        fxGoldenHour = State.fxGoldenHour == true,
+        fxCyberNeon = State.fxCyberNeon == true,
+        fxSoftCinema = State.fxSoftCinema == true,
+        fxCrispHDR = State.fxCrispHDR == true,
+        fxCinema4K = State.fxCinema4K == true,
+        fxAnime = State.fxAnime == true,
+        fxPastel = State.fxPastel == true,
+        fxNoir = State.fxNoir == true,
+        skillFlashGuard = State.skillFlashGuard == true,
+    }
+    if type(writefile) == "function" then
+        local okJ, enc = pcall(function() return HttpService:JSONEncode(all) end)
+        if okJ and type(enc) == "string" then pcall(writefile, Fx.UI.placeFile, enc) end
+    end
+end
+Fx.UI.loadPlaceProfile = function()
+    if not State.autoPlaceSave then return end
+    local pid = tostring(game.PlaceId or 0)
+    if pid == "0" or type(isfile) ~= "function" or type(readfile) ~= "function" then return end
+    local okE, ex = pcall(isfile, Fx.UI.placeFile)
+    if not (okE and ex) then return end
+    local okR, raw = pcall(readfile, Fx.UI.placeFile)
+    if not (okR and type(raw) == "string") then return end
+    local okD, dec = pcall(function() return HttpService:JSONDecode(raw) end)
+    local p = (okD and type(dec) == "table") and dec[pid] or nil
+    if type(p) ~= "table" then return end
+    if tonumber(p.masterIntensity) then State.masterIntensity = math.clamp(tonumber(p.masterIntensity), 0, 1) end
+    State.fxGoldenHour = p.fxGoldenHour == true
+    State.fxCyberNeon = p.fxCyberNeon == true
+    State.fxSoftCinema = p.fxSoftCinema == true
+    State.fxCrispHDR = p.fxCrispHDR == true
+    State.fxCinema4K = p.fxCinema4K == true
+    State.fxAnime = p.fxAnime == true
+    State.fxPastel = p.fxPastel == true
+    State.fxNoir = p.fxNoir == true
+    if type(p.skillFlashGuard) == "boolean" then State.skillFlashGuard = p.skillFlashGuard end
+end
+
+new("TextLabel", { Position = UDim2.fromOffset(12, 466), Size = UDim2.fromOffset(168, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Cường độ tổng" }, Fx.UI.cardFx)
+Fx.UI.lblMasterPct = new("TextLabel", { Position = UDim2.fromOffset(274, 466), Size = UDim2.fromOffset(66, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.gold, Text = "100%" }, Fx.UI.cardFx)
+new("UICorner", { CornerRadius = UDim.new(0, 7) }, Fx.UI.lblMasterPct)
+Fx.UI.stepMaster = function(delta)
+    State.masterIntensity = math.clamp(math.floor(((State.masterIntensity or 1.0) + delta) * 20 + 0.5) / 20, 0, 1)
+    if State.autoPlaceSave then pcall(Fx.UI.savePlaceProfile) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+end
+Fx.UI.btnMasterMinus = makeActionButton(Fx.UI.cardFx, "− 10%", 204, 466, 62, 28, C.btn, function() Fx.UI.stepMaster(-0.10) end, 11)
+Fx.UI.btnMasterPlus = makeActionButton(Fx.UI.cardFx, "+ 10%", 346, 466, 58, 28, C.btn, function() Fx.UI.stepMaster(0.10) end, 11)
+
+Fx.UI.btnFlashGuard = makeSwitchRow(Fx.UI.cardFx, "Chống chói chiêu", 10, 504, 192, 32, function()
+    State.skillFlashGuard = not State.skillFlashGuard
+    if State.autoPlaceSave then pcall(Fx.UI.savePlaceProfile) end
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnMiniHud = makeSwitchRow(Fx.UI.cardFx, "Mini HUD khi ẩn", 212, 504, 192, 32, function()
+    State.showMiniHud = not State.showMiniHud
+    if Fx.UI.miniHud then Fx.UI.miniHud.Visible = State.showMiniHud and (not main.Visible) end
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+
+Fx.UI.miniHud = new("Frame", {
+    Name = "KatoMiniHud",
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -16, 0, 16),
+    Size = UDim2.fromOffset(224, 28),
+    BackgroundColor3 = Color3.fromRGB(12, 16, 26),
+    BackgroundTransparency = 0.22,
+    BorderSizePixel = 0,
+    Visible = false,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, Fx.UI.miniHud)
+new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.45 }, Fx.UI.miniHud)
+Fx.UI.miniHudLbl = new("TextLabel", {
+    Size = UDim2.new(1, -16, 1, 0),
+    Position = UDim2.fromOffset(8, 0),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 11,
+    TextColor3 = C.text,
+    Text = "KATO • -- FPS",
+}, Fx.UI.miniHud)
+track(main:GetPropertyChangedSignal("Visible"):Connect(function()
+    if Fx.UI.miniHud then Fx.UI.miniHud.Visible = (State.showMiniHud == true) and (not main.Visible) end
+end))
 
 Fx.UI.cardStats = makeCard(rightPanel, 1, 224)
 makeCardHeader(Fx.UI.cardStats, "HIỆU NĂNG HỆ THỐNG", C.onStroke)
@@ -6973,6 +7147,10 @@ refreshStats = function()
         Fx.UI.kpiFpsVal.Text = ("%.0f"):format(State.fps)
         Fx.UI.kpiFpsVal.TextColor3 = State.fps >= 30 and Color3.fromRGB(74, 222, 128) or (State.fps >= 15 and Color3.fromRGB(251, 191, 36) or Color3.fromRGB(248, 113, 113))
     end
+    if Fx.UI.miniHudLbl and Fx.UI.miniHud and Fx.UI.miniHud.Visible then
+        local _lk = (State.fxNoir and "Noir") or (State.fxPastel and "Pastel") or (State.fxAnime and "Anime") or (State.fxCinema4K and "4K") or (State.fxCrispHDR and "HDR+") or (State.fxCyberNeon and "Neon") or (State.fxGoldenHour and "Vàng") or (State.fxSoftCinema and "Dịu") or "Gốc"
+        Fx.UI.miniHudLbl.Text = ("%.0f FPS • %s • %s • %d%%"):format(State.fps or 0, State.mode or "Combat", _lk, math.floor((State.masterIntensity or 1.0) * 100 + 0.5))
+    end
     if Fx.UI.kpiPingVal then
         Fx.UI.kpiPingVal.Text = ("%d"):format(State.ping)
         Fx.UI.kpiPingVal.TextColor3 = State.ping <= 90 and Color3.fromRGB(74, 222, 128) or (State.ping <= 180 and Color3.fromRGB(251, 191, 36) or Color3.fromRGB(248, 113, 113))
@@ -7147,6 +7325,16 @@ refreshUI = function()
     setSwitchVisual(Fx.UI.btnFxSoft, State.fxSoftCinema, Color3.fromRGB(251, 191, 36))
     setSwitchVisual(Fx.UI.btnFxHdr, State.fxCrispHDR, Color3.fromRGB(56, 189, 248))
     if Fx.UI.btnFxCinema4K then setSwitchVisual(Fx.UI.btnFxCinema4K, State.fxCinema4K, Color3.fromRGB(52, 211, 153)) end
+    if Fx.UI.btnFxAnime then setSwitchVisual(Fx.UI.btnFxAnime, State.fxAnime, Color3.fromRGB(96, 165, 250)) end
+    if Fx.UI.btnFxPastel then setSwitchVisual(Fx.UI.btnFxPastel, State.fxPastel, Color3.fromRGB(244, 114, 182)) end
+    if Fx.UI.btnFxNoir then setSwitchVisual(Fx.UI.btnFxNoir, State.fxNoir, Color3.fromRGB(168, 178, 196)) end
+    if Fx.UI.lblMasterPct then Fx.UI.lblMasterPct.Text = ("%d%%"):format(math.floor((State.masterIntensity or 1.0) * 100 + 0.5)) end
+    if Fx.UI.btnFlashGuard then setSwitchVisual(Fx.UI.btnFlashGuard, State.skillFlashGuard, C.onSolid) end
+    if Fx.UI.btnMiniHud then setSwitchVisual(Fx.UI.btnMiniHud, State.showMiniHud, C.selStroke) end
+    if Fx.UI.miniHudLbl then
+        local _lk = (State.fxNoir and "Noir") or (State.fxPastel and "Pastel") or (State.fxAnime and "Anime") or (State.fxCinema4K and "4K") or (State.fxCrispHDR and "HDR+") or (State.fxCyberNeon and "Neon") or (State.fxGoldenHour and "Vàng") or (State.fxSoftCinema and "Dịu") or "Gốc"
+        Fx.UI.miniHudLbl.Text = ("%d FPS • %s • %s • %d%%"):format(math.floor((State.fps or 0) + 0.5), State.mode or "Combat", _lk, math.floor((State.masterIntensity or 1.0) * 100 + 0.5))
+    end
     if Fx.UI.btnCompareOrig then
         if State.enabled and Fx.UI.compareOrigOn then Fx.UI.compareOrigOn = false end
         Fx.UI.btnCompareOrig.Text = (not State.enabled and Fx.UI.compareOrigOn) and "Bật lại Shader" or "Xem gốc"
@@ -7266,6 +7454,7 @@ startMainLoop()
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
+if Fx.UI and Fx.UI.loadPlaceProfile then pcall(Fx.UI.loadPlaceProfile) end
 if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
 if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
 if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
