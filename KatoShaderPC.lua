@@ -212,7 +212,7 @@ local State = {
     autoLoadGame = false,
     safeSky = false,
     autoTone = "Tự động",
-    uiScaleMain = 0.88,
+    uiScaleMain = 1,
     robloxGfxAuto = true,
     robloxGfxLevel = 5,
 }
@@ -1244,7 +1244,7 @@ local function applyAll(fromUserAction)
                 wTrans = math.min(wTrans, 0.38)
                 wWave = math.max(wWave, 0.14)
                 wSpeed = math.max(wSpeed, 11)
-                put(terrain, "WaterColor", Color3.fromRGB(48, 146, 186))
+                put(terrain, "WaterColor", Color3.fromRGB(38, 148, 196))
             end
             if sWaterRef then wRef = sWaterRef end
             if State.ultraFuture then
@@ -1259,11 +1259,11 @@ local function applyAll(fromUserAction)
             put(terrain, "WaterWaveSpeed", wSpeed)
             Fx.terrainModified = true
         elseif combat and State.waterEnhance then
-            put(terrain, "WaterColor", Color3.fromRGB(48, 146, 186))
-            put(terrain, "WaterReflectance", 0.70)
-            put(terrain, "WaterTransparency", 0.40)
-            put(terrain, "WaterWaveSize", 0.14)
-            put(terrain, "WaterWaveSpeed", 11)
+            put(terrain, "WaterColor", Color3.fromRGB(38, 148, 196))
+            put(terrain, "WaterReflectance", 0.78)
+            put(terrain, "WaterTransparency", 0.36)
+            put(terrain, "WaterWaveSize", 0.16)
+            put(terrain, "WaterWaveSpeed", 12)
             Fx.terrainModified = true
         elseif Fx.terrainModified then
             Fx.terrainModified = false
@@ -1344,7 +1344,7 @@ local function applyAll(fromUserAction)
         local anySharedFx = State.fxGoldenHour or State.fxCyberNeon or State.fxSoftCinema or State.fxCrispHDR or State.fxCinema4K or State.fxAnime or State.fxPastel or State.fxNoir
 
         Fx.bloom.Enabled = f.bloom or (blueMoonFactor > 0.03) or State.fxCyberNeon
-        local baseBloomCap = combat and math.min(cBloomCap, 0.14) or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.16 or 0.12) or ((nightFactor > 0.35) and 0.15 or 0.11))
+        local baseBloomCap = combat and math.min(cBloomCap, 0.15) or ((dlss5Boost > 0) and ((nightFactor > 0.35) and 0.17 or 0.13) or ((nightFactor > 0.35) and 0.16 or 0.12))
         local futBloomAdd = State.ultraFuture and 0.16 or (State.future and 0.08 or 0)
         local futThrCut = State.ultraFuture and 0.95 or (State.future and 0.42 or 0)
         local bloomCap = math.clamp(baseBloomCap + math.max(0, sharedBloomAdd) + futBloomAdd, 0.05, 0.85)
@@ -1430,26 +1430,26 @@ local function applyAll(fromUserAction)
                 local nightConScale = 1 - math.clamp(nightFactor * 0.65, 0, 0.68)
                 local nightBrightBias = math.clamp(nightFactor * 0.024, 0, 0.024)
                 if dlss5Mode == "Natural" then
-                    Fx.dlss5CC.Brightness = (0.004 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.04 * nightConScale * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.00 * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(242, 246, 252) or Color3.fromRGB(252, 250, 246)
+                    Fx.dlss5CC.Brightness = (0.008 + nightBrightBias) * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.07 * nightConScale * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.05 * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(238, 244, 252) or Color3.fromRGB(253, 251, 248)
                 elseif dlss5Mode == "Balance" then
-                    Fx.dlss5CC.Brightness = (0.002 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.06 * nightConScale * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.02 * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(240, 245, 252) or Color3.fromRGB(252, 249, 244)
+                    Fx.dlss5CC.Brightness = (0.006 + nightBrightBias) * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.10 * nightConScale * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.07 * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(234, 242, 254) or Color3.fromRGB(253, 250, 245)
                 elseif dlss5Mode == "Cinematic" then
-                    Fx.dlss5CC.Brightness = (-0.002 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.03 * dlss5Boost
-                    local isWarmSun = sunsetFactor > 0.1
-                    Fx.dlss5CC.Contrast = 0.08 * nightConScale * dlss5Boost
-                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(253, 242, 226) or ((nightFactor > 0.4) and Color3.fromRGB(238, 244, 252) or Color3.fromRGB(252, 248, 242))
-                else
                     Fx.dlss5CC.Brightness = (0.002 + nightBrightBias) * dlss5Boost
-                    Fx.dlss5CC.Contrast = 0.05 * nightConScale * dlss5Boost
-                    Fx.dlss5CC.Saturation = 0.01 * dlss5Boost
-                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(240, 245, 252) or Color3.fromRGB(252, 249, 244)
+                    Fx.dlss5CC.Saturation = 0.08 * dlss5Boost
+                    local isWarmSun = sunsetFactor > 0.1
+                    Fx.dlss5CC.Contrast = 0.12 * nightConScale * dlss5Boost
+                    Fx.dlss5CC.TintColor = isWarmSun and Color3.fromRGB(254, 240, 220) or ((nightFactor > 0.4) and Color3.fromRGB(232, 240, 252) or Color3.fromRGB(252, 248, 242))
+                else
+                    Fx.dlss5CC.Brightness = (0.006 + nightBrightBias) * dlss5Boost
+                    Fx.dlss5CC.Contrast = 0.09 * nightConScale * dlss5Boost
+                    Fx.dlss5CC.Saturation = 0.06 * dlss5Boost
+                    Fx.dlss5CC.TintColor = (nightFactor > 0.4) and Color3.fromRGB(236, 242, 252) or Color3.fromRGB(253, 250, 245)
                 end
                 if _autoTone == "Ấm áp" then
                     Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(255, 198, 132), 0.68)
@@ -1526,9 +1526,9 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.03
                     Fx.dlss5CC.Saturation = Fx.dlss5CC.Saturation + 0.02
                 end
-                Fx.dlss5CC.Brightness = math.clamp(Fx.dlss5CC.Brightness, -0.035, 0.035) * _mInt
-                Fx.dlss5CC.Contrast = math.clamp(Fx.dlss5CC.Contrast, -0.08, 0.09) * _mInt
-                Fx.dlss5CC.Saturation = State.fxNoir and 0 or (math.clamp(Fx.dlss5CC.Saturation, -0.14, 0.06) * _mInt)
+                Fx.dlss5CC.Brightness = math.clamp(Fx.dlss5CC.Brightness, -0.04, 0.04) * _mInt
+                Fx.dlss5CC.Contrast = math.clamp(Fx.dlss5CC.Contrast, -0.10, 0.14) * _mInt
+                Fx.dlss5CC.Saturation = State.fxNoir and 0 or (math.clamp(Fx.dlss5CC.Saturation, -0.16, 0.10) * _mInt)
             else
                 Fx.dlss5CC.Enabled = false
             end
@@ -2362,8 +2362,8 @@ function Fx.enhanceDlss5Part(inst, strength, skipModels)
             local lh, ls, lv = Color3.toHSV(col)
             if lh >= 0.14 and lh <= 0.44 and ls > 0.18 then
                 local nh = lh + (0.30 - lh) * 0.22
-                local ns = math.clamp(ls * 0.72, 0.20, 0.48)
-                local nv = math.clamp(lv * 0.96, 0.30, 0.76)
+                local ns = math.clamp(ls * 0.78, 0.26, 0.56)
+                local nv = math.clamp(lv * 0.98, 0.30, 0.80)
                 pcall(rawSet, inst, "Color", Color3.fromHSV(nh, ns, nv))
             end
         end
@@ -5059,7 +5059,7 @@ local function applyAutoScanProfile(m, saveSnap)
     m.aiConfidence = confidence
 
     local profile = "Ngắm cảnh • Cân bằng"
-    local useSafeSky = isNight and (m.postFx >= 3) and (m.neon >= 12 or m.lights >= 18)
+    local useSafeSky = false
     local c = State.Combat
     local s = State.Scenery
     local preset = "Balance"
@@ -5075,6 +5075,12 @@ local function applyAutoScanProfile(m, saveSnap)
     State.fxSoftCinema = false
     State.fxCrispHDR = false
     State.fxCinema4K = false
+    State.fxAnime = false
+    State.fxPastel = false
+    State.fxNoir = false
+    if c.features then c.features.shadows = true end
+    if s.features then s.features.shadows = true end
+    put(Lighting, "GlobalShadows", true)
     if bestKey == "neon_city" then
         State.fxCyberNeon = true
     elseif bestKey == "horror" then
@@ -5117,7 +5123,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.22
+        c.shadowSoft = 0.40
         c.lampCap = 2.4
         c.lightCap = 0.62
         c.atmDensity = 0.06
@@ -5129,7 +5135,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
         s.scenery = 2
         s.envReflect = 0.66
-        s.shadowSoft = 0.22
+        s.shadowSoft = 0.40
         s.dofFar = 0.01
         s.atmDensity = 0.06
         s.sunRays = 0.10
@@ -5143,9 +5149,9 @@ local function applyAutoScanProfile(m, saveSnap)
         preset = "Cinematic"
         d5Str = 0.70
         c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
-        c.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.20
+        c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.40
         c.lampCap = 2.6
         c.lightCap = 0.68
         c.skillLight = 1.24
@@ -5155,11 +5161,11 @@ local function applyAutoScanProfile(m, saveSnap)
         c.nightBoost = 0.14
         c.sharpness = 0.20
         s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.16 + tVib, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.78
-        s.shadowSoft = 0.20
+        s.shadowSoft = 0.40
         s.dofFar = 0.05
         s.atmDensity = 0.14
         s.sunRays = 0.18
@@ -5176,8 +5182,8 @@ local function applyAutoScanProfile(m, saveSnap)
         d5Str = 0.68
         c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
-        c.vibrance = math.clamp(0.13 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.20
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.40
         c.lampCap = 2.6
         c.lightCap = 0.66
         c.skillLight = 1.20
@@ -5187,11 +5193,11 @@ local function applyAutoScanProfile(m, saveSnap)
         c.nightBoost = 0.14
         c.sharpness = 0.20
         s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.74
-        s.shadowSoft = 0.20
+        s.shadowSoft = 0.40
         s.dofFar = 0.04
         s.atmDensity = 0.12
         s.sunRays = 0.15
@@ -5205,11 +5211,10 @@ local function applyAutoScanProfile(m, saveSnap)
         bestMode = "Scenery"
         preset = "Cinematic"
         d5Str = 0.66
-        useSafeSky = true
         c.bright = math.clamp(0.10 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.14 + tCon, -0.4, 0.35)
+        c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(-0.04 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.26
+        c.shadowSoft = 0.40
         c.lampCap = 2.8
         c.lightCap = 0.70
         c.atmDensity = 0.22
@@ -5217,11 +5222,11 @@ local function applyAutoScanProfile(m, saveSnap)
         c.nightBoost = 0.20
         c.sharpness = 0.16
         s.bright = math.clamp(0.08 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.15 + tCon, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         s.vibrance = math.clamp(-0.02 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.66
-        s.shadowSoft = 0.26
+        s.shadowSoft = 0.40
         s.dofFar = 0.03
         s.atmDensity = 0.26
         s.sunRays = 0.06
@@ -5237,7 +5242,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp((isNight and 0.13 or 0.03) + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.24
+        c.shadowSoft = 0.40
         c.lampCap = 2.6
         c.lightCap = 0.66
         c.atmDensity = 0.14
@@ -5246,10 +5251,10 @@ local function applyAutoScanProfile(m, saveSnap)
         c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.10 or 0.02) + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.70
-        s.shadowSoft = 0.24
+        s.shadowSoft = 0.40
         s.dofFar = 0.05
         s.atmDensity = 0.18
         s.sunRays = 0.18
@@ -5263,9 +5268,9 @@ local function applyAutoScanProfile(m, saveSnap)
         preset = "Cinematic"
         d5Str = 0.74
         c.bright = math.clamp(0.10 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.16 + tCon, -0.4, 0.35)
-        c.vibrance = math.clamp(0.18 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.20
+        c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.40
         c.lampCap = 2.8
         c.lightCap = 0.70
         c.skillLight = 1.22
@@ -5275,11 +5280,11 @@ local function applyAutoScanProfile(m, saveSnap)
         c.nightBoost = 0.16
         c.sharpness = 0.18
         s.bright = math.clamp(0.07 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.16 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.18 + tVib, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.86
-        s.shadowSoft = 0.20
+        s.shadowSoft = 0.40
         s.dofFar = 0.06
         s.atmDensity = 0.16
         s.sunRays = 0.12
@@ -5297,7 +5302,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp(0.14 + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.28
+        c.shadowSoft = 0.44
         c.lampCap = 2.8
         c.lightCap = 0.70
         c.atmDensity = 0.05
@@ -5309,7 +5314,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.vibrance = math.clamp(0.11 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.76
-        s.shadowSoft = 0.26
+        s.shadowSoft = 0.40
         s.dofFar = 0.04
         s.atmDensity = 0.06
         s.sunRays = 0.08
@@ -5325,8 +5330,8 @@ local function applyAutoScanProfile(m, saveSnap)
         d5Str = 0.72
         c.bright = math.clamp(0.04 + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
-        c.vibrance = math.clamp(0.15 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.22
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.40
         c.lampCap = 2.5
         c.lightCap = 0.64
         c.skillLight = 1.16
@@ -5335,11 +5340,11 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bloomCap = 0.30
         c.sharpness = 0.16
         s.bright = math.clamp(0.03 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.16 + tVib, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.88
-        s.shadowSoft = 0.22
+        s.shadowSoft = 0.40
         s.dofFar = 0.08
         s.atmDensity = 0.17
         s.sunRays = 0.22
@@ -5357,7 +5362,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp((isNight and 0.12 or 0.03) + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.24
+        c.shadowSoft = 0.40
         c.lampCap = 2.5
         c.lightCap = 0.64
         c.atmDensity = 0.18
@@ -5366,10 +5371,10 @@ local function applyAutoScanProfile(m, saveSnap)
         c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.09 or 0.02) + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.72
-        s.shadowSoft = 0.24
+        s.shadowSoft = 0.40
         s.dofFar = 0.07
         s.atmDensity = 0.20
         s.sunRays = 0.24
@@ -5384,16 +5389,16 @@ local function applyAutoScanProfile(m, saveSnap)
         d5Str = 0.68
         c.bright = math.clamp((isNight and 0.12 or 0.04) + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
-        c.vibrance = math.clamp(0.15 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.24
+        c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
+        c.shadowSoft = 0.40
         c.bloomCap = 0.26
         c.sharpness = 0.18
         s.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.16 + tVib, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.72
-        s.shadowSoft = 0.24
+        s.shadowSoft = 0.40
         s.atmDensity = 0.12
         s.sunRays = 0.14
         s.waterReflect = 0.88
@@ -5405,17 +5410,17 @@ local function applyAutoScanProfile(m, saveSnap)
         preset = "Cinematic"
         d5Str = 0.66
         c.bright = math.clamp(0.03 + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.22
+        c.shadowSoft = 0.40
         c.bloomCap = 0.24
         c.sharpness = 0.16
         s.bright = math.clamp(0.02 + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.14 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.13 + tVib, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.68
-        s.shadowSoft = 0.22
+        s.shadowSoft = 0.40
         s.atmDensity = 0.18
         s.sunRays = 0.16
         s.cloudCover = 0.38
@@ -5428,7 +5433,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp(-0.02 + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.08 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.26
+        c.shadowSoft = 0.40
         c.bloomCap = 0.18
         c.sharpness = 0.16
         s.bright = math.clamp(-0.03 + tBright, -0.5, 1.0)
@@ -5436,7 +5441,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.vibrance = math.clamp(0.09 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.78
-        s.shadowSoft = 0.26
+        s.shadowSoft = 0.40
         s.atmDensity = 0.16
         s.sunRays = 0.10
         s.cloudCover = 0.52
@@ -5449,7 +5454,7 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp(0.05 + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.08 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.26
+        c.shadowSoft = 0.40
         c.bloomCap = 0.16
         c.sharpness = 0.18
         s.bright = math.clamp(0.04 + tBright, -0.5, 1.0)
@@ -5457,7 +5462,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.vibrance = math.clamp(0.11 + tVib, -0.4, 0.35)
         s.scenery = 2
         s.envReflect = 0.62
-        s.shadowSoft = 0.26
+        s.shadowSoft = 0.40
         s.atmDensity = 0.06
         s.sunRays = 0.06
         s.cloudCover = 0.44
@@ -5468,20 +5473,20 @@ local function applyAutoScanProfile(m, saveSnap)
         preset = "Cinematic"
         d5Str = 0.70
         c.bright = math.clamp((isNight and 0.10 or 0.03) + tBright, -0.5, 1.0)
-        c.contrast = math.clamp(0.13 + tCon, -0.4, 0.35)
+        c.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.12 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.22
+        c.shadowSoft = 0.40
         c.lampCap = 2.6
         c.lightCap = 0.66
         c.atmDensity = 0.12
         c.bloomCap = 0.30
         c.sharpness = 0.18
         s.bright = math.clamp((isNight and 0.08 or 0.02) + tBright, -0.5, 1.0)
-        s.contrast = math.clamp(0.14 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.14 + tVib, -0.4, 0.35)
+        s.contrast = math.clamp(0.10 + tCon, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.84
-        s.shadowSoft = 0.22
+        s.shadowSoft = 0.40
         s.dofFar = 0.05
         s.atmDensity = 0.13
         s.sunRays = 0.16
@@ -5499,17 +5504,17 @@ local function applyAutoScanProfile(m, saveSnap)
         c.bright = math.clamp((isNight and 0.10 or 0.02) + tBright, -0.5, 1.0)
         c.contrast = math.clamp(0.11 + tCon, -0.4, 0.35)
         c.vibrance = math.clamp(0.11 + tVib, -0.4, 0.35)
-        c.shadowSoft = 0.24
+        c.shadowSoft = 0.40
         c.atmDensity = 0.14
         c.bloomCap = 0.28
         c.nightBoost = 0.14
         c.sharpness = 0.16
         s.bright = math.clamp((isNight and 0.08 or 0.02) + tBright, -0.5, 1.0)
         s.contrast = math.clamp(0.12 + tCon, -0.4, 0.35)
-        s.vibrance = math.clamp(0.13 + tVib, -0.4, 0.35)
+        s.vibrance = math.clamp(0.10 + tVib, -0.4, 0.35)
         s.scenery = 3
         s.envReflect = 0.76
-        s.shadowSoft = 0.24
+        s.shadowSoft = 0.40
         s.dofFar = 0.06
         s.atmDensity = 0.15
         s.sunRays = 0.18
@@ -6594,6 +6599,7 @@ Fx.UI.mainSizeLbl = nil
 Fx.UI.adjustShaderScale = function(delta)
     State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
     if fit then pcall(fit) end
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
 end
 new("TextLabel", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(66, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Tỷ lệ:" }, Fx.UI.cardUiSize)
@@ -7673,6 +7679,7 @@ startMainLoop()
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
+if fit then pcall(fit) end
 if Fx.UI and Fx.UI.loadPlaceProfile then pcall(Fx.UI.loadPlaceProfile) end
 if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
 if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
