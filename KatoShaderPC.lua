@@ -192,6 +192,8 @@ local State = {
     masterIntensity = 1.0,
     skillFlashGuard = true,
     autoPlaceSave = true,
+    hdrClamp = true,
+    colorTemp = "Trung tính",
     showMiniHud = true,
     cloudPack = "Tự động",
     waterEnhance = true,
@@ -952,13 +954,22 @@ local function applyAll(fromUserAction)
         b, e = State.lockVals.b, State.lockVals.e
     end
     makeFx()
+    if Fx.cc and State.colorTemp and State.colorTemp ~= "Trung tính" then
+        local cMul = (State.colorTemp == "Ấm") and Color3.fromRGB(255, 244, 228) or Color3.fromRGB(232, 244, 255)
+        pcall(function()
+            local cur = Fx.cc.TintColor
+            Fx.cc.TintColor = Color3.new(math.clamp(cur.R * cMul.R, 0, 1), math.clamp(cur.G * cMul.G, 0, 1), math.clamp(cur.B * cMul.B, 0, 1))
+        end)
+    end
     local minBrightFloor = (f.nightVision and (1.20 + d5Indoor * 0.16) or (combat and 0.96 or (0.94 + d5Indoor * 0.18))) + duskFactor * 0.18
     local targetB = math.max(b, minBrightFloor)
-    local clampedB = math.clamp(targetB, 0.65, 3.2)
+    local maxB = (State.hdrClamp ~= false) and 2.85 or 3.2
+    local clampedB = math.clamp(targetB, 0.65, maxB)
     Fx.lastAppliedBright = clampedB
     Fx.lastAppliedClock = Lighting.ClockTime
     local nightFloorE = f.nightVision and (-0.08 + d5Indoor * 0.14) or (combat and -0.24 or (-0.22 + d5Indoor * 0.20))
-    local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -0.85, 0.95)
+    local maxExp = (State.hdrClamp ~= false) and 0.34 or 0.95
+    local targetExp = math.clamp(math.max(e, nightFloorE * nightFactor), -0.75, maxExp)
     Fx.aiTargetExposure = targetExp
     local o = Orig[Lighting]
     if not State.safeSky then
@@ -5153,6 +5164,38 @@ local function aiClassifyGame(m)
         end
     end
 
+
+    -- Do sang / mau thuc te cua map (giam nhan nham khi map chi co vai object trung ten)
+    local ambCol = Lighting.Ambient
+    local outCol = Lighting.OutdoorAmbient
+    local ambLum = ambCol and (0.299 * ambCol.R + 0.587 * ambCol.G + 0.114 * ambCol.B) or 0.5
+    local outLum = outCol and (0.299 * outCol.R + 0.587 * outCol.G + 0.114 * outCol.B) or 0.5
+    local avgLum = (ambLum + outLum) * 0.5
+    local curBright = tonumber(Lighting.Brightness) or 2
+    local isHighContrast = (curBright >= 2.2 and ambLum < 0.35)
+    local isFoggy = (Lighting.FogEnd and Lighting.FogEnd < 900) or false
+    local atmoCheck = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmoCheck and atmoCheck.Density >= 0.42 then isFoggy = true end
+
+    if metaHorror == 0 and horrorTools == 0 and horrorSounds == 0 and avgLum > 0.42 then
+        scores.horror = scores.horror - 4.0
+    end
+    if avgLum < 0.22 and horrorSignalCount >= 1 and isFoggy then
+        scores.horror = scores.horror + 2.4
+    end
+    if water >= 12 and water > foliage * 0.8 and combatDensity < 1.2 and metaHorror == 0 then
+        scores.water_scenery = scores.water_scenery + 1.8
+    end
+    if foliage >= 25 and avgLum >= 0.32 and combatDensity < 1.2 and metaHorror == 0 then
+        scores.forest_scenery = scores.forest_scenery + 1.8
+    end
+    if neon >= 15 and (isNight or avgLum < 0.38) and metaHorror == 0 then
+        scores.neon_city = scores.neon_city + 2.2
+    end
+    if isHighContrast and m.indoor and metaHorror == 0 then
+        scores.indoor = scores.indoor + 1.6
+    end
+
     -- Softmax để tính xác suất tin cậy (%)
     local maxScore = -math.huge
     for _, v in pairs(scores) do
@@ -6322,7 +6365,7 @@ for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
-Fx.UI.cardFx = makeCard(scroll, 3, 624)
+Fx.UI.cardFx = makeCard(scroll, 3, 704)
 
 Fx.UI.cardAutoScan = makeCard(scroll, 2, 188)
 do
@@ -6682,6 +6725,34 @@ Fx.UI.btnMiniHud = makeSwitchRow(Fx.UI.cardFx, "Thanh FPS nhỏ khi ẩn", 212, 
     if Fx.UI.miniHud then Fx.UI.miniHud.Visible = State.showMiniHud and (not main.Visible) end
     if refreshUI then pcall(refreshUI) end
 end, 11)
+
+Fx.UI.btnAutoPlaceSave = makeSwitchRow(Fx.UI.cardFx, "Tự lưu theo Game", 10, 618, 192, 32, function()
+    State.autoPlaceSave = not State.autoPlaceSave
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnHdrClamp = makeSwitchRow(Fx.UI.cardFx, "Chống cháy sáng HDR", 212, 618, 192, 32, function()
+    State.hdrClamp = not State.hdrClamp
+    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+    if refreshUI then pcall(refreshUI) end
+    if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+end, 11)
+local tempRow = new("Frame", { Position = UDim2.fromOffset(10, 656), Size = UDim2.fromOffset(394, 34), BackgroundColor3 = C.row, BorderSizePixel = 0 }, Fx.UI.cardFx)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, tempRow)
+new("TextLabel", { Position = UDim2.fromOffset(12, 0), Size = UDim2.fromOffset(118, 34), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Độ ấm màu:" }, tempRow)
+Fx.UI.tempBtns = {}
+for idx, tName in ipairs({ "Lạnh", "Trung tính", "Ấm" }) do
+    local bx = 136 + (idx - 1) * 84
+    Fx.UI.tempBtns[tName] = makeActionButton(tempRow, tName, bx, 4, 80, 26, C.btn, function()
+        State.colorTemp = tName
+        if saveGraphicsSettings then pcall(saveGraphicsSettings) end
+        if State.autoPlaceSave and Fx.UI.savePlaceProfile then pcall(Fx.UI.savePlaceProfile) end
+        if refreshUI then pcall(refreshUI) end
+        if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
+    end, 10)
+end
+
 
 Fx.UI.miniHud = new("Frame", {
     Name = "KatoMiniHud",
@@ -7740,6 +7811,13 @@ refreshUI = function()
     if Fx.UI.lblMasterPct then Fx.UI.lblMasterPct.Text = ("%d%%"):format(math.floor((State.masterIntensity or 1.0) * 100 + 0.5)) end
     if Fx.UI.btnFlashGuard then setSwitchVisual(Fx.UI.btnFlashGuard, State.skillFlashGuard, C.onSolid) end
     if Fx.UI.btnMiniHud then setSwitchVisual(Fx.UI.btnMiniHud, State.showMiniHud, C.selStroke) end
+    if Fx.UI.btnAutoPlaceSave then setSwitchVisual(Fx.UI.btnAutoPlaceSave, State.autoPlaceSave ~= false, C.onSolid) end
+    if Fx.UI.btnHdrClamp then setSwitchVisual(Fx.UI.btnHdrClamp, State.hdrClamp ~= false, Color3.fromRGB(56, 189, 248)) end
+    if Fx.UI.tempBtns then
+        for tName, tb in pairs(Fx.UI.tempBtns) do
+            tb.BackgroundColor3 = ((State.colorTemp or "Trung tính") == tName) and C.sel or C.btn
+        end
+    end
     if Fx.UI.btnCloudPack then Fx.UI.btnCloudPack.Text = "Mây trời: " .. (State.cloudPack or "Tự động") end
     if Fx.UI.btnWater3D then setSwitchVisual(Fx.UI.btnWater3D, State.waterEnhance, Color3.fromRGB(56, 189, 248)) end
     if Fx.UI.btnShowSun then setSwitchVisual(Fx.UI.btnShowSun, State.showSun ~= false, C.gold) end
