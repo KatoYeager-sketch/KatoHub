@@ -1534,7 +1534,7 @@ local function applyAll(fromUserAction)
                     Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(236, 238, 242), 0.38)
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast + 0.08
                 end
-                if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.45) end
+                if aiSubmerged > 0.5 then Fx.dlss5CC.TintColor = Fx.dlss5CC.TintColor:Lerp(Color3.fromRGB(190, 238, 255), 0.18) end
                 if closeZoom > 0 then
                     Fx.dlss5CC.Brightness = Fx.dlss5CC.Brightness + closeZoom * 0.008
                     Fx.dlss5CC.Contrast = Fx.dlss5CC.Contrast * (1 - closeZoom * 0.10)
@@ -1657,16 +1657,16 @@ local function applyAll(fromUserAction)
     end
     if Fx.atm and (not State.safeSky) and (f.atmo or allowSkyEdit or aiSubmerged > 0.5) then
         if aiSubmerged > 0.5 then
-            put(Fx.atm, "Density", 0.62)
-            put(Fx.atm, "Offset", 0)
-            put(Fx.atm, "Haze", 2.6)
+            put(Fx.atm, "Density", 0.24)
+            put(Fx.atm, "Offset", 0.22)
+            put(Fx.atm, "Haze", 0.45)
             put(Fx.atm, "Glare", 0)
-            put(Fx.atm, "Color", Color3.fromRGB(46, 134, 182))
-            put(Fx.atm, "Decay", Color3.fromRGB(24, 78, 124))
-            put(Lighting, "FogColor", Color3.fromRGB(46, 134, 182))
-            put(Lighting, "FogStart", 12)
-            put(Lighting, "FogEnd", 160)
-            if Fx.cc then Fx.cc.TintColor = Fx.cc.TintColor:Lerp(Color3.fromRGB(168, 226, 248), 0.42) end
+            put(Fx.atm, "Color", Color3.fromRGB(68, 152, 198))
+            put(Fx.atm, "Decay", Color3.fromRGB(36, 98, 146))
+            put(Lighting, "FogColor", Color3.fromRGB(68, 152, 198))
+            put(Lighting, "FogStart", 55)
+            put(Lighting, "FogEnd", 420)
+            if Fx.cc then Fx.cc.TintColor = Fx.cc.TintColor:Lerp(Color3.fromRGB(184, 228, 248), 0.18) end
         elseif f.atmo then
             local atmOff = math.clamp(0.18 - math.min(cfg.atmDensity, 1.0) * 0.14, 0.02, 0.18)
             if p.autoFog then
@@ -2934,37 +2934,6 @@ task.spawn(function()
                     Lighting.Brightness = math.clamp(State.lockVals.b, 0, 6)
                     Lighting.ExposureCompensation = math.clamp(State.lockVals.e, -3, 3)
                     Lighting.ClockTime = State.lockVals.clock
-                elseif o and not (State.dlss5 and State.dlss5Lighting) then
-                    local t = tick()
-                    local k = (math.sin(t * 0.35) + 1) / 2
-                    local _, _, nightFactor = computeTimeProfile()
-                    local cf = State.Combat.features
-                    local rawSun = computeSunsetFactor()
-                    local warmSunFactor = cf.warmSunFixed and 0.95 or 0
-                    local sunsetFactor = (cf.sunset and (not cf.blueMoonFixed)) and rawSun or 0
-                    local sunGlow = math.max(sunsetFactor, warmSunFactor)
-                    local blueMoonFactor = cf.blueMoonFixed and 0.90 or 0
-                    local effN = cf.warmSunFixed and (nightFactor * 0.15) or nightFactor
-                    if o.ColorShift_Top then
-                        local baseWarm = p.warm:Lerp(Color3.fromRGB(234, 245, 255), (sunsetFactor > 0.03) and (k * 0.08) or (k * 0.40))
-                        baseWarm = baseWarm:Lerp(Color3.fromRGB(116, 156, 232), effN * 0.30)
-                        if sunGlow > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(255, 142, 86), sunGlow * (cf.warmSunFixed and 0.86 or 0.68))
-                        elseif blueMoonFactor > 0.03 then
-                            baseWarm = baseWarm:Lerp(Color3.fromRGB(108, 172, 255), blueMoonFactor * 0.62)
-                        end
-                        Lighting.ColorShift_Top = o.ColorShift_Top:Lerp(baseWarm, math.clamp(p.warmMix + sunGlow * (cf.warmSunFixed and 0.66 or 0.45) + blueMoonFactor * 0.28, 0, 0.92))
-                    end
-                    if Fx.cc and (cf.color or sunGlow > 0.03 or blueMoonFactor > 0.03) then
-                        local tc = p.tint:Lerp(Color3.fromRGB(242, 249, 255), (sunsetFactor > 0.03) and (((math.sin(t * 0.25) + 1) / 2) * 0.08) or (((math.sin(t * 0.25) + 1) / 2) * 0.40))
-                        tc = tc:Lerp(Color3.fromRGB(184, 214, 252), effN * 0.22)
-                        if sunGlow > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(255, 194, 148), math.clamp(sunGlow * (cf.warmSunFixed and 0.42 or 0.32), 0, 0.48))
-                        elseif blueMoonFactor > 0.03 then
-                            tc = tc:Lerp(Color3.fromRGB(142, 194, 255), blueMoonFactor * 0.32)
-                        end
-                        Fx.cc.TintColor = tc
-                    end
                 end
             end)
         end
