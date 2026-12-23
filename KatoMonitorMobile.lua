@@ -3330,7 +3330,9 @@ do
                 local rc = curR >= th and "#f87171" or "#4ade80"
                 local pg = currentPing()
                 local pc = pg < 100 and "#4ade80" or (pg < 200 and "#fbbf24" or "#f87171")
-                local hudTxt = ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d MB</font> | PING: <font color="%s">%d ms</font>'):format(fc, State.fps, k, rc, curR, pc, pg)
+                local hudTxt = LowGfx.fpsHudCompact
+                    and ('<font color="%s">%.0f</font> FPS | <font color="%s">%d ms</font>'):format(fc, State.fps, pc, pg)
+                    or ('FPS: <font color="%s">%.0f</font> | RAM(%s): <font color="%s">%d MB</font> | PING: <font color="%s">%d ms</font>'):format(fc, State.fps, k, rc, curR, pc, pg)
                 if hudTxt ~= LowGfx.lastHudTxt then
                     LowGfx.lastHudTxt = hudTxt
                     pcall(function() LowGfx.fpsHud.Text = hudTxt end)
@@ -3747,12 +3749,16 @@ local mini
 LowGfx.refreshUI = nil
 
 LowGfx.fpsHud = nil
+LowGfx.fpsHudWrap = nil
+LowGfx.fpsHudToggle = nil
+LowGfx.fpsHudCompact = false
 LowGfx.ramAlertHud = nil
 
 function LowGfx.setHidden(v)
     State.uiHidden = v and true or false
     if State.uiHidden then if LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end if LowGfx.renderThemeDrop then LowGfx.renderThemeDrop.Visible = false end end
     main.Visible = not State.uiHidden
+    if LowGfx.fpsHudWrap then LowGfx.fpsHudWrap.Visible = State.uiHidden end
     if LowGfx.fpsHud then LowGfx.fpsHud.Visible = State.uiHidden end
     if not State.uiHidden then
         ENV.Kato_Z = (ENV.Kato_Z or 1000) + 1
@@ -4645,29 +4651,123 @@ makeDraggable(mini, mini, function()
     LowGfx.setHidden(not State.uiHidden)
 end)
 
-LowGfx.fpsHud = new("TextLabel", {
-    Name = "FpsHud",
+LowGfx.fpsHudWrap = new("Frame", {
+    Name = "FpsHudWrap",
     AnchorPoint = Vector2.new(1, 0),
-    Position = UDim2.new(1, -14, 0, 82),
+    Position = UDim2.new(1, -8, 0, 6),
     Size = UDim2.fromOffset(0, 28),
     AutomaticSize = Enum.AutomaticSize.X,
     BackgroundColor3 = Color3.fromRGB(14, 16, 24),
-    BackgroundTransparency = 0.35,
+    BackgroundTransparency = 0.30,
     BorderSizePixel = 0,
-    Font = Enum.Font.SourceSansBold,
-    TextSize = 14,
-    RichText = true,
-    TextColor3 = C.text,
-    TextTransparency = 0.08,
-    Text = "FPS: 0 | RAM(L3): 0 MB | PING: 0 ms",
     Visible = false,
-    Active = false,
+    Active = true,
     Selectable = false,
     ZIndex = 25,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.fpsHud)
-new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1.2, Transparency = 0.45 }, LowGfx.fpsHud)
-new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, LowGfx.fpsHud)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.fpsHudWrap)
+new("UIStroke", { Color = Color3.fromRGB(92, 102, 136), Thickness = 1.2, Transparency = 0.40 }, LowGfx.fpsHudWrap)
+new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 2) }, LowGfx.fpsHudWrap)
+new("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    HorizontalAlignment = Enum.HorizontalAlignment.Left,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    SortOrder = Enum.SortOrder.LayoutOrder,
+    Padding = UDim.new(0, 6),
+}, LowGfx.fpsHudWrap)
+
+LowGfx.fpsHud = new("TextLabel", {
+    Name = "FpsHud",
+    LayoutOrder = 1,
+    Size = UDim2.fromOffset(0, 24),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 13,
+    RichText = true,
+    TextColor3 = C.text,
+    TextTransparency = 0.05,
+    Text = "FPS: 0 | RAM(L3): 0 MB | PING: 0 ms",
+    Visible = true,
+    Active = true,
+    Selectable = false,
+    ZIndex = 26,
+}, LowGfx.fpsHudWrap)
+
+LowGfx.fpsHudToggle = new("TextButton", {
+    Name = "FpsHudToggle",
+    LayoutOrder = 2,
+    Size = UDim2.fromOffset(26, 22),
+    BackgroundColor3 = Color3.fromRGB(34, 40, 58),
+    BackgroundTransparency = 0.20,
+    BorderSizePixel = 0,
+    Font = Enum.Font.SourceSansBold,
+    TextSize = 12,
+    TextColor3 = C.text,
+    Text = "<>",
+    AutoButtonColor = true,
+    ZIndex = 27,
+}, LowGfx.fpsHudWrap)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.fpsHudToggle)
+
+do
+    local dragging, dragInput, dragStart, startX, startY = false, nil, nil, 0, 0
+    local function beginHudDrag(i)
+        if not isPointer(i.UserInputType) then return end
+        dragging = true
+        dragInput = i
+        dragStart = i.Position
+        local gPos = gui.AbsolutePosition
+        local wPos = LowGfx.fpsHudWrap.AbsolutePosition
+        startX = wPos.X - gPos.X
+        startY = wPos.Y - gPos.Y
+        LowGfx.fpsHudWrap.AnchorPoint = Vector2.new(0, 0)
+        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(startX, startY)
+    end
+    track(LowGfx.fpsHudWrap.InputBegan:Connect(beginHudDrag))
+    track(LowGfx.fpsHud.InputBegan:Connect(beginHudDrag))
+    track(UserInputService.InputChanged:Connect(function(i)
+        if not dragging then return end
+        if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+        if i.UserInputType == Enum.UserInputType.Touch and i ~= dragInput then return end
+        local dx = i.Position.X - dragStart.X
+        local dy = i.Position.Y - dragStart.Y
+        local screen = gui.AbsoluteSize
+        local bSize = LowGfx.fpsHudWrap.AbsoluteSize
+        local nx = startX + dx
+        local ny = startY + dy
+        if screen.X > 0 and screen.Y > 0 then
+            nx = math.clamp(nx, 2, math.max(2, screen.X - bSize.X - 2))
+            ny = math.clamp(ny, 2, math.max(2, screen.Y - bSize.Y - 2))
+        end
+        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(nx, ny)
+    end))
+    track(UserInputService.InputEnded:Connect(function(i)
+        if not dragging then return end
+        if i == dragInput or (dragInput and dragInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
+            dragging = false
+            dragInput = nil
+        end
+    end))
+    track(LowGfx.fpsHudToggle.Activated:Connect(function()
+        LowGfx.fpsHudCompact = not LowGfx.fpsHudCompact
+        LowGfx.lastHudTxt = nil
+        pcall(function()
+            local fc = State.fps >= 45 and LowGfx.GREEN or (State.fps >= 25 and LowGfx.YELLOW or LowGfx.RED)
+            local curR = LowGfx.lastRam or 0
+            local k = State.level
+            local th = State.levels[k]
+            local rc = curR >= th and LowGfx.RED or LowGfx.GREEN
+            local pg = currentPing()
+            local pc = pg < 100 and LowGfx.GREEN or (pg < 200 and LowGfx.YELLOW or LowGfx.RED)
+            LowGfx.fpsHud.Text = LowGfx.fpsHudCompact
+                and ("%s FPS | %s"):format(col(fc, ("%.0f"):format(State.fps)), col(pc, ("%d ms"):format(pg)))
+                or ("FPS: %s | RAM(%s): %s | PING: %s"):format(col(fc, ("%.0f"):format(State.fps)), k, col(rc, ("%d MB"):format(curR)), col(pc, ("%d ms"):format(pg)))
+            LowGfx.fpsHudToggle.Text = LowGfx.fpsHudCompact and "<>" or "><"
+        end)
+    end))
+end
 
 fit = function()
     local screen = gui.AbsoluteSize
@@ -4726,6 +4826,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
     local savedFlash = tick() < State.saveStatusUntil
 
+    if LowGfx.fpsHudWrap then
+        LowGfx.fpsHudWrap.Visible = State.uiHidden
+    end
     if LowGfx.fpsHud then
         LowGfx.fpsHud.Visible = State.uiHidden
         if State.uiHidden then
@@ -4733,8 +4836,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local rc = r >= th and LowGfx.RED or LowGfx.GREEN
             local pg = currentPing()
             local pc = pg < 100 and LowGfx.GREEN or (pg < 200 and LowGfx.YELLOW or LowGfx.RED)
-            LowGfx.fpsHud.Text = ("FPS: %s | RAM(%s): %s | PING: %s"):format(
-                col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d MB"):format(r)), col(pc, ("%d ms"):format(pg)))
+            LowGfx.fpsHud.Text = LowGfx.fpsHudCompact
+                and ("%s FPS | %s"):format(col(fc, ("%.0f"):format(State.fps)), col(pc, ("%d ms"):format(pg)))
+                or ("FPS: %s | RAM(%s): %s | PING: %s"):format(
+                    col(fc, ("%.0f"):format(State.fps)), key, col(rc, ("%d MB"):format(r)), col(pc, ("%d ms"):format(pg)))
+            if LowGfx.fpsHudToggle then LowGfx.fpsHudToggle.Text = LowGfx.fpsHudCompact and "<>" or "><" end
         end
     end
 
