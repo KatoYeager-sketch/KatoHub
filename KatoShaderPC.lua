@@ -1029,7 +1029,7 @@ local function applyAll(fromUserAction)
         if duskFactor > 0.05 then
             ambFloor = ambFloor:Lerp(Color3.fromRGB(108, 102, 124), math.clamp(duskFactor * 0.75, 0, 0.85))
         end
-        local isGameDark = (o.Ambient and ((o.Ambient.R + o.Ambient.G + o.Ambient.B) / 3 < 0.22))
+        local isGameDark = (aiSubmerged <= 0.5) and (o.Ambient and ((o.Ambient.R + o.Ambient.G + o.Ambient.B) / 3 < 0.22))
         local transAmbFloor = isGameDark
             and Color3.fromRGB(18, 22, 30):Lerp(Color3.fromRGB(12, 16, 26), nightFactor)
             or Color3.fromRGB(96, 104, 120):Lerp(Color3.fromRGB(108, 102, 122), duskFactor):Lerp(Color3.fromRGB(48, 62, 98), nightFactor)
@@ -1660,16 +1660,16 @@ local function applyAll(fromUserAction)
     end
     if Fx.atm and (not State.safeSky) and (f.atmo or allowSkyEdit or aiSubmerged > 0.5) then
         if aiSubmerged > 0.5 then
-            put(Fx.atm, "Density", 0.62)
-            put(Fx.atm, "Offset", 0)
-            put(Fx.atm, "Haze", 2.6)
+            put(Fx.atm, "Density", 0.22)
+            put(Fx.atm, "Offset", 0.15)
+            put(Fx.atm, "Haze", 0.65)
             put(Fx.atm, "Glare", 0)
-            put(Fx.atm, "Color", Color3.fromRGB(46, 134, 182))
-            put(Fx.atm, "Decay", Color3.fromRGB(24, 78, 124))
-            put(Lighting, "FogColor", Color3.fromRGB(46, 134, 182))
-            put(Lighting, "FogStart", 12)
-            put(Lighting, "FogEnd", 160)
-            if Fx.cc then Fx.cc.TintColor = Fx.cc.TintColor:Lerp(Color3.fromRGB(168, 226, 248), 0.42) end
+            put(Fx.atm, "Color", Color3.fromRGB(92, 184, 224))
+            put(Fx.atm, "Decay", Color3.fromRGB(58, 138, 182))
+            put(Lighting, "FogColor", Color3.fromRGB(88, 178, 218))
+            put(Lighting, "FogStart", 45)
+            put(Lighting, "FogEnd", 420)
+            if Fx.cc then Fx.cc.TintColor = Fx.cc.TintColor:Lerp(Color3.fromRGB(188, 232, 250), 0.28) end
         elseif f.atmo then
             local atmOff = math.clamp(0.18 - math.min(cfg.atmDensity, 1.0) * 0.14, 0.02, 0.18)
             if p.autoFog then
