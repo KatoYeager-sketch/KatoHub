@@ -8356,4 +8356,4 @@ if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
 if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
 setEnabled(State.desiredEnabled)
 if State.enabled and Fx.enforceAllShadows then pcall(Fx.enforceAllShadows, true) end
-pcall(refreshUI
+pcall(refreshUI)
