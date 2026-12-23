@@ -2550,18 +2550,28 @@ end
 function Fx.enforceAllShadows(force)
     if not State.enabled or not alive then return end
     pcall(rawSet, Lighting, "GlobalShadows", true)
-    if Fx.fixCharacterShadows then pcall(Fx.fixCharacterShadows) end
+    local nowT = os.clock()
+    if Fx.fixCharacterShadows and (force or (nowT - (Fx.lastCharShadowT or 0)) >= 10) then
+        Fx.lastCharShadowT = nowT
+        pcall(Fx.fixCharacterShadows)
+    end
     if not Fx.shadowDescConn then
         Fx.shadowDescConn = track(workspace.DescendantAdded:Connect(function(inst)
-            if State.enabled and alive then maybeEnablePartShadow(inst) end
+            if State.enabled and alive and inst:IsA("BasePart") and not inst.CastShadow then
+                maybeEnablePartShadow(inst)
+            end
         end))
     end
     local cam = workspace.CurrentCamera
     local camPos = cam and cam.CFrame.Position
     if not camPos then return end
-    if (not force) and Fx.lastShadowCamPos and (camPos - Fx.lastShadowCamPos).Magnitude < 90 then return end
+    if (not force) then
+        if (nowT - (Fx.lastShadowSweepT or 0)) < 18 then return end
+        if Fx.lastShadowCamPos and (camPos - Fx.lastShadowCamPos).Magnitude < 140 then return end
+    end
     if Fx.shadowSweeping then return end
     Fx.shadowSweeping = true
+    Fx.lastShadowSweepT = nowT
     Fx.lastShadowCamPos = camPos
     task.spawn(function()
         local checked = 0
@@ -2569,14 +2579,17 @@ function Fx.enforceAllShadows(force)
         if okList and list then
             for _, inst in ipairs(list) do
                 if not alive or not State.enabled then break end
-                if inst:IsA("BasePart") and not inst.CastShadow then
-                    local okPos, pos = pcall(rawGet, inst, "Position")
-                    if okPos and pos and (pos - camPos).Magnitude <= 900 then
-                        maybeEnablePartShadow(inst)
+                if inst:IsA("BasePart") and not inst.CastShadow and inst.Transparency < 0.90 then
+                    local okSz, sz = pcall(rawGet, inst, "Size")
+                    if okSz and sz and sz.Magnitude >= 0.35 then
+                        local okPos, pos = pcall(rawGet, inst, "Position")
+                        if okPos and pos and (pos - camPos).Magnitude <= 900 then
+                            maybeEnablePartShadow(inst)
+                        end
                     end
                 end
                 checked = checked + 1
-                if checked % 350 == 0 then task.wait() end
+                if checked % 120 == 0 then task.wait() end
             end
         end
         Fx.shadowSweeping = false
@@ -3935,6 +3948,8 @@ local function loadGraphicsSettings()
     if data.mode == "Combat" or data.mode == "Scenery" then State.mode = data.mode end
     if type(data.future) == "boolean" then State.future = data.future end
     if type(data.ultraFuture) == "boolean" then State.ultraFuture = data.ultraFuture end
+    if State.ultraFuture then State.future = false; State.safeSky = false
+    elseif State.future then State.ultraFuture = false; State.safeSky = false end
     if type(data.dlss5) == "boolean" then State.dlss5 = data.dlss5 end
     if data.dlss5Preset == "Default" or data.dlss5Preset == "Balance" or data.dlss5Preset == "Natural" or data.dlss5Preset == "Cinematic" then State.dlss5Preset = data.dlss5Preset end
     if tonumber(data.dlss5Strength) then State.dlss5Strength = math.clamp(math.floor(tonumber(data.dlss5Strength) * 100 + 0.5) / 100, 0.1, 1) end
@@ -4397,7 +4412,9 @@ local function restorePresetState()
     if b then
         State.mode = b.mode
         State.Scenery.scenery = b.scenery
-        State.future = b.future
+        State.future = b.future == true
+        State.ultraFuture = b.ultraFuture == true
+        if State.ultraFuture then State.future = false end
         State.dlss5 = b.dlss5
         State.dlss5Preset = b.dlss5Preset
         State.dlss5Strength = b.dlss5Strength
@@ -4443,6 +4460,8 @@ function Fx.actEcoReal()
         State.mode = "Scenery"
         State.Scenery.scenery = 2
         State.future = true
+        State.ultraFuture = false
+        State.safeSky = false
         State.dlss5 = true
         State.dlss5Preset = "Cinematic"
         State.dlss5Strength = 0.80
@@ -4482,6 +4501,8 @@ function Fx.actSightsee()
         State.mode = "Scenery"
         State.Scenery.scenery = 3
         State.future = true
+        State.ultraFuture = false
+        State.safeSky = false
         State.dlss5 = true
         State.dlss5Preset = "Cinematic"
         State.dlss5Strength = 1.00
@@ -4525,6 +4546,8 @@ function Fx.actEcoCombat()
         if not State.enabled then setEnabled(true) end
         State.mode = "Combat"
         State.future = true
+        State.ultraFuture = false
+        State.safeSky = false
         State.dlss5 = true
         State.dlss5Preset = "Cinematic"
         State.dlss5Strength = 0.72
@@ -6179,12 +6202,14 @@ local function applyAutoScanProfile(m, saveSnap)
     else
         State.masterIntensity = 0.88
     end
-    State.safeSky = useSafeSky
-    if not useSafeSky then
-        Fx.userTouchedAtmo = true
-        Fx.savedUserTouchedAtmo = true
-        pcall(ensureAtmosphere)
-    end
+    useSafeSky = false
+    State.safeSky = false
+    if State.ultraFuture then State.future = false
+    elseif not State.future then State.future = true end
+    pcall(rawSet, Lighting, "GlobalShadows", true)
+    Fx.userTouchedAtmo = true
+    Fx.savedUserTouchedAtmo = true
+    pcall(ensureAtmosphere)
     if useSafeSky then
         pcall(function()
             restoreObj(Lighting)
@@ -6611,7 +6636,9 @@ local function actRevertAutoScan()
     for i, t in ipairs(AutoScan.tones) do
         if t == State.autoTone then AutoScan.toneIdx = i break end
     end
-    State.future = b.future
+    State.future = b.future == true
+    State.ultraFuture = b.ultraFuture == true
+    if State.ultraFuture then State.future = false end
     AutoScan.backup = nil
     AutoScan.applied = false
     AutoScan.activeKey = nil
@@ -7452,6 +7479,8 @@ Fx.UI.applySlot = function(slotIdx)
     if s.mode == "Combat" or s.mode == "Scenery" then State.mode = s.mode end
     State.future = s.future == true
     State.ultraFuture = s.ultraFuture == true
+    if State.ultraFuture then State.future = false; State.safeSky = false
+    elseif State.future then State.ultraFuture = false; State.safeSky = false end
     State.fxGoldenHour = s.fxGoldenHour == true
     State.fxCyberNeon = s.fxCyberNeon == true
     State.fxSoftCinema = s.fxSoftCinema == true
@@ -7534,6 +7563,8 @@ Fx.UI.actPasteCfg = function()
     if s.mode == "Combat" or s.mode == "Scenery" then State.mode = s.mode end
     if type(s.future) == "boolean" then State.future = s.future end
     if type(s.ultraFuture) == "boolean" then State.ultraFuture = s.ultraFuture end
+    if State.ultraFuture then State.future = false; State.safeSky = false
+    elseif State.future then State.ultraFuture = false; State.safeSky = false end
     State.fxGoldenHour = s.fxGoldenHour == true
     State.fxCyberNeon = s.fxCyberNeon == true
     State.fxSoftCinema = s.fxSoftCinema == true
@@ -8333,11 +8364,11 @@ startMainLoop = function()
             end
             if State.enabled and State.dlss5 and State.dlss5Lighting then
                 if State.dlss5AiAuto then
-                    if tickCount % 2 == 0 then
+                    if tickCount % 5 == 0 then
                         local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
                         if okP and changed then Fx.lastAutoApply = os.clock(); pcall(applyAll, false) end
                     end
-                    if tickCount % 6 == 0 then pcall(Fx.updateLocalLightShadows); if Fx.enforceAllShadows then pcall(Fx.enforceAllShadows, false) end end
+                    if tickCount % 16 == 0 then pcall(Fx.updateLocalLightShadows); if Fx.enforceAllShadows then pcall(Fx.enforceAllShadows, false) end end
                 end
             end
             pcall(refreshStats)
