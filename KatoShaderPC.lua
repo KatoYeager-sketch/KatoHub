@@ -1019,21 +1019,29 @@ local function applyAll(fromUserAction)
                 targetAmb = targetAmb:Lerp(dAmb, 0.26 * dlss5Boost)
                 targetOutAmb = targetOutAmb:Lerp(dOut, 0.20 * dlss5Boost)
             end
-            if d5Indoor > 0 then
-                local inLift = Color3.fromRGB(142, 148, 164)
-                targetAmb = targetAmb:Lerp(inLift, math.clamp(d5Indoor * 0.62 * dlss5Boost, 0, 0.72))
-                targetOutAmb = targetOutAmb:Lerp(Color3.fromRGB(144, 150, 164), math.clamp(d5Indoor * 0.40 * dlss5Boost, 0, 0.50))
-                ambFloor = ambFloor:Lerp(Color3.fromRGB(124, 130, 146), math.clamp(d5Indoor * 0.58 * dlss5Boost, 0, 0.68))
+            if d5Indoor > 0 and (f.nightVision or State.nightBright) then
+                local inLift = Color3.fromRGB(108, 114, 128)
+                targetAmb = targetAmb:Lerp(inLift, math.clamp(d5Indoor * 0.24 * dlss5Boost, 0, 0.28))
+                targetOutAmb = targetOutAmb:Lerp(Color3.fromRGB(112, 118, 132), math.clamp(d5Indoor * 0.16 * dlss5Boost, 0, 0.20))
+                ambFloor = ambFloor:Lerp(Color3.fromRGB(72, 78, 92), math.clamp(d5Indoor * 0.25 * dlss5Boost, 0, 0.30))
             end
         end
         if duskFactor > 0.05 then
             ambFloor = ambFloor:Lerp(Color3.fromRGB(108, 102, 124), math.clamp(duskFactor * 0.75, 0, 0.85))
         end
-        local transAmbFloor = Color3.fromRGB(104, 112, 128):Lerp(Color3.fromRGB(116, 108, 128), duskFactor):Lerp(Color3.fromRGB(54, 70, 112), nightFactor)
-        local transOutFloor = Color3.fromRGB(126, 136, 152):Lerp(Color3.fromRGB(138, 130, 152), duskFactor):Lerp(Color3.fromRGB(64, 82, 128), nightFactor)
+        local isGameDark = (o.Ambient and ((o.Ambient.R + o.Ambient.G + o.Ambient.B) / 3 < 0.22))
+        local transAmbFloor = isGameDark
+            and Color3.fromRGB(18, 22, 30):Lerp(Color3.fromRGB(12, 16, 26), nightFactor)
+            or Color3.fromRGB(96, 104, 120):Lerp(Color3.fromRGB(108, 102, 122), duskFactor):Lerp(Color3.fromRGB(48, 62, 98), nightFactor)
+        local transOutFloor = isGameDark
+            and Color3.fromRGB(26, 30, 42):Lerp(Color3.fromRGB(16, 22, 36), nightFactor)
+            or Color3.fromRGB(116, 126, 142):Lerp(Color3.fromRGB(128, 122, 142), duskFactor):Lerp(Color3.fromRGB(58, 74, 114), nightFactor)
+        if isGameDark and not f.nightVision and not State.nightBright then
+            ambFloor = Color3.fromRGB(18, 22, 30)
+        end
         if o.Ambient then
             local baseAmb = floorColor(o.Ambient, transAmbFloor)
-            local effAmbMix = (d5Indoor > 0 and dlss5Boost > 0) and math.max(ambMixVal, math.clamp(d5Indoor * 0.65 * dlss5Boost, 0, 0.78)) or ambMixVal
+            local effAmbMix = (d5Indoor > 0 and (f.nightVision or State.nightBright) and dlss5Boost > 0) and math.max(ambMixVal, math.clamp(d5Indoor * 0.28 * dlss5Boost, 0, 0.34)) or ambMixVal
             local finalAmb = floorColor(baseAmb:Lerp(targetAmb, effAmbMix), ambFloor)
             if State.fxGoldenHour then
                 finalAmb = finalAmb:Lerp(Color3.fromRGB(255, 196, 126), 0.36)
@@ -1738,7 +1746,7 @@ local function applyAll(fromUserAction)
             pcall(rawSet, Lighting, "FogStart", math.max((o and tonumber(o.FogStart)) or 500, 1200))
         end
     end
-    if dlss5Boost > 0 and d5Indoor >= 0.35 then
+    if false then
         local ch = LocalPlayer and LocalPlayer.Character
         local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
         if hrp then
@@ -5384,11 +5392,11 @@ local function applyAutoScanProfile(m, saveSnap)
     local isMorningNow = (m.clock >= 4.2 and m.clock <= 9.2)
     local isSunsetNow = (m.clock >= 15.2 and m.clock <= 20.2)
     local adaptiveSatAdj = (sceneSat > 0.52 and -0.09) or (sceneSat > 0.38 and -0.04) or (sceneSat < 0.22 and 0.08) or 0.02
-    local adaptiveBriAdj = (sceneVal < 0.30 and 0.08) or (sceneVal < 0.42 and 0.03) or (sceneVal > 0.72 and -0.04) or 0.0
-    local adaptiveConAdj = (sceneVal < 0.30 and -0.02) or (sceneVal > 0.70 and 0.02) or 0.03
+    local adaptiveBriAdj = (sceneVal < 0.30 and 0.01) or (sceneVal < 0.42 and 0.01) or (sceneVal > 0.72 and -0.04) or 0.0
+    local adaptiveConAdj = (sceneVal < 0.30 and 0.02) or (sceneVal > 0.70 and 0.02) or 0.03
     if (Fx.lastSkyHitRatio or 0.5) < 0.25 and sceneVal < 0.38 then
-        tBright = tBright + 0.06
-        tCon = tCon - 0.02
+        tBright = tBright + 0.005
+        tCon = tCon + 0.015
     elseif (Fx.lastSkyHitRatio or 0.5) > 0.65 and sceneVal > 0.68 then
         tBright = tBright - 0.03
         tCon = tCon + 0.02
@@ -5436,7 +5444,7 @@ local function applyAutoScanProfile(m, saveSnap)
     State.dlss5FullReflect = false
     State.dlss5RayTrace = false
     State.aiParticles = false
-    State.aiRimLight = true
+    State.aiRimLight = false
 
     if bestKey == "action_combat" then
         bestKey = "fps"
