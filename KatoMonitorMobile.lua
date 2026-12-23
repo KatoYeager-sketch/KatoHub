@@ -4712,7 +4712,23 @@ LowGfx.fpsHudToggle = new("TextButton", {
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.fpsHudToggle)
 
 do
-    local dragging, dragInput, dragStart, startX, startY = false, nil, nil, 0, 0
+    local dragging, dragInput, dragStart, startRight, startTop = false, nil, nil, 0, 0
+    local function clampHudInScreen()
+        if not LowGfx.fpsHudWrap then return end
+        local screen = gui.AbsoluteSize
+        if screen.X <= 0 or screen.Y <= 0 then return end
+        local gPos = gui.AbsolutePosition
+        local wPos = LowGfx.fpsHudWrap.AbsolutePosition
+        local bSize = LowGfx.fpsHudWrap.AbsoluteSize
+        local rightX = (wPos.X + bSize.X) - gPos.X
+        local topY = wPos.Y - gPos.Y
+        local minR = math.min(screen.X - 4, bSize.X + 4)
+        local maxR = screen.X - 4
+        local nr = math.clamp(rightX, minR, maxR)
+        local nt = math.clamp(topY, 4, math.max(4, screen.Y - bSize.Y - 4))
+        LowGfx.fpsHudWrap.AnchorPoint = Vector2.new(1, 0)
+        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(nr, nt)
+    end
     local function beginHudDrag(i)
         if not isPointer(i.UserInputType) then return end
         dragging = true
@@ -4720,10 +4736,11 @@ do
         dragStart = i.Position
         local gPos = gui.AbsolutePosition
         local wPos = LowGfx.fpsHudWrap.AbsolutePosition
-        startX = wPos.X - gPos.X
-        startY = wPos.Y - gPos.Y
-        LowGfx.fpsHudWrap.AnchorPoint = Vector2.new(0, 0)
-        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(startX, startY)
+        local bSize = LowGfx.fpsHudWrap.AbsoluteSize
+        startRight = (wPos.X + bSize.X) - gPos.X
+        startTop = wPos.Y - gPos.Y
+        LowGfx.fpsHudWrap.AnchorPoint = Vector2.new(1, 0)
+        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(startRight, startTop)
     end
     track(LowGfx.fpsHudWrap.InputBegan:Connect(beginHudDrag))
     track(LowGfx.fpsHud.InputBegan:Connect(beginHudDrag))
@@ -4735,13 +4752,16 @@ do
         local dy = i.Position.Y - dragStart.Y
         local screen = gui.AbsoluteSize
         local bSize = LowGfx.fpsHudWrap.AbsoluteSize
-        local nx = startX + dx
-        local ny = startY + dy
+        local nr = startRight + dx
+        local nt = startTop + dy
         if screen.X > 0 and screen.Y > 0 then
-            nx = math.clamp(nx, 2, math.max(2, screen.X - bSize.X - 2))
-            ny = math.clamp(ny, 2, math.max(2, screen.Y - bSize.Y - 2))
+            local minR = math.min(screen.X - 4, bSize.X + 4)
+            local maxR = screen.X - 4
+            nr = math.clamp(nr, minR, maxR)
+            nt = math.clamp(nt, 4, math.max(4, screen.Y - bSize.Y - 4))
         end
-        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(nx, ny)
+        LowGfx.fpsHudWrap.AnchorPoint = Vector2.new(1, 0)
+        LowGfx.fpsHudWrap.Position = UDim2.fromOffset(nr, nt)
     end))
     track(UserInputService.InputEnded:Connect(function(i)
         if not dragging then return end
@@ -4766,6 +4786,10 @@ do
                 or ("FPS: %s | RAM(%s): %s | PING: %s"):format(col(fc, ("%.0f"):format(State.fps)), k, col(rc, ("%d MB"):format(curR)), col(pc, ("%d ms"):format(pg)))
             LowGfx.fpsHudToggle.Text = LowGfx.fpsHudCompact and "<>" or "><"
         end)
+        task.defer(clampHudInScreen)
+    end))
+    track(LowGfx.fpsHudWrap:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        if not dragging then pcall(clampHudInScreen) end
     end))
 end
 
