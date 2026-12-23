@@ -5,11 +5,11 @@ end
 ENV.BF_Monitor = nil
 
 local CONFIG = {
-    FPS_MODES        = { LOW = 30, SUPER = 15 },
+    FPS_MODES        = { LOW = 30, SUPER = 15, HIGH = 60, ULTRA = 120 },
     DEFAULT_FPS_MODE = "DEFAULT",
     DEFAULT_CUSTOM   = 45,
     CUSTOM_MIN       = 5,
-    CUSTOM_MAX       = 120,
+    CUSTOM_MAX       = 165,
     RESTORE_FPS      = 60,
     FPS_SAMPLE       = 0.85,
 
@@ -242,13 +242,34 @@ local function isShaderObject(inst)
 end
 
 local function setFpsCap(n)
-    if not HAS_FPSCAP or tonumber(n) == nil then return end
+    if tonumber(n) == nil then return end
     local num = math.floor(tonumber(n))
-    local fn = (typeof(setfpscap) == "function" and setfpscap) or (typeof(set_fps_cap) == "function" and set_fps_cap) or (typeof(setfps) == "function" and setfps)
-    if not fn then return end
-    if num <= 0 then pcall(fn, 0); return end
-    pcall(fn, math.clamp(num, CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX))
+    local val = (num <= 0) and 0 or math.clamp(num, CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX)
+    if typeof(setfpscap) == "function" then pcall(setfpscap, val) end
+    if typeof(set_fps_cap) == "function" then pcall(set_fps_cap, val) end
+    if typeof(setfps) == "function" then pcall(setfps, val) end
+    if typeof(setfflag) == "function" then
+        if val > 0 then
+            pcall(setfflag, "FFlagTaskSchedulerLimitTargetFpsTo2402", "False")
+            pcall(setfflag, "DFIntTaskSchedulerTargetFps", tostring(val))
+        else
+            pcall(setfflag, "DFIntTaskSchedulerTargetFps", "60")
+        end
+    end
 end
+
+task.spawn(function()
+    while alive do
+        task.wait(5)
+        if not alive then break end
+        if State.fpsMode == "HIGH" or State.fpsMode == "ULTRA" or State.fpsMode == "CUSTOM" then
+            local tgt = (State.fpsMode == "CUSTOM") and State.customFps or CONFIG.FPS_MODES[State.fpsMode]
+            if type(tgt) == "number" and tgt > 60 then
+                setFpsCap(tgt)
+            end
+        end
+    end
+end)
 
 local function targetFps()
     if State.fpsMode == "DEFAULT" then return ENV.BF_OrigFps end
@@ -4419,15 +4440,17 @@ LowGfx.fpsButtons = {}
 for i, item in ipairs({
     { "DEFAULT", "Mặc định" },
     { "LOW", "Low " .. CONFIG.FPS_MODES.LOW },
-    { "SUPER", "Super Low " .. CONFIG.FPS_MODES.SUPER },
+    { "SUPER", "Super " .. CONFIG.FPS_MODES.SUPER },
+    { "HIGH", "High " .. CONFIG.FPS_MODES.HIGH },
+    { "ULTRA", "Ultra " .. CONFIG.FPS_MODES.ULTRA },
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 318 + math.floor((i - 1) / 2) * 42, 142, 38,
+    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 3) * 97, 318 + math.floor((i - 1) / 3) * 42, 93, 38,
         function() setFpsMode(mode) end)
 end
 
-label(406, 34, "FPS tùy chỉnh (gõ số):", C.dim)
+label(406, 34, "FPS tùy chỉnh (5-165):", C.dim)
 LowGfx.fpsBox = new("TextBox", {
     Position = UDim2.fromOffset(198, 406), Size = UDim2.fromOffset(90, 34),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
