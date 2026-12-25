@@ -27,7 +27,7 @@ local CONFIG = {
         FAINT_RADIUS = 150,
         INCLUDE_PLAYERS = true,
         INCLUDE_SELF = false,
-        ENFORCE_SECONDS = 15,
+        ENFORCE_SECONDS = 30,
         STEALTH = true,
         FX_GLOW_VISIBLE = 0.45,
         HIDE_SPARKS = true,
@@ -55,6 +55,9 @@ local CoreGui          = game:GetService("CoreGui")
 if not game:IsLoaded() then game.Loaded:Wait() end
 local LocalPlayer = Players.LocalPlayer
 while not LocalPlayer do task.wait(0.2); LocalPlayer = Players.LocalPlayer end
+local _acctId = tostring((LocalPlayer and LocalPlayer.UserId) or 0)
+CONFIG.SAVE_FILE = "KatoMonitorAFK_Config_" .. _acctId .. ".json"
+local _cfgEnvKey = "BF_Monitor_SavedConfig_" .. _acctId
 
 local alive = true
 local connections = {}
@@ -89,10 +92,13 @@ local State = {
     freed = { L1 = 0, L2 = 0, L3 = 0 },
     lastClean = {},
     uiHidden = false,
+    hideMap = false,
+    ramNotify = true,
     mode = "Combat",
     modeSettings = {
         Combat = { lowGfx = false, graySky = false },
         Scenery = { lowGfx = false, graySky = false },
+        Universal = { lowGfx = false, graySky = false },
     },
     gfxLevel = "AUTO",
     fps = 0,
@@ -103,7 +109,7 @@ local State = {
     pending = 0,
     saveStatusUntil = 0,
     autoLoad = false,
-    uiScaleMain = 1,
+    uiScaleMain = 1.1,
 }
 
 local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0, autoHudBase = nil, autoHudFreed = 0 }
@@ -199,6 +205,8 @@ CONFIG.STRIP = {
 CONFIG.BOSS_NAMES = {
     "leviathan", "seabeast", "sea beast", "terror shark", "terrorshark",
     "piranha", "ship", "ghost ship", "kracken", "kraken", "boss",
+    "boar", "crab", "raid", "titan", "giant", "dragon", "guardian",
+    "champion", "elite", "awakened", "lair", "dungeon", "worldboss",
 }
 
 LowGfx.bossCache = LowGfx.bossCache or setmetatable({}, { __mode = "k" })
@@ -281,10 +289,9 @@ LowGfx.fpsRampToken = 0
 LowGfx.lastAppliedFps = nil
 local function applyFps()
     local nowC = os.clock()
-    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, nowC + 1.2)
-    LowGfx.pauseUntil = math.max(LowGfx.pauseUntil or 0, nowC + 1.0)
+    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, nowC + 0.25)
+    LowGfx.pauseUntil = math.max(LowGfx.pauseUntil or 0, nowC + 0.20)
     LowGfx.fpsRampToken = (LowGfx.fpsRampToken or 0) + 1
-    local myTok = LowGfx.fpsRampToken
     local tgt = targetFps()
     local numTgt = (type(tgt) == "number" and tgt > 0) and tgt or 60
     LowGfx.dtEma = 1 / numTgt
@@ -292,28 +299,21 @@ local function applyFps()
         if not LowGfx.fpsModified then return end
         LowGfx.fpsModified = false
         local defFps = (not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0) and 0 or ENV.BF_OrigFps
-        LowGfx.lastAppliedFps = defFps
-        setFpsCap(defFps)
+        if LowGfx.lastAppliedFps ~= defFps then
+            LowGfx.lastAppliedFps = defFps
+            setFpsCap(defFps)
+        end
         return
     end
     LowGfx.fpsModified = true
-    local prev = LowGfx.lastAppliedFps
-    if type(prev) == "number" and prev > 0 and type(tgt) == "number" and (tgt - prev) > 30 then
-        local mid = math.floor((prev + tgt) * 0.5)
-        LowGfx.lastAppliedFps = tgt
-        setFpsCap(mid)
-        task.delay(0.15, function()
-            if alive and LowGfx.fpsRampToken == myTok and State.enabled and State.fpsMode ~= "DEFAULT" then
-                setFpsCap(tgt)
-            end
-        end)
-    else
+    if LowGfx.lastAppliedFps ~= tgt then
         LowGfx.lastAppliedFps = tgt
         setFpsCap(tgt)
     end
 end
 
 local function setFpsMode(mode)
+    if not State.enabled then return end
     State.fpsMode = mode
     applyFps()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
@@ -795,7 +795,7 @@ local function setProp(obj, name, value, sc)
         return
     end
     if name == "Parent" and value == nil then
-        DetachedMods[obj] = true
+        DetachedMods[obj] = props
     end
     writeProp(obj, name, value, rec.hidden)
     rec.set = value
@@ -813,8 +813,9 @@ end
 
 local function restoreOneMod(obj, props)
     if not obj or type(props) ~= "table" then return end
+    local hmSaved = State.hideMap and LowGfx and LowGfx.HideMapSaved and LowGfx.HideMapSaved[obj]
     local pRec = props.Parent
-    if pRec then
+    if pRec and not (hmSaved and hmSaved.Parent ~= nil) then
         if pRec.orig then
             local okDir = pcall(function() obj.Parent = pRec.orig end)
             if not okDir then
@@ -824,8 +825,16 @@ local function restoreOneMod(obj, props)
         DetachedMods[obj] = nil
     end
     for name, rec in pairs(props) do
-        if name ~= "Parent" then
-            if name == "TextureID" or name == "TextureId" or name == "Material" or name == "MaterialVariant" or name == "LevelOfDetail" then
+        if name ~= "Parent" and not (hmSaved and hmSaved[name] ~= nil) then
+            if name == "TextureID" or name == "TextureId" or name == "Material" or name == "MaterialVariant"
+                or name == "ShirtTemplate" or name == "PantsTemplate" or name == "Graphic"
+                or name == "Transparency" or name == "Reflectance" or name == "CastShadow"
+                or name == "Enabled" or name == "Visible" or name == "Rate" or name == "Brightness"
+                or name == "Opacity" or name == "Size" or name == "Range" or name == "Shadows"
+                or name == "FillTransparency" or name == "OutlineTransparency"
+                or name == "TopSurface" or name == "BottomSurface"
+                or name == "FrontSurface" or name == "BackSurface"
+                or name == "LeftSurface" or name == "RightSurface" then
                 local okDirect = pcall(function() obj[name] = rec.orig end)
                 if not okDirect then writeProp(obj, name, rec.orig, rec.hidden) end
             else
@@ -1069,11 +1078,6 @@ function LowGfx.captureOrigEnv()
             if ok then snap.Terrain[prop] = v end
         end
     end
-    local rs = renderingSettings()
-    if rs then
-        local ok, v = pcall(function() return rs.MeshPartDetailLevel end)
-        if ok then snap.Rendering.MeshPartDetailLevel = v end
-    end
     local function capChild(c)
         if isShaderObject(c) then return end
         if c:IsA("PostEffect") then
@@ -1117,10 +1121,6 @@ function LowGfx.restoreOrigEnv()
             pcall(function() terrain[prop] = v end)
         end
     end
-    local rs = renderingSettings()
-    if rs and snap.Rendering.MeshPartDetailLevel ~= nil then
-        pcall(function() rs.MeshPartDetailLevel = snap.Rendering.MeshPartDetailLevel end)
-    end
     for obj, props in pairs(snap.Children) do
         if obj and obj.Parent then
             for prop, v in pairs(props) do
@@ -1130,7 +1130,7 @@ function LowGfx.restoreOrigEnv()
             end
         end
     end
-    LowGfx.OrigEnv = nil
+    if not State.graySky then LowGfx.OrigEnv = nil end
 end
 
 function LowGfx.restoreEnvModsNow()
@@ -1194,7 +1194,7 @@ end
 local function muteLightingChild(e)
     if isShaderObject(e) then return end
     if e:IsA("PostEffect") then
-        if isShaderObject(e) or isHakiEffect(e) then return end
+        if isShaderObject(e) or isHakiEffect(e) or e:IsA("DepthOfFieldEffect") or e:IsA("BlurEffect") then return end
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
@@ -1217,8 +1217,6 @@ local function muteLightingChild(e)
         setProp(e, "Density", 0)
     end
 end
-
-
 
 local Overlay3D = {
     gui = nil,
@@ -1375,7 +1373,7 @@ local function createOverlay3D()
     local card = ovNew("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(700, 310),
+        Size = UDim2.fromOffset(660, 296),
         BackgroundColor3 = Color3.fromRGB(16, 18, 26),
         BorderSizePixel = 0,
     }, bg)
@@ -1396,7 +1394,7 @@ local function createOverlay3D()
 
     local divider = ovNew("Frame", {
         Position = UDim2.new(0.54, 0, 0, 62),
-        Size = UDim2.new(0, 1, 0, 198),
+        Size = UDim2.new(0, 1, 0, 180),
         BackgroundColor3 = Color3.fromRGB(60, 68, 92),
         BorderSizePixel = 0,
     }, card)
@@ -1422,13 +1420,13 @@ local function createOverlay3D()
     Overlay3D.leftLabels.normal  = mkRow(card, 24,  180, 338, "$: 0")
     Overlay3D.leftLabels.special = mkRow(card, 24,  218, 338, "ƒ: 0")
 
-    Overlay3D.rightLabels.fps  = mkRow(card, 404, 66,  272, "FPS: 0")
-    Overlay3D.rightLabels.ping = mkRow(card, 404, 108, 272, "Ping: 0 ms")
-    Overlay3D.rightLabels.ram  = mkRow(card, 404, 150, 272, "RAM: 0 MB")
-    Overlay3D.rightLabels.mode = mkRow(card, 404, 192, 272, "Chế độ: Combat")
+    Overlay3D.rightLabels.fps  = mkRow(card, 384, 66,  252, "FPS: 0")
+    Overlay3D.rightLabels.ping = mkRow(card, 384, 104, 252, "Ping: 0 ms")
+    Overlay3D.rightLabels.ram  = mkRow(card, 384, 142, 252, "RAM: 0 MB")
+    Overlay3D.rightLabels.mode = mkRow(card, 384, 180, 252, "Chế độ: Combat")
 
     local hint = ovNew("TextLabel", {
-        Position = UDim2.new(0, 24, 1, -34),
+        Position = UDim2.new(0, 24, 1, -30),
         Size = UDim2.new(1, -48, 0, 22),
         BackgroundTransparency = 1,
         Font = Enum.Font.Gotham,
@@ -1530,7 +1528,7 @@ local function updateOverlay3DData()
     Overlay3D.rightLabels.fps.Text  = string.format('<font color="%s">FPS:</font> <b>%d</b>', subHex, fpsVal)
     Overlay3D.rightLabels.ping.Text = string.format('<font color="%s">Ping:</font> <b>%d ms</b>', subHex, pingVal)
     Overlay3D.rightLabels.ram.Text  = string.format('<font color="%s">RAM:</font> <b>%d MB</b>', subHex, ramVal)
-    Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, tostring(State.mode))
+    Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, (State.mode == "Universal" and "ALL Game" or tostring(State.mode)))
 end
 
 local function startOverlay3DLoop()
@@ -1584,9 +1582,7 @@ local FAST_PARTICLE_CLS = {
 
 local FAST_POSTFX_CLS = {
     BloomEffect = true,
-    BlurEffect = true,
     SunRaysEffect = true,
-    DepthOfFieldEffect = true,
     ColorCorrectionEffect = true,
     Highlight = true,
 }
@@ -1989,18 +1985,8 @@ end
 applyLowEnv = function()
     LowGfx.captureOrigEnv()
     setProp(Lighting, "GlobalShadows", false)
-    if type(sethiddenproperty) == "function" then setProp(Lighting, "Technology", Enum.Technology.Voxel) end
     setProp(Lighting, "EnvironmentDiffuseScale", 0)
     setProp(Lighting, "EnvironmentSpecularScale", 0)
-    if not State.graySky and not State.fullBright then
-        pcall(function()
-            if Lighting.Brightness > 0.75 then setProp(Lighting, "Brightness", 0.75) end
-            if Lighting.ExposureCompensation > -0.35 then setProp(Lighting, "ExposureCompensation", -0.35) end
-        end)
-    end
-    if State.noFog then
-        pcall(function() Lighting.FogEnd = 1000000 Lighting.FogStart = 1000000 end)
-    end
     pcall(applyLowBoostEnv)
     if State.fullBright then
         applyFullBrightProps()
@@ -2028,29 +2014,17 @@ applyLowEnv = function()
         for _, c in ipairs(terrain:GetChildren()) do
             if c:IsA("Clouds") and not State.graySky then
                 setProp(c, "Enabled", false)
+                setProp(c, "Cover", 0)
+                setProp(c, "Density", 0)
             end
         end
     end
-
-    if State.gfxLevel == "AUTO" then
-        captureOrigGfxQuality()
-        local rs = renderingSettings()
-        if rs then
-            task.spawn(function()
-                if not alive or not LowGfx.active or State.gfxLevel ~= "AUTO" then return end
-                local okQ, curQ = pcall(function() return rs.QualityLevel end)
-                if okQ and curQ ~= Enum.QualityLevel.Level01 then
-                    pcall(function() rs.QualityLevel = Enum.QualityLevel.Level01 end)
-                    task.wait()
-                end
-                if not alive or not LowGfx.active or State.gfxLevel ~= "AUTO" then return end
-                local okM, curM = pcall(function() return rs.MeshPartDetailLevel end)
-                if okM and curM ~= Enum.MeshPartDetailLevel.Level01 then
-                    setProp(rs, "MeshPartDetailLevel", Enum.MeshPartDetailLevel.Level01)
-                end
-            end)
+    for _, c in ipairs(Lighting:GetChildren()) do
+        if not isShaderObject(c) and (c:IsA("BloomEffect") or c:IsA("SunRaysEffect")) and c.Enabled then
+            setProp(c, "Enabled", false)
         end
     end
+
 end
 
 LowGfx.CharCacheV = setmetatable({}, { __mode = "k" })
@@ -2079,8 +2053,8 @@ local function charModel(inst)
 end
 
 local cachedChar = nil
-CONFIG.WATER_FX_KEYWORDS = { "splash", "foam", "ripple", "wake", "bubble", "spray", "mist", "waterfall", "surf", "droplet" }
-CONFIG.WATER_SURFACE_KEYWORDS = { "water", "sea", "ocean", "river", "lake", "pond", "pool", "wave" }
+CONFIG.WATER_FX_KEYWORDS = { "splash", "foam", "seafoam", "whitecap", "ripple", "wake", "bubble", "spray", "seaspray", "mist", "waterfall", "surf", "droplet", "current", "swell", "crest", "steam", "fog", "splashfx" }
+CONFIG.WATER_SURFACE_KEYWORDS = { "water", "sea", "ocean", "river", "lake", "pond", "pool", "wave", "tide", "bay", "harbor", "shore", "coast", "reef", "lagoon", "tsunami", "whirlpool", "deepsea" }
 
 LowGfx.nameCache = {}
 LowGfx.nameCacheN = 0
@@ -2197,20 +2171,20 @@ LowGfx.FadedOnce = setmetatable({}, { __mode = "k" })
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
         if not LowGfx.FadedOnce[inst] then
             LowGfx.FadedOnce[inst] = true
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.72))
         end
         setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.20), 4)))
-        if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
+        if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
     elseif cls == "Beam" or cls == "Trail" then
-        if inst.LightEmission >= 0.5 then setProp(inst, "LightEmission", 1) end
+        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
         if not LowGfx.FadedOnce[inst] then
             LowGfx.FadedOnce[inst] = true
-            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+            setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.72))
         end
-        if inst.Brightness > 0.25 then setProp(inst, "Brightness", 0.25) end
+        if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", inst.Opacity * 0.20)
     elseif cls == "Fire" then
@@ -2227,10 +2201,152 @@ function LowGfx.softenEffect(inst)
     end
 end
 
+function LowGfx.stripWaterSurface(inst, useStuds)
+    local targetMat = useStuds and Enum.Material.Plastic or Enum.Material.SmoothPlastic
+    if inst.Material ~= targetMat then setProp(inst, "Material", targetMat) end
+    if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+    if useStuds then
+        if inst.TopSurface ~= Enum.SurfaceType.Studs then setProp(inst, "TopSurface", Enum.SurfaceType.Studs) end
+        if inst.BottomSurface ~= Enum.SurfaceType.Studs then setProp(inst, "BottomSurface", Enum.SurfaceType.Studs) end
+        if inst.FrontSurface ~= Enum.SurfaceType.Studs then setProp(inst, "FrontSurface", Enum.SurfaceType.Studs) end
+        if inst.BackSurface ~= Enum.SurfaceType.Studs then setProp(inst, "BackSurface", Enum.SurfaceType.Studs) end
+        if inst.LeftSurface ~= Enum.SurfaceType.Studs then setProp(inst, "LeftSurface", Enum.SurfaceType.Studs) end
+        if inst.RightSurface ~= Enum.SurfaceType.Studs then setProp(inst, "RightSurface", Enum.SurfaceType.Studs) end
+    end
+    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+    if inst.CastShadow then setProp(inst, "CastShadow", false) end
+    if inst:IsA("MeshPart") and inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+    for _, ch in ipairs(inst:GetChildren()) do
+        if ch:IsA("Texture") or ch:IsA("Decal") then
+            if ch.Transparency < 1 then setProp(ch, "Transparency", 1) end
+            Done[ch] = true
+        elseif ch:IsA("SurfaceAppearance") then
+            setProp(ch, "Parent", nil)
+            Done[ch] = true
+        elseif ch:IsA("SpecialMesh") and ch.TextureId ~= "" then
+            setProp(ch, "TextureId", "")
+            Done[ch] = true
+        elseif ch:IsA("ParticleEmitter") or ch:IsA("Beam") or ch:IsA("Trail") or ch:IsA("Smoke") or ch:IsA("Fire") then
+            if ch.Enabled then setProp(ch, "Enabled", false) end
+            Done[ch] = true
+        end
+    end
+end
+
+function LowGfx.hideWaterFxPart(inst)
+    if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
+    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+    if inst.CastShadow then setProp(inst, "CastShadow", false) end
+end
+
+function LowGfx.applyCombatModePart(inst, isCharPart, isPlayerChar, isBoss, isTrans, isWaterFx, isWaterSurf)
+    if isWaterFx then
+        LowGfx.hideWaterFxPart(inst)
+        return
+    end
+    if isWaterSurf then
+        LowGfx.stripWaterSurface(inst, State.plasticSkills and true or false)
+        return
+    end
+    if State.plasticSkills then
+        LowGfx.treatAllGamePart(inst)
+        return
+    end
+    if isBoss then
+        if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
+        if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+        if inst.CastShadow then setProp(inst, "CastShadow", false) end
+        return
+    end
+    LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, false)
+    if (not isCharPart or isTrans) and inst.MaterialVariant ~= "" then
+        setProp(inst, "MaterialVariant", "")
+    end
+    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+    if inst.CastShadow then setProp(inst, "CastShadow", false) end
+    if inst:IsA("MeshPart") and inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) then
+        local _, _, vv = inst.Color:ToHSV()
+        if vv > (isTrans and 0.08 or 0.15) or inst.CanCollide then
+            setProp(inst, "TextureID", "")
+        end
+    end
+    if isTrans then LowGfx.lockPlastic(inst, true) end
+end
+
+function LowGfx.applySceneryModePart(inst, isCharPart, isPlayerChar, isBoss, isTrans, isWaterFx, isWaterSurf)
+    if not isTrans and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) and not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") and not isBoss and not isWaterSurf then
+        local nowWo = os.clock()
+        if nowWo - (LowGfx.woClock or 0) >= 2 then
+            LowGfx.woClock = nowWo
+            LowGfx.cachedWO = workspace:FindFirstChild("_WorldOrigin")
+            LowGfx.cachedLocs = LowGfx.cachedWO and LowGfx.cachedWO:FindFirstChild("Locations") or nil
+        end
+        local wo, locs = LowGfx.cachedWO, LowGfx.cachedLocs
+        local isSkillFx = inst:FindFirstAncestor("Effects") ~= nil
+            or inst:FindFirstAncestor("VFX") ~= nil
+            or inst:FindFirstAncestor("FX") ~= nil
+            or inst:FindFirstAncestor("Debris") ~= nil
+            or (not inst.CanCollide and (
+                inst.Parent == workspace
+                or (cachedChar and inst:IsDescendantOf(cachedChar) and not inst:FindFirstAncestorOfClass("Tool"))
+                or (wo and inst:IsDescendantOf(wo) and not (locs and inst:IsDescendantOf(locs)))
+            ))
+        if isSkillFx then
+            Done[inst] = true
+            Counted[inst] = true
+            State.stripped = State.stripped + 1
+            setProp(inst, "Transparency", 1, true)
+            if inst.CastShadow then setProp(inst, "CastShadow", false, true) end
+            return
+        end
+    end
+    if isWaterFx then
+        LowGfx.hideWaterFxPart(inst)
+        return
+    end
+    if isWaterSurf then
+        LowGfx.stripWaterSurface(inst, false)
+        return
+    end
+    LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, isBoss)
+    if (not isCharPart or isTrans) and inst.MaterialVariant ~= "" then
+        setProp(inst, "MaterialVariant", "")
+    end
+    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+    if inst.CastShadow then setProp(inst, "CastShadow", false) end
+    if inst:IsA("MeshPart") and inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) then
+        if not isCharPart then
+            setProp(inst, "TextureID", "")
+        else
+            local _, _, vv = inst.Color:ToHSV()
+            if vv > (isTrans and 0.08 or 0.15) or inst.CanCollide then
+                setProp(inst, "TextureID", "")
+            end
+        end
+    end
+    if isTrans then LowGfx.lockPlastic(inst, true) end
+end
+
+function LowGfx.applyUniversalModePart(inst, isWaterFx, isWaterSurf)
+    if isWaterFx then
+        LowGfx.hideWaterFxPart(inst)
+        return
+    end
+    if isWaterSurf then
+        LowGfx.stripWaterSurface(inst, true)
+        return
+    end
+    LowGfx.treatAllGamePart(inst)
+end
+
 function LowGfx.treatEffect(inst)
     local cls = inst.ClassName
     if State.mode == "Scenery" then
-        if cls == "Highlight" and isHakiEffect(inst) then return end
+        if cls == "Highlight" and isHakiEffect(inst) then
+            if inst.FillTransparency < 0.9 then setProp(inst, "FillTransparency", 0.9) end
+            if inst.OutlineTransparency < 0.35 then setProp(inst, "OutlineTransparency", 0.35) end
+            return
+        end
         LowGfx.sc = true
         if cls == "ParticleEmitter" then
             pcall(LowGfx.rawSet, inst, "Rate", 0)
@@ -2263,35 +2379,17 @@ function LowGfx.treatEffect(inst)
             pcall(hideEffect, inst)
         end
         LowGfx.sc = false
-    elseif State.plasticSkills then
-        if cls == "ParticleEmitter" then
-            pcall(LowGfx.rawSet, inst, "Rate", math.max(2, math.min(math.floor(inst.Rate * 0.30), 8)))
-            local lt = inst.Lifetime
-            if lt and lt.Max > 0.25 then
-                pcall(LowGfx.rawSet, inst, "Lifetime", NumberRange.new(math.min(lt.Min * 0.50, 0.35), math.min(lt.Max * 0.50, 0.70)))
-            end
-            if inst.Brightness > 0.45 then pcall(LowGfx.rawSet, inst, "Brightness", 0.45) end
-        elseif cls == "Beam" or cls == "Trail" then
-            if inst.Brightness > 0.50 then pcall(LowGfx.rawSet, inst, "Brightness", 0.50) end
-        elseif cls == "Smoke" then
-            setProp(inst, "Opacity", inst.Opacity * 0.20)
-        elseif cls == "Fire" then
-            setProp(inst, "Heat", 0)
-            setProp(inst, "Size", math.max(0.5, inst.Size * 0.25))
-        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sparkles" then
-            setProp(inst, "Enabled", false)
-        elseif cls == "Highlight" then
-            if not isHakiEffect(inst) then setProp(inst, "Enabled", false) end
-        elseif cls == "Explosion" then
-            setProp(inst, "Visible", false)
-        else
-            hideEffect(inst)
-        end
-    elseif State.mode == "Combat" then
-        LowGfx.softenEffect(inst)
+        return
+    end
+    if State.mode == "Universal" then
+        LowGfx.applyAllGameEffect(inst)
+        return
+    end
+    -- Combat (cleanly decoupled from Scenery & ALL Game)
+    if State.plasticSkills then
+        LowGfx.applyAllGameEffect(inst)
     else
-        LowGfx.sc = false
-        pcall(hideEffect, inst)
+        LowGfx.softenEffect(inst)
     end
 end
 
@@ -2332,18 +2430,19 @@ function LowGfx.clearPlasticLocks()
     LowGfx.PlasticLocks = setmetatable({}, { __mode = "k" })
 end
 function LowGfx.lockPlastic(inst, forceLock)
+    if State.mode == "Universal" and not forceLock then return end
     if not forceLock and not State.plasticSkills and not LowGfx.GLOW_MATERIALS[inst.Material] then return end
     if LowGfx.PlasticLocks[inst] then return end
     local cm = charModel(inst)
     if cm and not State.plasticSkills and not forceLock then return end
     if not forceLock and not State.plasticSkills then return end
-    if #LowGfx.plasticConns >= 10 then
+    if #LowGfx.plasticConns >= 120 then
         local aliveC = {}
         for _, conn in ipairs(LowGfx.plasticConns) do
             if conn and conn.Connected then aliveC[#aliveC + 1] = conn end
         end
         LowGfx.plasticConns = aliveC
-        if #LowGfx.plasticConns >= 10 then return end
+        if #LowGfx.plasticConns >= 120 then return end
     end
     LowGfx.PlasticLocks[inst] = true
     local okSig, sig = pcall(inst.GetPropertyChangedSignal, inst, "Material")
@@ -2374,34 +2473,29 @@ LowGfx.NeonKept = setmetatable({}, { __mode = "k" })
 
 function LowGfx.plasticize(inst, mat, sc)
     local curMat = inst.Material
+    local isGlow = (curMat == Enum.Material.Neon or curMat == Enum.Material.ForceField or curMat == Enum.Material.Glass)
+    if isGlow then
+        if curMat ~= mat then setProp(inst, "Material", mat, sc) end
+        if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "", sc) end
+        if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0, sc) end
+        if inst.CastShadow then setProp(inst, "CastShadow", false, sc) end
+        LowGfx.lockPlastic(inst, true)
+        return
+    end
     if not inst.CanCollide and not State.plasticSkills and not LowGfx.isTransformPart(inst) and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) then
-        if curMat == Enum.Material.ForceField or curMat == Enum.Material.Glass or inst.Transparency >= 0.75 then
-            return
-        end
-        local _, _, vv = inst.Color:ToHSV()
-        if vv <= 0.15 and curMat == Enum.Material.Neon then
+        if inst.Transparency >= 0.92 then
             return
         end
     elseif State.plasticSkills and inst.Transparency >= 0.9 and not LowGfx.isTransformPart(inst) then
         return
     end
-    local wasGlow = LowGfx.GLOW_MATERIALS[curMat]
-    if wasGlow and not State.plasticSkills then
-        local sz = inst.Size
-        if math.max(sz.X, sz.Y, sz.Z) > CONFIG.LOW.NEON_PLASTIC_MAX then
-            LowGfx.NeonKept[inst] = true
-            return
-        end
-    end
     if curMat ~= mat then setProp(inst, "Material", mat, sc) end
-    if wasGlow or State.plasticSkills then
-        if State.plasticSkills then
-            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0, sc) end
-            if inst.CastShadow then setProp(inst, "CastShadow", false, sc) end
-            LowGfx.lockPlastic(inst, true)
-        elseif not inst.CanCollide then
-            LowGfx.lockPlastic(inst)
-        end
+    if State.plasticSkills then
+        if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0, sc) end
+        if inst.CastShadow then setProp(inst, "CastShadow", false, sc) end
+        LowGfx.lockPlastic(inst, true)
+    elseif not inst.CanCollide then
+        LowGfx.lockPlastic(inst)
     end
 end
 
@@ -2409,12 +2503,20 @@ function LowGfx.isFxPart(p)
     return p ~= nil and p:IsA("BasePart") and not p.CanCollide and p.Transparency >= 0.9 and not charModel(p)
 end
 
-LowGfx.SKILL_FX_KEYWORDS = { "slash", "hitbox", "aura", "wave", "ring", "beam", "orb", "bolt", "explosion", "smoke", "fire", "spark", "trail", "vfx", "fx" }
+LowGfx.SKILL_FX_KEYWORDS = {
+    "slash", "hitbox", "aura", "wave", "ring", "beam", "orb", "bolt", "explosion",
+    "smoke", "fire", "spark", "trail", "vfx", "fx", "poison", "toxic", "venom",
+    "acid", "puddle", "shrine", "portal", "rift", "magnet", "electric", "lightning",
+    "thunder", "frost", "flame", "lava", "magma", "breath", "blast", "projectile",
+    "laser", "meteor", "shard", "shards", "burst", "impact", "glow", "debris", "dust",
+}
 
 LowGfx.TRANSFORM_KEYWORDS = {
-    "dragon", "kitsune", "leopard", "buddha", "yeti", "gas", "venom", "phoenix",
-    "trex", "t-rex", "mammoth", "dough", "falcon", "eagle", "tiger", "creation",
-    "transform", "morph", "beast", "form", "tail", "wing", "horn", "claw",
+    "dragon", "northern", "eastern", "western", "kitsune", "leopard", "buddha", "yeti",
+    "gas", "venom", "phoenix", "magnet", "mech", "mecha", "robot", "trex", "t-rex",
+    "mammoth", "dough", "falcon", "eagle", "tiger", "creation", "transform", "morph",
+    "beast", "form", "golem", "titan", "demon", "angel", "avatar", "spirit", "wolf",
+    "bear", "shark", "crab", "boar", "hydra", "tail", "wing", "horn", "claw",
     "jaw", "snout", "mane", "body", "torso", "head", "arm", "leg", "hand",
     "foot", "neck", "spine", "upper", "lower", "scale", "fur", "shell", "fin",
 }
@@ -2486,6 +2588,10 @@ local function reduce(inst)
         return
     end
     if cls == "Accessory" then
+        if State.mode == "Universal" then
+            Done[inst] = true
+            return
+        end
         local lc = LocalPlayer.Character
         if (lc and inst:IsDescendantOf(lc)) or (cachedChar and inst:IsDescendantOf(cachedChar)) then
             Done[inst] = true
@@ -2504,6 +2610,10 @@ local function reduce(inst)
         return
     end
     if cls == "Shirt" or cls == "Pants" or cls == "ShirtGraphic" then
+        if State.mode == "Universal" or State.mode == "Scenery" then
+            Done[inst] = true
+            return
+        end
         local m = charModel(inst)
         if m and not Players:GetPlayerFromCharacter(m) then
             Done[inst] = true
@@ -2516,11 +2626,20 @@ local function reduce(inst)
             Done[inst] = true
             return
         end
-        if State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
+        if State.mode == "Combat" and State.plasticSkills and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not LowGfx.isTransformPart(inst.Parent) then
             Done[inst] = true
             return
         end
         if skipObject(inst) then return end
+        if (cls == "Decal" or cls == "Texture") and inst.Parent and inst.Parent:IsA("BasePart") and nameHasKeyword(inst.Parent.Name, CONFIG.WATER_SURFACE_KEYWORDS) then
+            Done[inst] = true
+            setProp(inst, "Transparency", 1)
+            return
+        end
+        if State.mode == "Universal" and (cls == "Decal" or cls == "Texture") and LowGfx.isAllGameInteractive(inst) then
+            Done[inst] = true
+            return
+        end
         if not Done[inst] then
             Done[inst] = true
             State.stripped = State.stripped + 1
@@ -2535,66 +2654,14 @@ local function reduce(inst)
         local isPlayerChar = cm ~= nil and Players:GetPlayerFromCharacter(cm) ~= nil
         local isBoss = (not isPlayerChar) and isSpecialBossObject(inst) or false
         local isTrans = LowGfx.isTransformPart(inst, cm)
-        if State.mode == "Scenery" and not isTrans and not nameHasKeyword(inst.Name, LowGfx.TRANSFORM_KEYWORDS) and not isSelfBodyPart(inst) and not inst:FindFirstAncestorOfClass("Accessory") and not isBoss and not nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) then
-            local nowWo = os.clock()
-            if nowWo - (LowGfx.woClock or 0) >= 2 then
-                LowGfx.woClock = nowWo
-                LowGfx.cachedWO = workspace:FindFirstChild("_WorldOrigin")
-                LowGfx.cachedLocs = LowGfx.cachedWO and LowGfx.cachedWO:FindFirstChild("Locations") or nil
-            end
-            local wo, locs = LowGfx.cachedWO, LowGfx.cachedLocs
-            local isSkillFx = inst:FindFirstAncestor("Effects") ~= nil
-                or inst:FindFirstAncestor("VFX") ~= nil
-                or inst:FindFirstAncestor("FX") ~= nil
-                or inst:FindFirstAncestor("Debris") ~= nil
-                or (not inst.CanCollide and (
-                    inst.Parent == workspace
-                    or (cachedChar and inst:IsDescendantOf(cachedChar) and not inst:FindFirstAncestorOfClass("Tool"))
-                    or (wo and inst:IsDescendantOf(wo) and not (locs and inst:IsDescendantOf(locs)))
-                ))
-            if isSkillFx then
-                Done[inst] = true
-                Counted[inst] = true
-                State.stripped = State.stripped + 1
-                setProp(inst, "Transparency", 1, true)
-                if inst.CastShadow then setProp(inst, "CastShadow", false, true) end
-                return
-            end
-        end
         local isWaterFx = (not isCharPart) and (not isTrans) and (not inst.CanCollide) and nameHasKeyword(inst.Name, CONFIG.WATER_FX_KEYWORDS)
         local isWaterSurf = (not isCharPart) and nameHasKeyword(inst.Name, CONFIG.WATER_SURFACE_KEYWORDS) or false
-        if isWaterFx then
-            if inst.Transparency < 1 then setProp(inst, "Transparency", 1) end
-            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
-            if inst.CastShadow then setProp(inst, "CastShadow", false) end
-        elseif isWaterSurf then
-            if inst.Material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
-            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
-            if inst.CastShadow then setProp(inst, "CastShadow", false) end
-        elseif isBoss and State.mode ~= "Scenery" and not State.plasticSkills then
-            if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
-            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
-            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+        if State.mode == "Scenery" then
+            LowGfx.applySceneryModePart(inst, isCharPart, isPlayerChar, isBoss, isTrans, isWaterFx, isWaterSurf)
+        elseif State.mode == "Universal" then
+            LowGfx.applyUniversalModePart(inst, isWaterFx, isWaterSurf)
         else
-            LowGfx.plasticize(inst, Enum.Material.SmoothPlastic, isBoss)
-            if not isCharPart or isTrans then
-                if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
-            end
-            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
-            if inst.CastShadow then setProp(inst, "CastShadow", false) end
-            if inst:IsA("MeshPart") then
-                if inst.TextureID ~= "" and (not isPlayerChar or not isSelfBodyPart(inst)) and (not State.plasticSkills or inst.CanCollide or isTrans) then
-                    local _, _, vv = inst.Color:ToHSV()
-                    if vv > (isTrans and 0.08 or 0.15) or inst.CanCollide then
-                        setProp(inst, "TextureID", "")
-                    end
-                end
-                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
-                    setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance)
-                end
-            end
-            if isTrans then LowGfx.lockPlastic(inst, true) end
-
+            LowGfx.applyCombatModePart(inst, isCharPart, isPlayerChar, isBoss, isTrans, isWaterFx, isWaterSurf)
         end
         if not Counted[inst] then
             Counted[inst] = true
@@ -2609,12 +2676,6 @@ local function reduce(inst)
                 end
             end)
         end
-    elseif State.mode == "Scenery" and inst:IsA("Model") then
-        pcall(function()
-            if inst.LevelOfDetail ~= Enum.ModelLevelOfDetail.StreamingMesh then
-                setProp(inst, "LevelOfDetail", Enum.ModelLevelOfDetail.StreamingMesh, true)
-            end
-        end)
     end
 end
 
@@ -2699,25 +2760,347 @@ function LowGfx.stepRetreat(deadline, limit)
     end
 end
 
+function LowGfx.isAllGameInteractive(inst)
+    if not inst then return false end
+    local p = inst:IsA("BasePart") and inst or inst.Parent
+    if not p or not p:IsA("BasePart") then return false end
+    return p:FindFirstChildOfClass("ProximityPrompt") ~= nil
+        or p:FindFirstChildOfClass("ClickDetector") ~= nil
+        or p:FindFirstChildOfClass("Dialog") ~= nil
+        or p:FindFirstChildOfClass("BillboardGui") ~= nil
+        or p:FindFirstChildOfClass("SurfaceGui") ~= nil
+        or p:IsA("Seat")
+        or p:IsA("VehicleSeat")
+end
+
+LowGfx.ALL_GAME_HAZARD_KW = {
+    "disaster", "tornado", "twister", "meteor", "asteroid", "volcano", "lava", "magma",
+    "tsunami", "flood", "wave", "lightning", "thunder", "storm", "blizzard", "sandstorm",
+    "earthquake", "quake", "fire", "inferno", "acid", "toxic", "poison", "virus", "gas",
+    "smoke", "explosion", "blast", "bomb", "nuke", "laser", "beam", "warning", "warn",
+    "danger", "alert", "hazard", "telegraph", "indicator", "zone", "marker", "hitbox",
+    "attack", "skill", "boss", "strike", "shock", "debris", "ice", "frost", "snow", "hail",
+    "wind", "gust", "geyser", "eruption", "spark", "flare", "burn", "shark", "boar", "crab",
+}
+
+function LowGfx.isAllGameHazard(inst)
+    if not inst then return false end
+    if inst:FindFirstAncestorOfClass("Tool") then return true end
+    local cur = inst
+    for _ = 1, 4 do
+        if not cur or cur == workspace or cur == game then break end
+        if nameHasKeyword(cur.Name, LowGfx.ALL_GAME_HAZARD_KW) then return true end
+        cur = cur.Parent
+    end
+    local cm = charModel(inst)
+    if cm and Players:GetPlayerFromCharacter(cm) then return true end
+    return false
+end
+
+function LowGfx.applyAllGameEffect(inst)
+    if not inst then return end
+    local cls = inst.ClassName
+    local isHaz = LowGfx.isAllGameHazard(inst)
+    local isCombat = (State.mode == "Combat")
+    if isHaz then
+        -- Giữ nguyên trạng thái bật/tắt tự nhiên để KHÔNG bị nháy, giảm mạnh độ sáng/chói chiêu ở Combat
+        local bCap = isCombat and 0.20 or 0.65
+        local leCap = isCombat and 0.18 or 0.45
+        if cls == "ParticleEmitter" then
+            if inst.Rate > 16 then setProp(inst, "Rate", 16) end
+            if inst.Brightness > bCap then setProp(inst, "Brightness", bCap) end
+            if inst.LightEmission > leCap then setProp(inst, "LightEmission", leCap) end
+        elseif cls == "Beam" or cls == "Trail" then
+            if inst.Brightness > bCap then setProp(inst, "Brightness", bCap) end
+            if inst.LightEmission > leCap then setProp(inst, "LightEmission", leCap) end
+        elseif cls == "Smoke" then
+            if inst.Opacity > 0.7 then setProp(inst, "Opacity", 0.7) end
+        elseif cls == "Fire" then
+            if inst.Size > 12 then setProp(inst, "Size", 12) end
+        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+            if inst.Shadows then setProp(inst, "Shadows", false) end
+            local rCap = isCombat and 18 or 36
+            local lbCap = isCombat and 0.25 or 0.85
+            if inst.Range > rCap then setProp(inst, "Range", rCap) end
+            if inst.Brightness > lbCap then setProp(inst, "Brightness", lbCap) end
+        elseif cls == "Highlight" then
+            if inst.OutlineTransparency > 0.25 then setProp(inst, "OutlineTransparency", 0.25) end
+        end
+        return
+    end
+    -- Hiệu ứng trang trí thường: giảm mạnh để nhẹ máy & dịu mắt
+    if cls == "ParticleEmitter" then
+        setProp(inst, "Rate", math.clamp(inst.Rate * 0.25, 0, 4))
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
+        if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
+        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
+    elseif cls == "Beam" or cls == "Trail" then
+        setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
+        if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
+        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
+    elseif cls == "Smoke" then
+        setProp(inst, "Opacity", math.min(inst.Opacity, inst.Opacity * 0.25))
+    elseif cls == "Fire" then
+        setProp(inst, "Size", math.min(inst.Size, 1.2))
+    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+        if inst.Shadows then setProp(inst, "Shadows", false) end
+        if inst.Range > 42 then
+            if inst.Enabled then setProp(inst, "Enabled", false) end
+        else
+            if inst.Range > 18 then setProp(inst, "Range", 18) end
+            if inst.Brightness > 0.35 then setProp(inst, "Brightness", 0.35) end
+        end
+    elseif cls == "Highlight" then
+        if inst.FillTransparency < 0.88 then setProp(inst, "FillTransparency", 0.88) end
+        if inst.OutlineTransparency > 0.25 then setProp(inst, "OutlineTransparency", 0.25) end
+    else
+        hideEffect(inst)
+    end
+end
+
+LowGfx.StudsSaved = {}
+LowGfx.studsToken = 0
+function LowGfx.clearAllStuds()
+    LowGfx.studsToken = (LowGfx.studsToken or 0) + 1
+    local myTok = LowGfx.studsToken
+    local saved = LowGfx.StudsSaved
+    LowGfx.StudsSaved = {}
+    if next(saved) == nil then return end
+    task.spawn(function()
+        local n = 0
+        for obj, rec in pairs(saved) do
+            if not alive or myTok ~= LowGfx.studsToken then return end
+            if obj and obj.Parent and type(rec) == "table" then
+                for prop, val in pairs(rec) do
+                    pcall(function() obj[prop] = val end)
+                end
+            end
+            n = n + 1
+            if n % 2500 == 0 then task.wait() end
+        end
+    end)
+end
+
+function LowGfx.treatAllGamePart(inst)
+    if not inst or not inst:IsA("BasePart") then return end
+    local cm = charModel(inst)
+    local isPlr = cm and Players:GetPlayerFromCharacter(cm) ~= nil
+    if isPlr then
+        local isGlow = (inst.Material == Enum.Material.Neon or inst.Material == Enum.Material.ForceField)
+        local isTr = LowGfx.isTransformPart(inst, cm)
+        if not isGlow and not isTr then return end
+        if isSelfBodyPart(inst) and not isGlow then return end
+        if inst:FindFirstAncestorOfClass("Accessory") and not isGlow and not isTr then return end
+        if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
+        if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+        if inst.CastShadow then setProp(inst, "CastShadow", false) end
+        if LowGfx.lockPlastic then LowGfx.lockPlastic(inst, true) end
+        return
+    end
+    if inst.CastShadow then setProp(inst, "CastShadow", false) end
+    if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+    if inst.Material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
+    if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+    local sRec = LowGfx.StudsSaved[inst]
+    if not sRec then
+        sRec = {
+            TopSurface = inst.TopSurface,
+            BottomSurface = inst.BottomSurface,
+            FrontSurface = inst.FrontSurface,
+            BackSurface = inst.BackSurface,
+            LeftSurface = inst.LeftSurface,
+            RightSurface = inst.RightSurface,
+        }
+        LowGfx.StudsSaved[inst] = sRec
+    end
+    if inst.TopSurface ~= Enum.SurfaceType.Studs then setProp(inst, "TopSurface", Enum.SurfaceType.Studs) end
+    if inst.BottomSurface ~= Enum.SurfaceType.Studs then setProp(inst, "BottomSurface", Enum.SurfaceType.Studs) end
+    if inst.FrontSurface ~= Enum.SurfaceType.Studs then setProp(inst, "FrontSurface", Enum.SurfaceType.Studs) end
+    if inst.BackSurface ~= Enum.SurfaceType.Studs then setProp(inst, "BackSurface", Enum.SurfaceType.Studs) end
+    if inst.LeftSurface ~= Enum.SurfaceType.Studs then setProp(inst, "LeftSurface", Enum.SurfaceType.Studs) end
+    if inst.RightSurface ~= Enum.SurfaceType.Studs then setProp(inst, "RightSurface", Enum.SurfaceType.Studs) end
+    if inst:IsA("MeshPart") then
+        if inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
+    end
+end
+
+LowGfx.HideMapSaved = {}
+LowGfx.hideMapConn = nil
+
+function LowGfx.isPlayerOnlyDesc(inst)
+    if not inst then return false end
+    local cur = inst
+    while cur and cur ~= workspace and cur ~= game do
+        if cur:IsA("Model") and Players:GetPlayerFromCharacter(cur) then
+            return true
+        end
+        cur = cur.Parent
+    end
+    return false
+end
+
+function LowGfx.isNpcOrPlayerDesc(inst)
+    if not inst then return false end
+    local cur = inst
+    while cur and cur ~= workspace and cur ~= game do
+        if cur:IsA("Model") then
+            if Players:GetPlayerFromCharacter(cur) then return true end
+            local hum = cur:FindFirstChildOfClass("Humanoid")
+            if hum and (cur:FindFirstChild("HumanoidRootPart") or cur:FindFirstChild("Head") or cur:FindFirstChild("UpperTorso") or cur:FindFirstChild("Torso")) then
+                return true
+            end
+        end
+        cur = cur.Parent
+    end
+    return false
+end
+
+local function hideMapSave(obj, prop, val)
+    local rec = LowGfx.HideMapSaved[obj]
+    if not rec then
+        rec = {}
+        LowGfx.HideMapSaved[obj] = rec
+    end
+    if rec[prop] == nil then
+        local ok, cur = pcall(function() return obj[prop] end)
+        if ok then rec[prop] = cur end
+    end
+    pcall(function() obj[prop] = val end)
+end
+
+local function hideMapApplyOne(inst)
+    if not inst or not State.hideMap or not State.enabled or not alive then return end
+    if inst:IsA("Camera") or (workspace.CurrentCamera and inst:IsDescendantOf(workspace.CurrentCamera)) then return end
+    if isShaderObject(inst) or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then return end
+    if inst:IsA("Terrain") then
+        if inst.WaterTransparency < 1 then hideMapSave(inst, "WaterTransparency", 1) end
+        if inst.WaterReflectance ~= 0 then hideMapSave(inst, "WaterReflectance", 0) end
+        if inst.WaterWaveSize ~= 0 then hideMapSave(inst, "WaterWaveSize", 0) end
+        if inst.WaterWaveSpeed ~= 0 then hideMapSave(inst, "WaterWaveSpeed", 0) end
+        pcall(function()
+            if inst.Decoration then hideMapSave(inst, "Decoration", false) end
+        end)
+        return
+    end
+    if inst:IsA("Model") then
+        -- Không ép Model.LevelOfDetail = Disabled để tránh giữ bóng/lưới LOD xa bị dính lại
+        return
+    end
+    if LowGfx.isPlayerOnlyDesc(inst) then return end
+    if inst:IsA("BasePart") then
+        if inst.LocalTransparencyModifier < 1 then hideMapSave(inst, "LocalTransparencyModifier", 1) end
+        if inst.Transparency < 1 then hideMapSave(inst, "Transparency", 1) end
+        if inst.CastShadow then hideMapSave(inst, "CastShadow", false) end
+        if inst:IsA("MeshPart") and inst.TextureID ~= "" then
+            hideMapSave(inst, "TextureID", "")
+        end
+    elseif inst:IsA("Decal") or inst:IsA("Texture") then
+        if inst.Transparency < 1 then hideMapSave(inst, "Transparency", 1) end
+    elseif inst:IsA("SurfaceAppearance") then
+        if inst.Parent then hideMapSave(inst, "Parent", nil) end
+    elseif inst:IsA("FileMesh") then
+        if inst.TextureId ~= "" then hideMapSave(inst, "TextureId", "") end
+    elseif inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Highlight") or inst:IsA("Sparkles") or inst:IsA("SurfaceGui") then
+        if inst.Enabled then hideMapSave(inst, "Enabled", false) end
+    elseif inst:IsA("SelectionBox") then
+        if inst.Visible then hideMapSave(inst, "Visible", false) end
+    end
+end
+
+LowGfx.hideMapToken = 0
+function LowGfx.setHideMap(on)
+    LowGfx.hideMapToken = (LowGfx.hideMapToken or 0) + 1
+    local myTok = LowGfx.hideMapToken
+    State.hideMap = on and true or false
+    if LowGfx.hideMapConn then
+        pcall(function() LowGfx.hideMapConn:Disconnect() end)
+        LowGfx.hideMapConn = nil
+    end
+    if State.hideMap then
+        if not State.enabled then return end
+        local function sweepHideMap()
+            local list = workspace:GetDescendants()
+            for i = 1, #list do
+                if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return false end
+                hideMapApplyOne(list[i])
+                if i % 4000 == 0 then task.wait() end
+            end
+            return true
+        end
+        task.spawn(function()
+            while alive and State.hideMap and State.enabled and myTok == LowGfx.hideMapToken do
+                if not sweepHideMap() then break end
+                task.wait(2.0)
+            end
+        end)
+        LowGfx.hideMapConn = workspace.DescendantAdded:Connect(function(inst)
+            if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return end
+            hideMapApplyOne(inst)
+        end)
+    else
+        local saved = LowGfx.HideMapSaved
+        LowGfx.HideMapSaved = {}
+        task.spawn(function()
+            local n = 0
+            for obj, props in pairs(saved) do
+                if not alive or State.hideMap or myTok ~= LowGfx.hideMapToken then break end
+                if obj and type(props) == "table" then
+                    if props.Parent ~= nil then
+                        pcall(function() obj.Parent = props.Parent end)
+                    end
+                    for prop, val in pairs(props) do
+                        if prop ~= "Parent" then
+                            pcall(function() obj[prop] = val end)
+                        end
+                    end
+                end
+                n = n + 1
+                if n % 600 == 0 then task.wait() end
+            end
+            if alive and not State.hideMap and myTok == LowGfx.hideMapToken then
+                for _, inst in ipairs(workspace:GetDescendants()) do
+                    if inst:IsA("BasePart") and inst.LocalTransparencyModifier > 0 and not LowGfx.isPlayerOnlyDesc(inst) then
+                        pcall(function() inst.LocalTransparencyModifier = 0 end)
+                    end
+                end
+            end
+        end)
+    end
+end
+
+function LowGfx.actHideMap()
+    if not State.enabled then return end
+    LowGfx.setHideMap(not State.hideMap)
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end
+
+LowGfx.modeSwitchToken = 0
 function LowGfx.switchMode(newMode)
-    if newMode ~= "Combat" and newMode ~= "Scenery" then return end
+    if not State.enabled then return end
+    if newMode ~= "Combat" and newMode ~= "Scenery" and newMode ~= "Universal" then return end
     if newMode == State.mode then return end
+    LowGfx.modeSwitchToken = (LowGfx.modeSwitchToken or 0) + 1
+    local myTok = LowGfx.modeSwitchToken
+    local wasActive = LowGfx.active and State.enabled
     State.mode = newMode
-    for _, m in ipairs({ "Combat", "Scenery" }) do
+    for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
         State.modeSettings[m] = { lowGfx = State.lowGfx and true or false, graySky = State.graySky and true or false }
     end
-    if not (LowGfx.active and State.enabled) then return end
-    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 3)
-    if newMode == "Combat" then
-        if LowGfx.ScN > 0 then
-            LowGfx.retreat = { i = 1, n = LowGfx.ScN }
-        end
-    else
-        LowGfx.retreat = nil
-        Done = setmetatable({}, { __mode = "k" })
-        Counted = setmetatable({}, { __mode = "k" })
-        State.stripped, State.faint, State.parts = 0, 0, 0
-        sweep()
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    if wasActive then
+        task.defer(function()
+            if not alive or myTok ~= LowGfx.modeSwitchToken then return end
+            Clean.active = false
+            if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
+            stopLow(false, function()
+                if alive and State.lowGfx and State.enabled and myTok == LowGfx.modeSwitchToken then
+                    Done = setmetatable({}, { __mode = "k" })
+                    Counted = setmetatable({}, { __mode = "k" })
+                    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 3)
+                    startLow()
+                end
+            end)
+        end)
     end
 end
 
@@ -2784,7 +3167,7 @@ local function processQueue()
     local nowClk = os.clock()
     local camMoving = nowClk < (LowGfx.camMovingUntil or 0)
     cachedChar = LocalPlayer.Character
-    if nowClk - (LowGfx.cachedRootClock or 0) >= 0.25 then
+    if nowClk - (LowGfx.cachedRootClock or 0) >= 0.5 then
         LowGfx.cachedRootClock = nowClk
         local root = cachedChar and cachedChar:FindFirstChild("HumanoidRootPart")
         LowGfx.cachedRootPos = root and root.Position or nil
@@ -2992,7 +3375,7 @@ local function onAdded(inst)
                 pcall(LowGfx.rawSet, inst, "Lifetime", NumberRange.new(math.min(lt.Min * mult, 0.22), math.min(lt.Max * mult, maxLt)))
             end
             if inst.LightEmission >= 0.5 then pcall(LowGfx.rawSet, inst, "LightEmission", 1) end
-            if inst.Brightness > 0.40 then pcall(LowGfx.rawSet, inst, "Brightness", 0.40) end
+            if inst.Brightness > 0.22 then pcall(LowGfx.rawSet, inst, "Brightness", 0.22) end
             if State.plasticSkills and LowGfx.deferPlasticCheck then LowGfx.deferPlasticCheck(inst) end
         elseif cls == "Beam" or cls == "Trail" then
             local burst = LowGfx.addedBurstCount > 6
@@ -3048,7 +3431,6 @@ local function onAdded(inst)
                     local _, _, vv = inst.Color:ToHSV()
                     if vv > 0.08 then setProp(inst, "TextureID", "") end
                 end
-                if inst.RenderFidelity ~= Enum.RenderFidelity.Performance then setProp(inst, "RenderFidelity", Enum.RenderFidelity.Performance) end
             end
             LowGfx.lockPlastic(inst, true)
             LowGfx.forceProp = prevForce
@@ -3214,7 +3596,8 @@ local function startLow()
     task.spawn(runInstantPass)
 end
 
-local function stopLow(immediate)
+
+local function stopLow(immediate, onDone)
     LowGfx.runToken = (LowGfx.runToken or 0) + 1
     local tok = LowGfx.runToken
     LowGfx.active = false
@@ -3237,6 +3620,7 @@ local function stopLow(immediate)
     pcall(restoreLowBoost)
     pcall(LowGfx.restoreEnvModsNow)
     pcall(LowGfx.restoreOrigEnv)
+    if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
     if immediate then
         restoreAllMods(true)
     else
@@ -3253,10 +3637,17 @@ local function stopLow(immediate)
                 pendingList[pN] = { obj, props }
             end
         end
+        for obj, props in pairs(DetachedMods) do
+            if obj and type(props) == "table" and not Mods[obj] and not LowGfx.Restoring[obj] then
+                pN = pN + 1
+                pendingList[pN] = { obj, props }
+            end
+        end
         LowGfx.restoreQueue, LowGfx.restoreHead, LowGfx.restoreTail, LowGfx.restoring = {}, 1, 0, false
         Missing = setmetatable({}, { __mode = "k" })
         Done = setmetatable({}, { __mode = "k" })
         Counted = setmetatable({}, { __mode = "k" })
+        LowGfx.ScArr, LowGfx.ScN, LowGfx.ScSeen = {}, 0, setmetatable({}, { __mode = "k" })
         if pN > 0 then
             task.spawn(function()
                 for i = 1, pN do
@@ -3268,10 +3659,20 @@ local function stopLow(immediate)
                         LowGfx.Restoring[rec[1]] = nil
                         DetachedMods[rec[1]] = nil
                     end
-                    if i % 2000 == 0 then
+                    if i % 2500 == 0 then
                         task.wait()
                     end
                 end
+                if alive and tok == LowGfx.runToken then
+                    pcall(LowGfx.restoreEnvModsNow)
+                    pcall(LowGfx.restoreOrigEnv)
+                    pcall(restoreRobloxGfxLevel)
+                    if onDone then pcall(onDone) end
+                end
+            end)
+        elseif onDone then
+            task.defer(function()
+                if alive and tok == LowGfx.runToken then pcall(onDone) end
             end)
         end
     end
@@ -3284,11 +3685,13 @@ end
 local function setLowGfx(on)
     State.lowGfx = on and true or false
     if State.modeSettings then
-        for _, m in ipairs({ "Combat", "Scenery" }) do
+        for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
             if State.modeSettings[m] then State.modeSettings[m].lowGfx = State.lowGfx end
         end
     end
     if State.lowGfx and State.enabled then
+        Done = setmetatable({}, { __mode = "k" })
+        Counted = setmetatable({}, { __mode = "k" })
         startLow()
     else
         Clean.active = false
@@ -3300,23 +3703,65 @@ end
 LowGfx.setLowGfx = setLowGfx
 
 local function applyEnabled(on)
-    State.enabled = on and true or false
-    if State.enabled then
-        applyFps()
-        if State.lowGfx then startLow() end
-    else
+    local nextOn = on and true or false
+    if not nextOn then
+        if State.enabled then
+            LowGfx.PausedBySystem = {
+                lowGfx = State.lowGfx,
+                fullBright = State.fullBright,
+                noFog = State.noFog,
+                graySky = State.graySky,
+                hideMap = State.hideMap,
+                plasticSkills = State.plasticSkills,
+                render3D = State.render3D,
+            }
+        end
+        State.enabled = false
         applyFps()
         setRender3D(true)
         State.overSince = nil
         Clean.active = false
-        stopLow(false)
+        if DeepScan then
+            DeepScan.scanning = false
+            DeepScan.token = (DeepScan.token or 0) + 1
+        end
+        if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
+        if State.fullBright then pcall(setFullBright, false) end
+        if State.noFog then pcall(setNoFog, false) end
+        if State.graySky then pcall(setGraySky, false) end
+        if State.hideMap then pcall(LowGfx.setHideMap, false) end
+        if State.plasticSkills then State.plasticSkills = false end
+        stopLow(true)
+        pcall(restoreRobloxGfxLevel)
+        if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+        return
     end
+    State.enabled = true
+    local snap = LowGfx.PausedBySystem
+    LowGfx.PausedBySystem = nil
+    applyFps()
+    if snap then
+        if snap.graySky then pcall(setGraySky, true) end
+        if snap.fullBright then pcall(setFullBright, true) end
+        if snap.noFog then pcall(setNoFog, true) end
+        if snap.plasticSkills then State.plasticSkills = true end
+        if snap.hideMap then pcall(LowGfx.setHideMap, true) end
+        if snap.lowGfx or State.lowGfx then
+            State.lowGfx = true
+            startLow()
+        end
+        if snap.render3D == false then setRender3D(false) end
+    else
+        if State.lowGfx then startLow() end
+    end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
 local gui
 
 local function destroy()
     if not alive then return end
+    if State.hideMap then pcall(LowGfx.setHideMap, false) end
     alive = false
     if Overlay3D and Overlay3D.gui then pcall(function() Overlay3D.gui:Destroy() end) Overlay3D.gui = nil end
     LowGfx.cacheReady = false
@@ -3340,8 +3785,43 @@ end
 
 ENV.BF_Monitor = { Destroy = destroy, State = State }
 
+local function suppressSceneryDelayedFx(inst)
+    if not alive or not LowGfx.active or State.mode ~= "Scenery" or not inst or not inst.Parent then return end
+    if inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Sparkles") or inst:IsA("Explosion") then
+        pcall(function() inst.Enabled = false end)
+        if inst:IsA("ParticleEmitter") then
+            pcall(function() inst.Rate = 0 end)
+            pcall(function() inst.Transparency = NumberSequence.new(1) end)
+            pcall(function() inst:Clear() end)
+        elseif inst:IsA("Beam") or inst:IsA("Trail") then
+            pcall(function() inst.Transparency = NumberSequence.new(1) end)
+        end
+    elseif inst:IsA("Light") then
+        pcall(function() inst.Enabled = false end)
+        pcall(function() inst.Brightness = 0 end)
+    elseif inst:IsA("Highlight") then
+        pcall(function() inst.Enabled = false end)
+        pcall(function() inst.FillTransparency = 1 end)
+        pcall(function() inst.OutlineTransparency = 1 end)
+    elseif inst:IsA("BasePart") and not inst.CanCollide and not isSelfBodyPart(inst) then
+        local mat = inst.Material
+        if mat == Enum.Material.Neon or mat == Enum.Material.ForceField or mat == Enum.Material.Glass then
+            pcall(function() inst.Transparency = 1 end)
+            pcall(function() inst.Material = Enum.Material.Plastic end)
+        end
+    end
+end
+
 track(workspace.DescendantAdded:Connect(function(inst)
-    if LowGfx.active and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then onAdded(inst) end
+    if LowGfx.active and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
+        onAdded(inst)
+        if State.mode == "Scenery" then
+            suppressSceneryDelayedFx(inst)
+            task.delay(0.15, function() suppressSceneryDelayedFx(inst) end)
+            task.delay(0.55, function() suppressSceneryDelayedFx(inst) end)
+            task.delay(1.60, function() suppressSceneryDelayedFx(inst) end)
+        end
+    end
 end))
 
 local function sweepCharPlastic(ch)
@@ -3461,21 +3941,25 @@ local function queueAutoLoad(force)
     if not qot then return end
     local baseCode = nil
     if type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
-        baseCode = ('loadstring(game:HttpGet(%q, true))()'):format(CONFIG.RAW_URL)
-    elseif type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
-        baseCode = ENV.BF_Monitor_AutoLoadCode
-    elseif type(isfile) == "function" and type(readfile) == "function" then
+        local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
+        baseCode = ('loadstring(game:HttpGet(%q .. %q .. tostring(os.time()), true))()'):format(CONFIG.RAW_URL, sep .. "_t=")
+    end
+    if not baseCode and type(isfile) == "function" and type(readfile) == "function" then
         for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
+                -- Luôn đọc lại bản mới nhất từ file trên đĩa thay vì dùng code cũ lưu trong ENV
                 baseCode = ('loadstring(readfile(%q))()'):format(path)
                 break
             end
         end
     end
+    if not baseCode and type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
+        baseCode = ENV.BF_Monitor_AutoLoadCode
+    end
     if baseCode then
         ENV.BF_Monitor_AutoLoadCode = baseCode
-        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(1.5);if E._BFMonitorAutoLoadJob==game.JobId and E.BF_Monitor then return end;if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" and raw:find(%q,1,true) then return end end end;E._BFMonitorAutoLoadJob=game.JobId;for i=1,3 do local f=loadstring(E.BF_Monitor_AutoLoadCode);if f and pcall(f) then return end;task.wait(1.2) end end)'):format(baseCode, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, '"autoLoad":false')
+        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(0.8);local j=tostring(game.JobId);if E._BF_Monitor_Job==j and E.BF_Monitor then return end;E._BF_Monitor_Job=j;local fn=loadstring(%q);if fn then pcall(fn) end end)'):format(baseCode, baseCode)
         local okQ = pcall(qot, payload)
         if okQ then LowGfx.teleportQueued = true end
     end
@@ -3485,7 +3969,6 @@ pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad then
-                if saveSettings then pcall(saveSettings) end
                 queueAutoLoad(true)
             end
         elseif state == Enum.TeleportState.Failed then
@@ -3760,8 +4243,8 @@ local function makeButton(text, x, y, w, h, fn)
         BackgroundColor3 = C.btn, BorderSizePixel = 0, Font = Enum.Font.GothamSemibold, TextSize = 12.5,
         TextWrapped = true, TextColor3 = C.text, Text = text, AutoButtonColor = true,
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 9) }, b)
-    new("UIStroke", { Color = Color3.fromRGB(64, 78, 110), Thickness = 1, Transparency = 0.35 }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
+    new("UIStroke", { Color = Color3.fromRGB(82, 102, 144), Thickness = 1, Transparency = 0.22 }, b)
     onClick(b, left, fn)
     return b
 end
@@ -3775,8 +4258,8 @@ local function makeSwitch(text, x, y, w, h, fn)
         BackgroundColor3 = Color3.fromRGB(19, 24, 37), BorderSizePixel = 0,
         Text = "", AutoButtonColor = false,
     }, left)
-    new("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
-    local st = new("UIStroke", { Color = Color3.fromRGB(52, 60, 82), Thickness = 1 }, b)
+    new("UICorner", { CornerRadius = UDim.new(0, 11) }, b)
+    local st = new("UIStroke", { Color = Color3.fromRGB(68, 82, 114), Thickness = 1, Transparency = 0.18 }, b)
     local tw = (w >= 200) and 40 or 32
     local th = (w >= 200) and 20 or 18
     local ks = th - 4
@@ -3822,16 +4305,9 @@ local function setSwitch(b, isOn, labelText)
     local targetCol = on and C.on or Color3.fromRGB(68, 74, 94)
     local strokeCol = on and Color3.fromRGB(58, 178, 118) or Color3.fromRGB(52, 60, 82)
     local targetPos = on and UDim2.new(0, m.tw - m.ks - 2, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
-    local okTw = pcall(function()
-        _TweenSvc:Create(m.track, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = targetCol }):Play()
-        _TweenSvc:Create(m.knob, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = targetPos }):Play()
-        m.stroke.Color = strokeCol
-    end)
-    if not okTw then
-        m.track.BackgroundColor3 = targetCol
-        m.knob.Position = targetPos
-        m.stroke.Color = strokeCol
-    end
+    m.track.BackgroundColor3 = targetCol
+    m.knob.Position = targetPos
+    m.stroke.Color = strokeCol
 end
 
 
@@ -3842,7 +4318,65 @@ LowGfx.fpsHud = nil
 LowGfx.fpsHudWrap = nil
 LowGfx.fpsHudToggle = nil
 LowGfx.fpsHudCompact = false
-LowGfx.ramAlertHud = nil
+LowGfx.ramAlertHud = new("Frame", {
+    Name = "RamAlertToast",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -14, 1, -14),
+    Size = UDim2.fromOffset(300, 56),
+    BackgroundColor3 = Color3.fromRGB(26, 14, 18),
+    BackgroundTransparency = 0.08,
+    BorderSizePixel = 0,
+    Visible = false,
+    Active = false,
+    Selectable = false,
+    ZIndex = 100,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, LowGfx.ramAlertHud)
+new("UIStroke", { Color = Color3.fromRGB(255, 86, 86), Thickness = 1.8, Transparency = 0.1 }, LowGfx.ramAlertHud)
+LowGfx.ramAlertLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(12, 6),
+    Size = UDim2.new(1, -24, 1, -12),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    TextWrapped = true,
+    TextColor3 = Color3.fromRGB(255, 224, 224),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    Active = false,
+    Selectable = false,
+    ZIndex = 101,
+    Text = "",
+}, LowGfx.ramAlertHud)
+LowGfx.lastRamToast = 0
+LowGfx.ramToastHideAt = 0
+task.spawn(function()
+    while alive do
+        task.wait(1.0)
+        if not alive then break end
+        if LowGfx.ramAlertHud then
+            local nowT = os.clock()
+            local r = currentRam()
+            local key = State.level
+            local th = State.levels[key] or 0
+            if State.enabled and State.ramNotify and th > 0 and r >= th then
+                if LowGfx.lastRamToast == 0 or (nowT - LowGfx.lastRamToast) >= 15 then
+                    LowGfx.lastRamToast = nowT
+                    LowGfx.ramToastHideAt = nowT + 4.5
+                    if LowGfx.ramAlertLbl then
+                        LowGfx.ramAlertLbl.Text = ("⚠ CẢNH BÁO RAM (%s)\n%.0f / %d MB — Đã vượt ngưỡng\nĐANG TỰ ĐỘNG DỌN RAM..."):format(key, r, th)
+                    end
+                    LowGfx.ramAlertHud.Visible = true
+                end
+            else
+                if r < th then LowGfx.lastRamToast = 0 end
+            end
+            if LowGfx.ramAlertHud.Visible and (not State.enabled or not State.ramNotify or nowT >= (LowGfx.ramToastHideAt or 0)) then
+                LowGfx.ramAlertHud.Visible = false
+            end
+        end
+    end
+end)
 
 function LowGfx.setHidden(v)
     State.uiHidden = v and true or false
@@ -3858,8 +4392,12 @@ function LowGfx.setHidden(v)
 end
 
 function LowGfx.actToggle() applyEnabled(not State.enabled) end
-function LowGfx.actRender() setRender3D(not State.render3d) end
+function LowGfx.actRender()
+    if not State.enabled then return end
+    setRender3D(not State.render3d)
+end
 function LowGfx.actLow()
+    if not State.enabled then return end
     LowGfx.userTouched = true
     setLowGfx(not State.lowGfx)
 end
@@ -3873,6 +4411,7 @@ function LowGfx.actAutoLoad()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 function LowGfx.actGraySky()
+    if not State.enabled then return end
     setGraySky(not State.graySky)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
@@ -4094,6 +4633,7 @@ local ModeScan = {
 }
 
 function LowGfx.startModeScan()
+    if not State.enabled then return end
     ModeScan.token = ModeScan.token + 1
     local myToken = ModeScan.token
     ModeScan.scanning = true
@@ -4177,8 +4717,8 @@ function LowGfx.startModeScan()
                     ModeScan.recommended = "Scenery"
                     ModeScan.reason = "Ít chiêu thức, có chu kỳ ngày/đêm"
                 else
-                    ModeScan.recommended = "Scenery"
-                    ModeScan.reason = "Ít chiêu thức, ưu tiên giảm toàn map"
+                    ModeScan.recommended = "Universal"
+                    ModeScan.reason = "Game thường/nhiều tương tác, ưu tiên chế độ ALL Game"
                 end
                 if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
                 break
@@ -4191,7 +4731,8 @@ function LowGfx.startModeScan()
 end
 
 function LowGfx.actMode()
-    LowGfx.switchMode((State.mode == "Combat") and "Scenery" or "Combat")
+    local nextMode = (State.mode == "Combat") and "Scenery" or ((State.mode == "Scenery") and "Universal" or "Combat")
+    LowGfx.switchMode(nextMode)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
@@ -4248,6 +4789,8 @@ saveSettings = function()
         customFps = State.customFps,
         levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
         uiScaleMain = State.uiScaleMain,
+        uiScaleVer = 2,
+        ramNotify = State.ramNotify,
         mode = State.mode,
         enabled = State.enabled,
         lowGfx = State.lowGfx,
@@ -4262,7 +4805,7 @@ saveSettings = function()
     }
     local okJson, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
     if okJson and type(encoded) == "string" then
-        ENV.BF_Monitor_SavedConfig = encoded
+        ENV[_cfgEnvKey] = encoded
         if type(writefile) == "function" then
             pcall(writefile, CONFIG.SAVE_FILE, encoded)
         end
@@ -4283,8 +4826,8 @@ pcall(fit)
             end
         end
     end
-    if not raw and type(ENV.BF_Monitor_SavedConfig) == "string" then
-        raw = ENV.BF_Monitor_SavedConfig
+    if not raw and type(ENV[_cfgEnvKey]) == "string" then
+        raw = ENV[_cfgEnvKey]
     end
     if not raw then return end
 
@@ -4308,11 +4851,13 @@ pcall(fit)
     if tonumber(data.customFps) then
         State.customFps = math.clamp(math.floor(tonumber(data.customFps)), CONFIG.CUSTOM_MIN, CONFIG.CUSTOM_MAX)
     end
-    if data.mode == "Combat" or data.mode == "Scenery" then
+    if data.mode == "Combat" or data.mode == "Scenery" or data.mode == "Universal" then
         State.mode = data.mode
     end
-    if tonumber(data.uiScaleMain) then
-        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4)
+    if data.uiScaleVer == 2 and tonumber(data.uiScaleMain) then
+        State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 2.0)
+    else
+        State.uiScaleMain = 1.1
     end
     if type(data.enabled) == "boolean" then State.enabled = data.enabled end
     if type(data.lowGfx) == "boolean" then State.lowGfx = data.lowGfx end
@@ -4323,6 +4868,7 @@ pcall(fit)
     if type(data.noFog) == "boolean" then State.noFog = data.noFog end
     if data.render3dTheme == "BLACK" or data.render3dTheme == "WHITE" then State.render3dTheme = data.render3dTheme end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
+    if type(data.ramNotify) == "boolean" then State.ramNotify = data.ramNotify end
     if data.gfxLevel == "AUTO" or (type(data.gfxLevel) == "number" and data.gfxLevel >= 1 and data.gfxLevel <= 10) then
         State.gfxLevel = data.gfxLevel
     end
@@ -4352,11 +4898,12 @@ function LowGfx.actReset()
     setAllBoost(false)
     State.render3dTheme = "BLACK"
     pcall(updateOverlay3DTheme)
-    State.uiScaleMain = 1
+    State.uiScaleMain = 1.1
     State.mode = "Combat"
     State.modeSettings = {
         Combat = { lowGfx = false, graySky = false },
         Scenery = { lowGfx = false, graySky = false },
+        Universal = { lowGfx = false, graySky = false },
     }
     restoreRobloxGfxLevel()
     State.gfxLevel = "AUTO"
@@ -4385,41 +4932,58 @@ LowGfx.btnGraySky = makeSwitch("Trời xám", 0, 84, 142, 38, LowGfx.actGraySky)
 LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
 LowGfx.btnSave.BackgroundColor3 = C.save
 LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 126, 288, 38, LowGfx.actAutoLoad)
-LowGfx.btnMode = makeButton("", 0, 168, 142, 38, LowGfx.actMode)
-LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 146, 168, 142, 38, LowGfx.startModeScan)
-LowGfx.btnPlasticize = makeSwitch("Nhựa hóa chiêu thức", 0, 210, 288, 38, function()
+LowGfx.btnModeCombat = makeButton("Combat", 0, 168, 93, 36, function()
+    LowGfx.switchMode("Combat")
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnModeScenery = makeButton("Scenery", 97, 168, 93, 36, function()
+    LowGfx.switchMode("Scenery")
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnModeUniversal = makeButton("ALL Game", 194, 168, 94, 36, function()
+    LowGfx.switchMode("Universal")
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnMode = LowGfx.btnModeCombat
+LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 0, 250, 288, 36, LowGfx.startModeScan)
+LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 210, 288, 36, function()
+    if not State.enabled then return end
     State.plasticSkills = not State.plasticSkills
-    if saveSettings then pcall(saveSettings) end
-    if State.plasticSkills then
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    if State.plasticSkills and State.enabled then
         task.spawn(function()
             local list = workspace:GetDescendants()
             for i = 1, #list do
                 local inst = list[i]
                 if inst:IsA("BasePart") and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
                     local mat = inst.Material
-                    if mat ~= Enum.Material.SmoothPlastic or inst.MaterialVariant ~= "" or inst.Reflectance ~= 0 or inst.CastShadow then
-                        pcall(LowGfx.rawSet, inst, "Material", Enum.Material.SmoothPlastic)
-                        if inst.MaterialVariant ~= "" then pcall(LowGfx.rawSet, inst, "MaterialVariant", "") end
-                        if inst.Reflectance ~= 0 then pcall(LowGfx.rawSet, inst, "Reflectance", 0) end
-                        if inst.CastShadow then pcall(LowGfx.rawSet, inst, "CastShadow", false) end
-                        if mat == Enum.Material.Neon or mat == Enum.Material.ForceField or mat == Enum.Material.Glass then
-                            LowGfx.lockPlastic(inst, true)
+                    if State.mode == "Universal" or State.mode == "Combat" then
+                        LowGfx.treatAllGamePart(inst)
+                    else
+                        if mat ~= Enum.Material.SmoothPlastic or inst.MaterialVariant ~= "" or inst.Reflectance ~= 0 or inst.CastShadow then
+                            setProp(inst, "Material", Enum.Material.SmoothPlastic)
+                            if inst.MaterialVariant ~= "" then setProp(inst, "MaterialVariant", "") end
+                            if inst.Reflectance ~= 0 then setProp(inst, "Reflectance", 0) end
+                            if inst.CastShadow then setProp(inst, "CastShadow", false) end
+                            if mat == Enum.Material.Neon or mat == Enum.Material.ForceField or mat == Enum.Material.Glass then
+                                LowGfx.lockPlastic(inst, true)
+                            end
+                        end
+                        if inst:IsA("MeshPart") and not inst.CanCollide and not charModel(inst) and inst.TextureID ~= "" then
+                            setProp(inst, "TextureID", "")
                         end
                     end
-                    if inst:IsA("MeshPart") and not inst.CanCollide and not charModel(inst) and inst.TextureID ~= "" then
-                        pcall(LowGfx.rawSet, inst, "TextureID", "")
-                    end
-                elseif inst:IsA("SurfaceAppearance") and inst.Parent and inst.Parent:IsA("BasePart") and not isSelfBodyPart(inst.Parent) and not charModel(inst.Parent) then
-                    pcall(function() inst.Parent = nil end)
-                elseif inst:IsA("SpecialMesh") and inst.Parent and inst.Parent:IsA("BasePart") and not charModel(inst.Parent) and inst.TextureId ~= "" then
-                    pcall(LowGfx.rawSet, inst, "TextureId", "")
-                elseif (inst:IsA("Decal") or inst:IsA("Texture")) and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not charModel(inst.Parent) then
-                    pcall(LowGfx.rawSet, inst, "Transparency", 1)
-                elseif inst:IsA("ParticleEmitter") then
-                    pcall(LowGfx.rawSet, inst, "Rate", math.min(math.max(inst.Rate * 0.15, math.min(inst.Rate, 1)), 4))
-                    if inst.Brightness > 0.40 then pcall(LowGfx.rawSet, inst, "Brightness", 0.40) end
+                elseif State.mode ~= "Universal" and inst:IsA("SurfaceAppearance") and inst.Parent and inst.Parent:IsA("BasePart") and not isSelfBodyPart(inst.Parent) and not charModel(inst.Parent) then
+                    setProp(inst, "Parent", nil)
+                elseif State.mode ~= "Universal" and inst:IsA("SpecialMesh") and inst.Parent and inst.Parent:IsA("BasePart") and not charModel(inst.Parent) and inst.TextureId ~= "" then
+                    setProp(inst, "TextureId", "")
+                elseif State.mode ~= "Universal" and (inst:IsA("Decal") or inst:IsA("Texture")) and inst.Parent and inst.Parent:IsA("BasePart") and not inst.Parent.CanCollide and not charModel(inst.Parent) then
+                    setProp(inst, "Transparency", 1)
+                elseif State.mode ~= "Universal" and inst:IsA("ParticleEmitter") then
+                    setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.15, math.min(inst.Rate, 1)), 4))
+                    if inst.Brightness > 0.22 then setProp(inst, "Brightness", 0.22) end
                 end
-                if i % 80 == 0 then task.wait() end
+                if i % 350 == 0 then task.wait() end
             end
         end)
         if LowGfx.active and State.enabled then
@@ -4429,12 +4993,39 @@ LowGfx.btnPlasticize = makeSwitch("Nhựa hóa chiêu thức", 0, 210, 288, 38, 
         end
     else
         if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
+        if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
+        if LowGfx.active and State.enabled then
+            Done = setmetatable({}, { __mode = "k" })
+            Counted = setmetatable({}, { __mode = "k" })
+            sweep()
+        else
+            pcall(restoreAllMods, true)
+        end
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnHide = makeButton("Ẩn UI", 0, 252, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
+label(292, 20, "TỐI ƯU NÂNG CAO (TẦM NHÌN & FPS)", C.dim)
+LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 316, 142, 36, function()
+    if not State.enabled then return end
+    setFullBright(not State.fullBright)
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 316, 142, 36, function()
+    if not State.enabled then return end
+    setNoFog(not State.noFog)
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnHideMap = makeSwitch("Xóa Map (Kể cả NPC)", 0, 356, 288, 34, LowGfx.actHideMap)
+LowGfx.btnBoostToggleAll = makeButton("Bật hết (Đang TẮT)", 0, 394, 288, 36, function()
+    if not State.enabled then return end
+    local allOn = State.lowGfx and State.fullBright and State.noFog
+    setAllBoost(not allOn)
+end)
+LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
 
-label(296, 20, "CHẾ ĐỘ FPS", C.dim)
+LowGfx.btnHide = makeButton("Ẩn UI", 0, 436, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
+
+label(480, 20, "CHẾ ĐỘ FPS", C.dim)
 
 LowGfx.fpsButtons = {}
 for i, item in ipairs({
@@ -4446,13 +5037,13 @@ for i, item in ipairs({
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 3) * 97, 318 + math.floor((i - 1) / 3) * 42, 93, 38,
+    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 3) * 97, 502 + math.floor((i - 1) / 3) * 42, 93, 38,
         function() setFpsMode(mode) end)
 end
 
-label(406, 34, "FPS tùy chỉnh (5-165):", C.dim)
+label(590, 34, "FPS tùy chỉnh (5-165):", C.dim)
 LowGfx.fpsBox = new("TextBox", {
-    Position = UDim2.fromOffset(198, 406), Size = UDim2.fromOffset(90, 34),
+    Position = UDim2.fromOffset(198, 590), Size = UDim2.fromOffset(90, 34),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
@@ -4469,19 +5060,19 @@ track(LowGfx.fpsBox.FocusLost:Connect(function(enterPressed)
     LowGfx.fpsBox.Text = tostring(State.customFps)
 end))
 
-label(446, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
+label(630, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
 
 LowGfx.levelButtons = {}
 for i, key in ipairs({ "L1", "L2", "L3" }) do
     local x = (i - 1) * 97
-    LowGfx.levelButtons[key] = makeButton(key, x, 468, 94, 38, function()
+    LowGfx.levelButtons[key] = makeButton(key, x, 652, 94, 38, function()
         if State.level == key then return end
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
     end)
     local box = new("TextBox", {
-        Position = UDim2.fromOffset(x, 510), Size = UDim2.fromOffset(94, 34),
+        Position = UDim2.fromOffset(x, 694), Size = UDim2.fromOffset(94, 34),
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 15,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
@@ -4498,49 +5089,41 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     LowGfx.levelBoxes[key] = box
 end
 
-label(548, 20, "chọn ngưỡng cảnh báo", C.dim)
-LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 572, 288, 38, LowGfx.actReset)
+label(732, 20, "chọn ngưỡng cảnh báo", C.dim)
+LowGfx.btnRamNotify = makeSwitch("Thông báo RAM", 0, 756, 288, 34, function()
+    State.ramNotify = not State.ramNotify
+    if not State.ramNotify and LowGfx.ramAlertHud then LowGfx.ramAlertHud.Visible = false end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 796, 288, 38, LowGfx.actReset)
 LowGfx.btnResetMain.BackgroundColor3 = C.reset
 
 local fit
 LowGfx.mainSizeLbl = nil
 
 function LowGfx.adjustUiScale(which, delta)
-    State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 2.0)
     if fit then pcall(fit) end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-label(616, 20, "KÍCH THƯỚC UI (50% - 140%)", C.dim)
+label(840, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 640), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 864), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
-makeButton("-", 122, 640, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
+makeButton("-", 122, 864, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
 LowGfx.mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 640), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 864), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
-    TextColor3 = C.text, Text = "100%",
+    TextColor3 = C.text, Text = "110%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.mainSizeLbl)
-makeButton("+", 242, 640, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
+makeButton("+", 242, 864, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
 
-label(682, 20, "TỐI ƯU NÂNG CAO (TẦM NHÌN & FPS)", C.dim)
-LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 706, 142, 36, function()
-    setFullBright(not State.fullBright)
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
-LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 706, 142, 36, function()
-    setNoFog(not State.noFog)
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
-LowGfx.btnBoostToggleAll = makeButton("Tắt hết", 0, 746, 288, 36, function()
-    local allOn = State.lowGfx and State.fullBright and State.noFog
-    setAllBoost(not allOn)
-end)
-LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
+
 LowGfx.renderThemeDrop = new("Frame", {
     Name = "RenderThemeDrop",
     Position = UDim2.fromOffset(0, 82),
@@ -4577,8 +5160,6 @@ local function mkThemeOpt(labelTxt, val, yOff)
 end
 LowGfx.optThemeBlack = mkThemeOpt("Đen (Tối)", "BLACK", 4)
 LowGfx.optThemeWhite = mkThemeOpt("Trắng (Sáng)", "WHITE", 36)
-
-
 
 LowGfx.gfxDropdown = new("Frame", {
     Name = "GfxDropdown",
@@ -4968,7 +5549,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         "Cảnh báo: " .. holdLine,
         ("Đã dọn (%s): %s MB | %s lần | %s"):format(
             key, col(LowGfx.GREEN, ("%.1f"):format(State.freed[key])), col(LowGfx.BLUE, State.counts[key]), State.lastClean[key] or "--:--:--"),
-        "Chế độ: " .. col(LowGfx.BLUE, State.mode) .. " | Giảm ĐH: " .. (lowOn and col(LowGfx.GREEN, "ON") or col(LowGfx.RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(LowGfx.GREEN, "ON") or col(LowGfx.GRAY, "OFF")),
+        "Chế độ: " .. col(LowGfx.BLUE, (State.mode == "Universal" and "ALL Game" or State.mode)) .. " | Giảm ĐH: " .. (lowOn and col(LowGfx.GREEN, "ON") or col(LowGfx.RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(LowGfx.GREEN, "ON") or col(LowGfx.GRAY, "OFF")),
         ("Chờ: %s | Ẩn: %s | Nhạt: %s | Part: %s"):format(
             col(State.pending > 0 and LowGfx.YELLOW or LowGfx.GREEN, State.pending),
             col(LowGfx.BLUE, State.stripped), col(LowGfx.BLUE, State.faint), col(LowGfx.BLUE, State.parts)),
@@ -5005,8 +5586,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         scanLine = "Khuyến khích: " .. col(LowGfx.GRAY, "Chưa quét")
     end
 
-
-
     if not LowGfx.guideLbl and info and info.Parent then
         if not info.Parent:FindFirstChildOfClass("UIListLayout") then
             local lay = Instance.new("UIListLayout")
@@ -5030,9 +5609,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.LayoutOrder = 2
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " thêm cơ chế mới cho chế độ Render 3D, thêm nút bật hết/tắt hết có chức năng tắt hoặc bật cùng lúc tất cả chế độ trong 1 lần bấm (trừ Hệ thống, FPS, Render 3D), thêm nút mới chuột nút này sẽ có chức năng can thiệp vào chuột của người dùng khi dùng chơi game bị khóa cứng chuột (góc nhìn thứ nhất/shiftlock) khi bật sẽ hoạt động theo UI hiện UI chuột sẽ được can thiệp để chỉnh chế độ trong script khi ẩn UI sẽ trả lại chuột",
+            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Lưu cấu hình riêng từng tài khoản (UserId), sửa tự load lại khi đổi game/server liên tục, thêm chế độ ALL Game (Universal) cho mọi game Roblox, tối ưu mặt nước/mây/đảo mới và mở rộng từ khóa hiệu ứng; giữ nguyên cơ chế Render 3D và nút bật/tắt hết.",
             col(LowGfx.BLUE, "• Combat:") .. " Khi bật sẽ chỉ giữ lại hiệu ứng cần thiết, cắt bỏ toàn bộ hiệu ứng dư thừa, phù hợp cho đi PVP.",
             col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
+            col(LowGfx.BLUE, "• ALL Game (Universal):") .. " Studs toàn bộ mọi thứ trong map (đảo, cây, biển tĩnh, hiệu ứng, chiêu thức, NPC & NPC mới xuất hiện), giữ nguyên 100% quần áo & phụ kiện mọi người chơi. Nút Nhựa toàn map chạy quét Studs toàn map nhanh & mượt.",
+            col(LowGfx.BLUE, "• Xóa Map:") .. " Ẩn toàn bộ map & vật thể không phải NPC/người chơi (giữ va chạm sàn để không rơi xuống vực). Tắt để khôi phục nguyên bản.",
             col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
         }, "\n")
         gl.Parent = info.Parent
@@ -5056,6 +5637,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
     end
     setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống")
+    if LowGfx.btnHideMap then setSwitch(LowGfx.btnHideMap, State.hideMap, "Xóa Map (Kể cả NPC)") end
+    if LowGfx.btnRamNotify then setSwitch(LowGfx.btnRamNotify, State.ramNotify, "Thông báo RAM") end
     setTxt(LowGfx.btnHide, State.uiHidden and "Hiện UI" or "Ẩn UI")
     setSwitch(LowGfx.btnRender, State.render3d, "Render 3D")
     setSwitch(LowGfx.btnLow, State.lowGfx, "Giảm ĐH")
@@ -5069,12 +5652,46 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     for val, ob in pairs(LowGfx.gfxOptionBtns) do
         setBg(ob, (State.gfxLevel == val) and C.sel or C.btn)
     end
-    setTxt(LowGfx.btnMode, "Chế độ: " .. State.mode)
-    setBg(LowGfx.btnMode, C.sel)
+    local mInactive = Color3.fromRGB(26, 33, 49)
+    setTxt(LowGfx.btnModeCombat, "Combat")
+    setTxt(LowGfx.btnModeScenery, "Scenery")
+    setTxt(LowGfx.btnModeUniversal, "ALL Game")
+    setBg(LowGfx.btnModeCombat, (State.mode == "Combat") and Color3.fromRGB(48, 122, 232) or mInactive)
+    setBg(LowGfx.btnModeScenery, (State.mode == "Scenery") and Color3.fromRGB(40, 158, 102) or mInactive)
+    setBg(LowGfx.btnModeUniversal, (State.mode == "Universal") and Color3.fromRGB(118, 86, 224) or mInactive)
     setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
     setBg(LowGfx.btnScanMode, ModeScan.scanning and C.reset or C.btn)
+    local showPlastic = (State.mode == "Combat")
     if LowGfx.btnPlasticize then
-        setSwitch(LowGfx.btnPlasticize, State.plasticSkills, "Nhựa hóa chiêu thức")
+        LowGfx.btnPlasticize.Visible = showPlastic
+        if showPlastic then
+            LowGfx.btnPlasticize.Position = UDim2.fromOffset(0, 210)
+            LowGfx.btnPlasticize.Size = UDim2.fromOffset(288, 36)
+            setSwitch(LowGfx.btnPlasticize, State.plasticSkills, "Thay đổi MAP + SKILL")
+        end
+    end
+    if LowGfx.btnScanMode then
+        LowGfx.btnScanMode.Position = showPlastic and UDim2.fromOffset(0, 250) or UDim2.fromOffset(0, 210)
+        LowGfx.btnScanMode.Size = UDim2.fromOffset(288, 36)
+    end
+    if LowGfx._lastShowPlastic ~= showPlastic and left then
+        LowGfx._lastShowPlastic = showPlastic
+        if not LowGfx._leftBaseY then
+            local base = {}
+            for _, ch in ipairs(left:GetChildren()) do
+                if ch:IsA("GuiObject") and ch ~= LowGfx.btnPlasticize and ch ~= LowGfx.btnScanMode then
+                    local by = ch.Position.Y.Offset
+                    if by >= 290 then base[ch] = by end
+                end
+            end
+            LowGfx._leftBaseY = base
+        end
+        local yOff = showPlastic and 0 or -40
+        for ch, by in pairs(LowGfx._leftBaseY) do
+            if ch and ch.Parent then
+                ch.Position = UDim2.fromOffset(ch.Position.X.Offset, by + yOff)
+            end
+        end
     end
     if LowGfx.btnFullBright then
         setSwitch(LowGfx.btnFullBright, State.fullBright, "Full Bright")
@@ -5091,15 +5708,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
     if Overlay3D and Overlay3D.gui and Overlay3D.gui.Enabled then
         local nowT = os.clock()
-        if nowT - (Overlay3D.lastUpdate or 0) >= 0.45 then
+        if nowT - (Overlay3D.lastUpdate or 0) >= 0.5 then
             Overlay3D.lastUpdate = nowT
             pcall(updateOverlay3DData)
         end
     end
     if LowGfx.btnBoostToggleAll then
         local allOn = State.lowGfx and State.fullBright and State.noFog
-        setTxt(LowGfx.btnBoostToggleAll, allOn and "Bật hết" or "Tắt hết")
-        setBg(LowGfx.btnBoostToggleAll, allOn and C.on or C.off)
+        setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết (Đang BẬT)" or "Bật hết (Đang TẮT)")
+        setBg(LowGfx.btnBoostToggleAll, allOn and C.off or C.on)
     end
     for mode, b in pairs(LowGfx.fpsButtons) do
         setBg(b, (State.fpsMode == mode) and C.sel or C.btn)
@@ -5111,10 +5728,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     for k, b in pairs(LowGfx.levelBoxes) do
         if not b:IsFocused() then setTxt(b, tostring(State.levels[k])) end
     end
-    if LowGfx.mainSizeLbl then setTxt(LowGfx.mainSizeLbl, ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5))) end
+    if LowGfx.mainSizeLbl then setTxt(LowGfx.mainSizeLbl, ("%d%%"):format(math.floor((State.uiScaleMain or 1.1) * 100 + 0.5))) end
 end
 
 LowGfx.loadSavedSettings()
+ENV._BF_Monitor_Job = tostring(game.JobId)
 if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
 syncOverlay3D()
