@@ -3757,6 +3757,7 @@ local gui
 
 local function destroy()
     if not alive then return end
+    LowGfx.rejoinActive = false
     if State.hideMap then pcall(LowGfx.setHideMap, false) end
     alive = false
     if Overlay3D and Overlay3D.gui then pcall(function() Overlay3D.gui:Destroy() end) Overlay3D.gui = nil end
@@ -3957,22 +3958,28 @@ local function queueAutoLoad(force)
         ENV.BF_Monitor_AutoLoadCode = baseCode
         local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(0.8);local j=tostring(game.JobId);if E._BF_Monitor_Job==j and E.BF_Monitor then return end;E._BF_Monitor_Job=j;local fn=loadstring(%q);if fn then pcall(fn) end end)'):format(baseCode, baseCode)
         local okQ = pcall(qot, payload)
-        if okQ then LowGfx.teleportQueued = true end
+        if okQ then
+            LowGfx.teleportQueued = true
+            ENV._BF_Monitor_QueuedAt = os.time()
+        end
     end
 end
 
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
-        if LowGfx.rejoinActive then return end
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad then
-                queueAutoLoad(true)
+                local lastQ = tonumber(ENV._BF_Monitor_QueuedAt) or 0
+                if os.time() - lastQ >= 2 then
+                    queueAutoLoad(true)
+                end
             end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
+            ENV._BF_Monitor_QueuedAt = 0
             if State.autoLoad then
                 task.delay(0.5, function()
-                    if alive and State.autoLoad and not LowGfx.rejoinActive then pcall(queueAutoLoad, true) end
+                    if alive and State.autoLoad then pcall(queueAutoLoad, false) end
                 end)
             end
         end
@@ -5782,6 +5789,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end)
         end
 
+        pcall(function()
+            local cg = (gethui and gethui()) or game:GetService("CoreGui")
+            local oldT = cg and cg:FindFirstChild("KatoRejoinToastGui")
+            if oldT then oldT:Destroy() end
+        end)
         local rToastGui = Instance.new("ScreenGui")
         rToastGui.Name = "KatoRejoinToastGui"
         rToastGui.ResetOnSpawn = false
