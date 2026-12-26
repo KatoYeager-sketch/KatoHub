@@ -6891,7 +6891,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     rCustomTitle = "Đang thiết lập."
                     rShowToast("Đang thiết lập.", "Settings RESET...", Color3.fromRGB(92, 162, 248), 8.0)
                     rStatus("Settings RESET...", Color3.fromRGB(92, 162, 248), "live", "Đang thiết lập.")
+                    local _savedUiScale = State.uiScaleMain
                     if LowGfx.actReset then pcall(LowGfx.actReset) end
+                    if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
+                    if fit then pcall(fit) end
+                    if saveSettings then pcall(saveSettings) end
                     if applyEnabled then pcall(applyEnabled, false) end
                     if setGraySky then pcall(setGraySky, false) end
                     if setAllBoost then pcall(setAllBoost, false) end
