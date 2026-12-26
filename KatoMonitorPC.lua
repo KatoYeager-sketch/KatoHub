@@ -5874,6 +5874,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rScannedAt = -math.huge
         local rMessage, rLastError = "Sẵn sàng. Đang quét server...", ""
         local rServers = {}
+        local rFailedSession = {}
         local rToastToken = 0
         local rTs = game:GetService("TeleportService")
         local rRs = game:GetService("ReplicatedStorage")
@@ -5932,7 +5933,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rToastFrame.Name = "Toast"
         rToastFrame.AnchorPoint = Vector2.new(1, 0)
         rToastFrame.Position = UDim2.new(1, -14, 0, 14)
-        rToastFrame.Size = UDim2.fromOffset(316, 92)
+        rToastFrame.Size = UDim2.fromOffset(344, 0)
+        rToastFrame.AutomaticSize = Enum.AutomaticSize.Y
         rToastFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
         rToastFrame.BackgroundTransparency = 1
         rToastFrame.BorderSizePixel = 0
@@ -5964,14 +5966,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local rtTitle = Instance.new("TextLabel")
         rtTitle.BackgroundTransparency = 1
-        rtTitle.Position = UDim2.fromOffset(18, 6)
-        rtTitle.Size = UDim2.new(1, -82, 0, 18)
+        rtTitle.Position = UDim2.fromOffset(18, 8)
+        rtTitle.Size = UDim2.new(1, -84, 0, 0)
+        rtTitle.AutomaticSize = Enum.AutomaticSize.Y
         rtTitle.Font = Enum.Font.GothamBold
         rtTitle.TextSize = 12
         rtTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
         rtTitle.TextTransparency = 1
         rtTitle.TextXAlignment = Enum.TextXAlignment.Left
-        rtTitle.TextTruncate = Enum.TextTruncate.AtEnd
+        rtTitle.TextWrapped = true
         rtTitle.RichText = true
         rtTitle.Active = false
         rtTitle.Selectable = false
@@ -5979,10 +5982,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local rtBody = Instance.new("TextLabel")
         rtBody.BackgroundTransparency = 1
-        rtBody.Position = UDim2.fromOffset(18, 24)
-        rtBody.Size = UDim2.new(1, -24, 0, 62)
+        rtBody.Position = UDim2.fromOffset(18, 30)
+        rtBody.Size = UDim2.new(1, -28, 0, 0)
+        rtBody.AutomaticSize = Enum.AutomaticSize.Y
         rtBody.Font = Enum.Font.Gotham
         rtBody.TextSize = 11
+        rtBody.LineHeight = 1.18
         rtBody.TextColor3 = Color3.fromRGB(206, 218, 236)
         rtBody.TextTransparency = 1
         rtBody.TextXAlignment = Enum.TextXAlignment.Left
@@ -5992,6 +5997,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rtBody.Active = false
         rtBody.Selectable = false
         rtBody.Parent = rToastFrame
+        local rtPad = Instance.new("UIPadding")
+        rtPad.PaddingBottom = UDim.new(0, 10)
+        rtPad.Parent = rToastFrame
 
         local rtStopBtn = Instance.new("TextButton")
         rtStopBtn.Name = "StopRejoinBtn"
@@ -6126,10 +6134,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rIsBad(id)
+            if not id then return true end
+            if rFailedSession[id] then return true end
             return rData.bad[id] ~= nil and rData.bad[id] > os.time()
         end
 
         local function rBan(id, seconds)
+            if not id then return end
+            rFailedSession[id] = true
+            rServers[id] = nil
             rData.bad[id] = math.max(rData.bad[id] or 0, os.time() + seconds)
             rSave()
         end
@@ -6473,7 +6486,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local methodName = rCurrentMethodName()
             local id = nil
             if methodName ~= "Teleport" then
-                if rPrechosenId and not rIsBad(rPrechosenId) and rPrechosenId ~= game.JobId then
+                if rPrechosenId and not rIsBad(rPrechosenId) and rPrechosenId ~= game.JobId and rServers[rPrechosenId] then
                     id = rPrechosenId
                 else
                     id = rChoose()
@@ -6662,10 +6675,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rLastError = rDescribeResult(result, message)
             if result == Enum.TeleportResult.Flooded then
                 rFlooded = true
-            elseif result == Enum.TeleportResult.Unauthorized then
+            elseif result == Enum.TeleportResult.Unauthorized or tostring(message or ""):lower():find("teleport token", 1, true) or tostring(message or ""):lower():find("restricted", 1, true) or tostring(message or ""):lower():find("private", 1, true) or tostring(message or ""):lower():find("vip", 1, true) then
                 if rTarget then
                     rBan(rTarget, rRestrictedBan)
                 end
+                rTarget = nil
+                rPrechosenId = nil
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
                 rBan(rTarget, rLongBan)
             end
