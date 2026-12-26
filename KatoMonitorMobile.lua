@@ -36,7 +36,6 @@ local CONFIG = {
 
     SAVE_FILE = "KatoMonitorAFK_Config.json",
     SCRIPT_FILE = "KatoMonitorMobile.lua",
-    BUILD = "KATO-MOBILE-2612-A",
     RAW_URL = "https://raw.githubusercontent.com/KatoYeager-sketch/KatoHub/refs/heads/master/KatoMonitorMobile.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
@@ -54,7 +53,6 @@ local Lighting         = game:GetService("Lighting")
 local CoreGui          = game:GetService("CoreGui")
 
 if not game:IsLoaded() then game.Loaded:Wait() end
-ENV.KatoBootJob = game.JobId
 local LocalPlayer = Players.LocalPlayer
 while not LocalPlayer do task.wait(0.2); LocalPlayer = Players.LocalPlayer end
 local _acctId = tostring((LocalPlayer and LocalPlayer.UserId) or 0)
@@ -3933,58 +3931,41 @@ local function getQueueOnTeleport()
     return nil
 end
 
-function LowGfx.findLocalScript()
-    if type(isfile) ~= "function" or type(readfile) ~= "function" then return nil end
-    local paths = { CONFIG.SCRIPT_FILE, "KatoMonitorMobile (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }
-    if LowGfx.localScript then table.insert(paths, 1, LowGfx.localScript) end
-    if type(listfiles) == "function" then
-        local okL, files = pcall(listfiles, "")
-        if okL and type(files) == "table" then
-            for _, file in ipairs(files) do
-                local lower = tostring(file):lower()
-                if lower:find("kato", 1, true) or lower:find("monitor", 1, true) then
-                    table.insert(paths, file)
-                end
-            end
-        end
-    end
-    for _, path in ipairs(paths) do
-        local okEx, ex = pcall(isfile, path)
-        if okEx and ex then
-            local okR, src = pcall(readfile, path)
-            if okR and type(src) == "string" and src:find(CONFIG.BUILD, 1, true) then
-                LowGfx.localScript = path
-                return path
-            end
-        end
-    end
-    return nil
-end
-
 local function queueAutoLoad(force)
-    if not State.autoLoad and not LowGfx.rejoinActive then return end
+    if not State.autoLoad then return end
     if not force and LowGfx.teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
-    local path = LowGfx.findLocalScript()
-    local payload = 'if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local e=(getgenv and getgenv()) or shared; if e.KatoBootJob==game.JobId then return end; e.KatoBootJob=game.JobId; local s; '
-    if path then
-        payload = payload .. ('local okR,r=pcall(readfile,%q); if okR and type(r)=="string" then s=r end; '):format(path)
+    local payload = nil
+    if type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoMonitorMobile (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+            local okEx, ex = pcall(isfile, path)
+            if okEx and ex then
+                payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okR,s=pcall(readfile,%q); if not okR or type(s)~="string" then warn("[KatoAutoLoad] readfile failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(path)
+                break
+            end
+        end
     end
-    if type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
+    if not payload and type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
         local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
-        payload = payload .. ('if not s then local okH,h=pcall(function() return game:HttpGet(%q .. tostring(os.time()), true) end); if okH and type(h)=="string" and h:find(%q,1,true) then s=h end end; '):format(CONFIG.RAW_URL .. sep .. "_t=", 'SCRIPT_FILE = "' .. CONFIG.SCRIPT_FILE .. '"')
+        payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okH,s=pcall(function() return game:HttpGet(%q .. %q .. tostring(os.time()), true) end); if not okH or type(s)~="string" then warn("[KatoAutoLoad] HttpGet failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(CONFIG.RAW_URL, sep .. "_t=")
     end
-    payload = payload .. 'if not s then warn("[KatoAutoLoad] Khong tim thay ban mobile trong workspace hoac tren GitHub"); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'
-    if pcall(qot, payload) then
-        LowGfx.teleportQueued = true
+    if payload then
+        local okQ, errQ = pcall(qot, payload)
+        if okQ then
+            LowGfx.teleportQueued = true
+        else
+            warn("[KatoAutoLoad] qot failed:", errQ)
+        end
     end
 end
 
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            pcall(queueAutoLoad)
+            if State.autoLoad and not LowGfx.teleportQueued then
+                pcall(queueAutoLoad, false)
+            end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
             if State.autoLoad then
@@ -5749,8 +5730,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rsPad.Parent = restoreStatus
         restoreStatus.Parent = card
 
-        local rInterval, rFailRetryDelay = 10, 2
-        local rCallTimeout, rScanBudget, rChooseTimeout = 5, 8, 30
+        local rInterval, rFailRetryDelay = 6, 2
+        local rCallTimeout, rScanBudget, rChooseTimeout = 2.2, 4.5, 18
         local rMaxPing = 140
         local rDataFile = "rejoin_data.json"
         local rRestrictedBan, rLongBan, rShortBan = 86400, 1800, 120
@@ -6042,6 +6023,21 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return total
         end
 
+        local function rFetch(browser, page)
+            local done, ok, list = false, false, nil
+            task.spawn(function()
+                ok, list = pcall(function()
+                    return browser:InvokeServer(page)
+                end)
+                done = true
+            end)
+            local deadline = tick() + rCallTimeout
+            while not done and tick() < deadline do
+                task.wait(0.05)
+            end
+            return ok, list
+        end
+
         local function rIngestPage(list)
             if type(list) ~= "table" then return false end
             local hadAny = false
@@ -6059,22 +6055,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 end
             end
             return hadAny
-        end
-
-        local function rFetch(browser, page)
-            local done, ok, list = false, false, nil
-            task.spawn(function()
-                ok, list = pcall(function()
-                    return browser:InvokeServer(page)
-                end)
-                if ok and alive then rIngestPage(list) end
-                done = true
-            end)
-            local deadline = tick() + rCallTimeout
-            while not done and tick() < deadline do
-                task.wait(0.05)
-            end
-            return ok, list
         end
 
         local function rScan(quick)
@@ -6187,7 +6167,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
 
             local pool = rBestByPingAndPlayers(list)
-            if #pool == 0 then
+            if #pool == 0 and not rGetBrowser() then
                 pool = rListWeb()
             end
             if #pool == 0 then return nil end
@@ -6241,34 +6221,16 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return label
         end
 
-        local function rReloadNote()
-            if not getQueueOnTeleport() then
-                return "\n(Executor không tự nạp lại được, hãy bỏ file vào autoexec)"
-            end
-            if not LowGfx.findLocalScript() then
-                return "\n(Chưa thấy " .. CONFIG.SCRIPT_FILE .. " bản mới trong workspace)"
-            end
-            return ""
-        end
-
         local function rHop(myRun, myTurn, ready)
             local id, placeId
             local hasBrowser = rGetBrowser() ~= nil
             if hasBrowser or rFails < 4 then
                 id = rChoose()
             end
-            if rRun ~= myRun or rTurn ~= myTurn then return end
-            if not id and rGetBrowser() then
-                rScannedAt = -math.huge
-                rFastFail = true
-                rLastError = "Chưa lấy được danh sách server từ __ServerBrowser"
-                ready()
-                rStatus("Dịch chuyển thất bại (Lần " .. rTurn .. ")!\nLý do: " .. rLastError, Color3.fromRGB(240, 96, 96))
-                return
-            end
             if not id then
                 placeId = game.PlaceId
             end
+            if rRun ~= myRun or rTurn ~= myTurn then return end
             rTarget = id
             local sInfo = id and rServers[id]
             local name = sInfo and sInfo.region
@@ -6282,13 +6244,14 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local browser = rGetBrowser()
             local methodName = not id and "Teleport" or (browser and "__ServerBrowser" or "TeleportToPlaceInstance")
             local what = id and ("sang " .. (name or "server ping thấp") .. detail) or "về place chính (ngẫu nhiên)"
-            pcall(queueAutoLoad)
-            what = what .. rReloadNote()
             rStatus(
                 "Đang kích hoạt dịch chuyển (Lần " .. rTurn .. " • " .. methodName .. "): " .. what
                     .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""),
                 Color3.fromRGB(245, 186, 62)
             )
+            if State.autoLoad and not LowGfx.teleportQueued then
+                pcall(queueAutoLoad, false)
+            end
             local okTp, errTp
             if not id then
                 rFails = 0
@@ -6398,28 +6361,27 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rStarted = false
             rFastFail = true
             rLastError = rDescribeResult(result, message)
-            LowGfx.teleportQueued = false
-            local needsToken = tostring(message or ""):lower():find("teleport token", 1, true)
             if result == Enum.TeleportResult.Flooded then
                 rFlooded = true
-            elseif needsToken then
-                rTokenFails = rTokenFails + 1
-                if rTokenFails >= 2 then
-                    rRunning = false
-                    rRun = rRun + 1
-                    LowGfx.rejoinActive = false
-                    rtStopBtn.Visible = false
-                    restoreBtn.Text = "Khôi phục & Đổi server" .. (CONFIG and CONFIG.KEYS and CONFIG.KEYS.Rejoin and (" (" .. CONFIG.KEYS.Rejoin.Name .. ")") or "")
-                    restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
-                    rbStroke.Color = Color3.fromRGB(118, 178, 255)
-                    if setRender3D then pcall(setRender3D, true) end
-                    if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
-                    rStatus("Đã tự dừng: Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser).", Color3.fromRGB(240, 96, 96))
-                    pcall(function() rGs:ClearError() end)
-                    return
-                end
             elseif result == Enum.TeleportResult.Unauthorized then
-                if rTarget then
+                local lowMsg = tostring(message or ""):lower()
+                if lowMsg:find("teleport token", 1, true) then
+                    rTokenFails = rTokenFails + 1
+                    if rTokenFails >= 2 then
+                        rRunning = false
+                        rRun = rRun + 1
+                        LowGfx.rejoinActive = false
+                        rtStopBtn.Visible = false
+                        restoreBtn.Text = "Khôi phục & Đổi server" .. (CONFIG and CONFIG.KEYS and CONFIG.KEYS.Rejoin and (" (" .. CONFIG.KEYS.Rejoin.Name .. ")") or "")
+                        restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                        rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                        if setRender3D then pcall(setRender3D, true) end
+                        if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
+                        rStatus("Đã tự dừng: Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser).", Color3.fromRGB(240, 96, 96))
+                        pcall(function() rGs:ClearError() end)
+                        return
+                    end
+                elseif rTarget then
                     rBan(rTarget, rRestrictedBan)
                 end
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
@@ -6473,7 +6435,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local here = rServers[game.JobId]
             rCurrentRegion = rCurrentRegion or (here and here.region)
             if not rRunning then
-                rStatus(("Sẵn sàng • %d server ping thấp"):format(#rCandidates(true)) .. rReloadNote(), Color3.fromRGB(76, 198, 118), false)
+                rStatus(("Sẵn sàng • %d server ping thấp"):format(#rCandidates(true)), Color3.fromRGB(76, 198, 118), false)
             end
         end)
 
@@ -6537,7 +6499,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     end
                     if rRun ~= myRun or not alive then return end
 
-                    pcall(queueAutoLoad, true)
+                    if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
                     rStatus("Đang kích hoạt dịch chuyển...", Color3.fromRGB(76, 198, 118))
                     rLoop(myRun)
                 end)
@@ -6759,7 +6721,7 @@ LowGfx.teleportQueued = false
 if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
 syncOverlay3D()
-if State.autoLoad then pcall(queueAutoLoad, true) end
+if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.4, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
 task.delay(4.0, function() if alive then LowGfx.startModeScan() end end)
 task.delay(3.0, function() if alive then pcall(LowGfx.loadDeepScanCache) end end)
