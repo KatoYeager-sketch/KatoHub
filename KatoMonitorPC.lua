@@ -6791,11 +6791,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
         end)
 
-        local function rShowReadyStatus()
+        local function rShowReadyStatus(scanning)
             if rRunning or not alive then return end
             local found = rCandidates(false)
             if #found == 0 then
-                rStatus("Chưa quét được server • đang thử lại...", Color3.fromRGB(245, 186, 62), false)
+                rStatus(scanning and "Đang quét server..." or "Chưa quét được server • đang thử lại...", Color3.fromRGB(245, 186, 62), false)
                 return false
             end
             local bestIds = rBestByPingAndPlayers(found)
@@ -6809,13 +6809,14 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
                 bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
             end
-            rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#found, bestTxt), Color3.fromRGB(76, 198, 118), false)
+            local tail = scanning and " (đang quét thêm...)" or ""
+            rStatus(("Sẵn sàng • %d server hợp lệ%s%s"):format(#found, tail, bestTxt), Color3.fromRGB(76, 198, 118), false)
             return true
         end
 
         task.spawn(function()
             if not rRunning then
-                rShowReadyStatus()
+                rShowReadyStatus(true)
             end
             for attempt = 1, 8 do
                 if not alive then return end
@@ -6823,25 +6824,25 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     pcall(function() rRs:WaitForChild("__ServerBrowser", 8) end)
                 end
                 if not alive then return end
-                rScan(attempt > 1)
+                rScan(false)
                 if not alive then return end
                 local found = rCandidates(false)
                 if #found > 0 then
                     rSaveCache()
                 end
-                if #found < 5 then
+                if #found < 25 then
+                    if not rRunning then rShowReadyStatus(true) end
                     rListWeb()
                     found = rCandidates(false)
                 end
                 local here = rServers[game.JobId]
                 rCurrentRegion = rCurrentRegion or (here and here.region)
                 if not rRunning then
-                    if rShowReadyStatus() then break end
-                else
-                    break
+                    rShowReadyStatus(false)
                 end
+                if #found >= 25 then break end
                 if attempt < 8 then
-                    task.wait(attempt <= 2 and 4 or 12)
+                    task.wait(attempt <= 2 and 5 or 15)
                 end
             end
         end)
