@@ -5932,7 +5932,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rToastFrame.Name = "Toast"
         rToastFrame.AnchorPoint = Vector2.new(1, 0)
         rToastFrame.Position = UDim2.new(1, -14, 0, 14)
-        rToastFrame.Size = UDim2.fromOffset(308, 76)
+        rToastFrame.Size = UDim2.fromOffset(316, 92)
         rToastFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
         rToastFrame.BackgroundTransparency = 1
         rToastFrame.BorderSizePixel = 0
@@ -5980,7 +5980,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rtBody = Instance.new("TextLabel")
         rtBody.BackgroundTransparency = 1
         rtBody.Position = UDim2.fromOffset(18, 24)
-        rtBody.Size = UDim2.new(1, -24, 0, 46)
+        rtBody.Size = UDim2.new(1, -24, 0, 62)
         rtBody.Font = Enum.Font.Gotham
         rtBody.TextSize = 11
         rtBody.TextColor3 = Color3.fromRGB(206, 218, 236)
@@ -6663,24 +6663,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             if result == Enum.TeleportResult.Flooded then
                 rFlooded = true
             elseif result == Enum.TeleportResult.Unauthorized then
-                local lowMsg = tostring(message or ""):lower()
-                if lowMsg:find("teleport token", 1, true) then
-                    rTokenFails = rTokenFails + 1
-                    if rTokenFails >= 2 then
-                        rRunning = false
-                        rRun = rRun + 1
-                        LowGfx.rejoinActive = false
-                        rtStopBtn.Visible = false
-                        restoreBtn.Text = "Khôi phục & Đổi server" .. (CONFIG and CONFIG.KEYS and CONFIG.KEYS.Rejoin and (" (" .. CONFIG.KEYS.Rejoin.Name .. ")") or "")
-                        restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
-                        rbStroke.Color = Color3.fromRGB(118, 178, 255)
-                        if setRender3D then pcall(setRender3D, true) end
-                        if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
-                        rStatus("Đã tự dừng: Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser).", Color3.fromRGB(240, 96, 96))
-                        pcall(function() rGs:ClearError() end)
-                        return
-                    end
-                elseif rTarget then
+                if rTarget then
                     rBan(rTarget, rRestrictedBan)
                 end
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
@@ -6769,8 +6752,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
 
                 task.spawn(function()
-                    rShowToast("Khôi phục & Đổi server", "Settings RESET...", Color3.fromRGB(92, 162, 248), 6.5)
-                    rStatus("Settings RESET...", Color3.fromRGB(92, 162, 248), "live")
+                    rCustomTitle = "Đang thiết lập."
+                    rShowToast("Đang thiết lập.", "Settings RESET...", Color3.fromRGB(92, 162, 248), 8.0)
+                    rStatus("Settings RESET...", Color3.fromRGB(92, 162, 248), "live", "Đang thiết lập.")
                     if LowGfx.actReset then pcall(LowGfx.actReset) end
                     if applyEnabled then pcall(applyEnabled, false) end
                     if setGraySky then pcall(setGraySky, false) end
@@ -6792,10 +6776,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     pcall(function()
                         UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
                     end)
+                    local dotStep = 0
                     while rRun == myRun and alive do
                         local left = restoreDur - (tick() - restoreStart)
                         if left <= 0 then break end
-                        rStatus(("<font color=\"#16a34a\">Settings RESET ✓</font>\nNhập code đồ họa gốc Roblox... %.1fs"):format(left), Color3.fromRGB(92, 162, 248), "live")
+                        dotStep = dotStep + 1
+                        local dots = string.rep(".", ((math.floor(dotStep / 3)) % 3) + 1)
+                        rStatus(("<font color=\"#16a34a\">Settings RESET ✓</font>\nNhập code đồ họa gốc Roblox... %.1fs"):format(left), Color3.fromRGB(92, 162, 248), "live", "Đang thiết lập" .. dots)
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
@@ -6805,13 +6792,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     while rRun == myRun and alive do
                         local left = prepDur - (tick() - prepStart)
                         if left <= 0 then break end
-                        rStatus(("<font color=\"#16a34a\">Settings RESET ✓</font>\n<font color=\"#16a34a\">Nhập code đồ họa gốc Roblox ✓</font>\nRejoin Server... %.1fs"):format(left), Color3.fromRGB(245, 186, 62), "live")
+                        dotStep = dotStep + 1
+                        local dots = string.rep(".", ((math.floor(dotStep / 3)) % 3) + 1)
+                        rStatus(("<font color=\"#16a34a\">Settings RESET ✓</font>\n<font color=\"#16a34a\">Nhập code đồ họa gốc Roblox ✓</font>\nRejoin Server... %.1fs"):format(left), Color3.fromRGB(245, 186, 62), "live", "Đang thiết lập" .. dots)
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
 
                     if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
-                    rStatus("Đang kích hoạt dịch chuyển...", Color3.fromRGB(76, 198, 118))
+                    rStatus("<font color=\"#16a34a\">Settings RESET ✓</font>\n<font color=\"#16a34a\">Nhập code đồ họa gốc Roblox ✓</font>\n<font color=\"#16a34a\">Rejoin Server ✓</font>\nĐang kích hoạt dịch chuyển...", Color3.fromRGB(22, 163, 74), "live", "Đang thiết lập...")
+                    task.wait(0.5)
+                    if rRun ~= myRun or not alive then return end
                     rLoop(myRun)
                 end)
             else
