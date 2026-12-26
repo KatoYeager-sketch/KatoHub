@@ -5758,13 +5758,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rPlayers = game:GetService("Players")
         local rLp = rPlayers.LocalPlayer
 
-        local rData = { bad = {}, pings = {} }
+        local rData = { bad = {}, pings = {}, cache = {}, cachePlace = 0 }
         pcall(function()
             if readfile then
                 local saved = rHttp:JSONDecode(readfile(rDataFile))
                 rData.bad = saved.bad or {}
                 rData.pings = saved.pings or {}
                 rData.last = saved.last
+                if type(saved.cache) == "table" then
+                    rData.cache = saved.cache
+                end
+                rData.cachePlace = tonumber(saved.cachePlace) or 0
             end
         end)
         for sid, expires in pairs(rData.bad) do
@@ -5774,6 +5778,29 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
         if rData.last and rData.last.id == game.JobId then
             rCurrentRegion = rData.last.region
+        end
+        if rData.cachePlace == game.PlaceId and type(rData.cache) == "table" then
+            local nowOs = os.time()
+            local nowTick = tick()
+            for sid, info in pairs(rData.cache) do
+                if type(sid) == "string" and sid ~= game.JobId and type(info) == "table" then
+                    local ts = tonumber(info.ts) or 0
+                    local cnt = tonumber(info.count) or 0
+                    local badExp = rData.bad[sid]
+                    if (nowOs - ts) < 300 and cnt >= 1 and (not badExp or badExp <= nowOs) then
+                        rServers[sid] = {
+                            count = cnt,
+                            region = info.region,
+                            apiPing = tonumber(info.apiPing) or nil,
+                            seen = nowTick - math.max(0, nowOs - ts),
+                            source = info.source or "cache",
+                        }
+                    end
+                end
+            end
+        else
+            rData.cache = {}
+            rData.cachePlace = game.PlaceId
         end
 
         local function rSave()
@@ -6017,6 +6044,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             if not id then return end
             rFailedSession[id] = true
             rServers[id] = nil
+            if type(rData.cache) == "table" then
+                rData.cache[id] = nil
+            end
             rData.bad[id] = math.max(rData.bad[id] or 0, os.time() + seconds)
             rSave()
         end
@@ -6028,7 +6058,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local maxAllowed = math.max(1, maxP - 1)
             for id, server in pairs(rServers) do
                 local cnt = tonumber(server.count) or 0
-                if id ~= game.JobId and not rIsBad(id) and cnt >= minP and cnt <= maxAllowed and (tick() - server.seen) < 180 then
+                if id ~= game.JobId and not rIsBad(id) and cnt >= minP and cnt <= maxAllowed and (tick() - server.seen) < 300 then
                     table.insert(found, id)
                 end
             end
@@ -6131,18 +6161,62 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rScannedAt = tick()
         end
 
+        local rBestByPingAndPlayers
+        local function rSaveCache()
+            pcall(function()
+                local ids = rCandidates(false)
+                if #ids == 0 then return end
+                local best = rBestByPingAndPlayers and rBestByPingAndPlayers(ids) or ids
+                local cache = {}
+                local nowOs = os.time()
+                for i = 1, math.min(60, #best) do
+                    local sid = best[i]
+                    local s = rServers[sid]
+                    if s then
+                        cache[sid] = {
+                            count = tonumber(s.count) or 1,
+                            region = s.region,
+                            apiPing = tonumber(s.apiPing) or nil,
+                            source = s.source or "scan",
+                            ts = nowOs,
+                        }
+                    end
+                end
+                rData.cache = cache
+                rData.cachePlace = game.PlaceId
+                rSave()
+            end)
+        end
+
+        local function rHttpGet(url)
+            local ok, body = pcall(function() return game:HttpGet(url) end)
+            if ok and type(body) == "string" and #body > 10 then
+                return body
+            end
+            local reqFn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request)
+            if reqFn then
+                local okR, res = pcall(reqFn, { Url = url, Method = "GET" })
+                if okR and type(res) == "table" and tonumber(res.StatusCode) == 200 and type(res.Body) == "string" and #res.Body > 10 then
+                    return res.Body
+                end
+            end
+            return nil
+        end
+
         local function rListWeb()
             local preferred, backup = {}, {}
             local now = tick()
             pcall(function()
                 local cursor = ""
-                for _page = 1, 10 do
+                for _page = 1, 3 do
                     local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
                     if cursor ~= "" then
                         url = url .. "&cursor=" .. rHttp:UrlEncode(cursor)
                     end
-                    local okH, raw = pcall(function() return game:HttpGet(url) end)
-                    if not okH or type(raw) ~= "string" then break end
+                    local raw = rHttpGet(url)
+                    if not raw then
+                        break
+                    end
                     local okD, decoded = pcall(function() return rHttp:JSONDecode(raw) end)
                     if not okD or type(decoded) ~= "table" then break end
                     for _, srv in ipairs(decoded.data or {}) do
@@ -6175,18 +6249,22 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                                 local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
                                 bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
                             end
+                            rCustomTitle = nil
                             rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#foundNow, bestTxt), Color3.fromRGB(76, 198, 118), false)
                         end
                     end
                     local nxt = decoded.nextPageCursor
                     if type(nxt) == "string" and nxt ~= "" then
                         cursor = nxt
-                        task.wait(0.15)
+                        task.wait(0.8)
                     else
                         break
                     end
                 end
             end)
+            if #preferred > 0 or #backup > 0 then
+                rSaveCache()
+            end
             local function sortBest(a, b)
                 if a.ping ~= b.ping then return a.ping < b.ping end
                 return a.playing < b.playing
@@ -6200,7 +6278,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return ids
         end
 
-        local function rBestByPingAndPlayers(list)
+        rBestByPingAndPlayers = function(list)
             local sea, under200, fallback = {}, {}, {}
             for _, id in ipairs(list) do
                 local s = rServers[id]
@@ -6600,29 +6678,59 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
         end)
 
-        task.spawn(function()
-            rScan(false)
-            if not alive then return end
+        local function rShowReadyStatus(scanning)
+            if rRunning or not alive then return end
             local found = rCandidates(false)
             if #found == 0 then
-                rListWeb()
-                found = rCandidates(false)
+                rStatus(scanning and "Đang quét server..." or "Chưa quét được server • đang thử lại...", Color3.fromRGB(245, 186, 62), false)
+                return false
             end
-            local here = rServers[game.JobId]
-            rCurrentRegion = rCurrentRegion or (here and here.region)
+            local bestIds = rBestByPingAndPlayers(found)
+            local bestTxt = ""
+            if #bestIds > 0 then
+                local bid = bestIds[1]
+                local bs = rServers[bid]
+                local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
+                local bCnt = (bs and tonumber(bs.count)) or 0
+                local maxP = tonumber(rPlayers.MaxPlayers) or 12
+                local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
+                bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
+            end
+            local tail = scanning and " (đang quét thêm...)" or ""
+            rStatus(("Sẵn sàng • %d server hợp lệ%s%s"):format(#found, tail, bestTxt), Color3.fromRGB(76, 198, 118), false)
+            return true
+        end
+
+        task.spawn(function()
             if not rRunning then
-                local bestIds = rBestByPingAndPlayers(found)
-                local bestTxt = ""
-                if #bestIds > 0 then
-                    local bid = bestIds[1]
-                    local bs = rServers[bid]
-                    local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
-                    local bCnt = (bs and tonumber(bs.count)) or 0
-                    local maxP = tonumber(rPlayers.MaxPlayers) or 12
-                    local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
-                    bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
+                rShowReadyStatus(true)
+            end
+            for attempt = 1, 8 do
+                if not alive then return end
+                if not rGetBrowser() then
+                    pcall(function() rRs:WaitForChild("__ServerBrowser", 8) end)
                 end
-                rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#found, bestTxt), Color3.fromRGB(76, 198, 118), false)
+                if not alive then return end
+                rScan(false)
+                if not alive then return end
+                local found = rCandidates(false)
+                if #found > 0 then
+                    rSaveCache()
+                end
+                if #found < 25 then
+                    if not rRunning then rShowReadyStatus(true) end
+                    rListWeb()
+                    found = rCandidates(false)
+                end
+                local here = rServers[game.JobId]
+                rCurrentRegion = rCurrentRegion or (here and here.region)
+                if not rRunning then
+                    rShowReadyStatus(false)
+                end
+                if #found >= 25 then break end
+                if attempt < 8 then
+                    task.wait(attempt <= 2 and 5 or 15)
+                end
             end
         end)
 
@@ -6706,7 +6814,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rtStopBtn.Visible = false
                 if setRender3D then pcall(setRender3D, true) end
                 if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
+                local stopRun = rRun
                 rStatus("Đã dừng", Color3.fromRGB(120, 140, 170), true, "Khôi phục & Đổi server")
+                task.spawn(function()
+                    task.wait(1.5)
+                    if rRun == stopRun and not rRunning and alive then
+                        rCustomTitle = nil
+                        rShowReadyStatus()
+                    end
+                end)
             end
         end
 
