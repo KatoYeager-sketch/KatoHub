@@ -5850,8 +5850,22 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rDataFile = "rejoin_data.json"
         local rRestrictedBan, rLongBan, rShortBan = 86400, 1800, 120
         local rEstimates = {
-            { "singapore", 45 }, { "hong kong", 55 }, { "taiwan", 70 },
-            { "japan", 90 }, { "india", 100 }, { "australia", 130 },
+            { "vietnam", 25 }, { "ho chi minh", 25 }, { "hanoi", 25 }, { "vn", 25 },
+            { "singapore", 40 }, { "sing", 40 }, { "sg", 40 },
+            { "hong kong", 50 }, { "hk", 50 },
+            { "malaysia", 55 }, { "kuala lumpur", 55 }, { "my", 55 },
+            { "thailand", 55 }, { "bangkok", 55 }, { "th", 55 },
+            { "taiwan", 65 }, { "taipei", 65 }, { "tw", 65 },
+            { "philippines", 70 }, { "manila", 70 }, { "ph", 70 },
+            { "indonesia", 75 }, { "jakarta", 75 }, { "id", 75 },
+            { "japan", 90 }, { "tokyo", 90 }, { "osaka", 90 }, { "jp", 90 },
+            { "korea", 95 }, { "seoul", 95 }, { "kr", 95 },
+            { "india", 110 }, { "mumbai", 110 }, { "asia", 80 },
+            { "australia", 135 }, { "sydney", 135 }, { "au", 135 },
+            { "germany", 220 }, { "frankfurt", 220 }, { "netherlands", 225 },
+            { "france", 230 }, { "paris", 230 }, { "uk", 235 }, { "london", 235 },
+            { "united states", 240 }, { "us", 240 }, { "california", 210 }, { "texas", 250 },
+            { "brazil", 320 }, { "br", 320 },
         }
 
         local rRunning, rRun, rTurn, rFails, rTokenFails = false, 0, 0, 0, 0
@@ -6095,7 +6109,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
             local lower = string.lower(name)
             for _, item in ipairs(rEstimates) do
-                if string.find(lower, item[1], 1, true) then
+                local pat = item[1]
+                if #pat <= 2 then
+                    if lower == pat or lower:match("^" .. pat .. "[^a-z]") or lower:match("[^a-z]" .. pat .. "$") or lower:match("[^a-z]" .. pat .. "[^a-z]") then
+                        return item[2]
+                    end
+                elseif string.find(lower, pat, 1, true) then
                     return item[2]
                 end
             end
@@ -6278,14 +6297,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rBestByPingAndPlayers(list)
-            local good, fallback = {}, {}
-            local limit = rMaxPing
+            local sea, under200, fallback = {}, {}, {}
             for _, id in ipairs(list) do
                 local s = rServers[id]
                 local ping = (s and tonumber(s.ping)) or rRegionPing(s and s.region)
                 local entry = { id = id, ping = ping, count = (s and s.count) or 0 }
-                if ping <= limit then
-                    table.insert(good, entry)
+                if ping <= 120 then
+                    table.insert(sea, entry)
+                elseif ping <= 200 then
+                    table.insert(under200, entry)
                 else
                     table.insert(fallback, entry)
                 end
@@ -6294,10 +6314,10 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 if a.ping ~= b.ping then return a.ping < b.ping end
                 return a.count > b.count
             end
-            local pool = #good > 0 and good or fallback
+            local pool = (#sea > 0 and sea) or (#under200 > 0 and under200) or fallback
             table.sort(pool, cmp)
             local top = {}
-            for i = 1, math.min(5, #pool) do
+            for i = 1, math.min(8, #pool) do
                 table.insert(top, pool[i].id)
             end
             return top
