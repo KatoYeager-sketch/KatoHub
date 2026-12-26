@@ -3994,29 +3994,23 @@ local function queueAutoLoad(force)
     if not force and LowGfx.teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
-    local baseCode = nil
-    if type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
-        local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
-        baseCode = ('loadstring(game:HttpGet(%q .. %q .. tostring(os.time()), true))()'):format(CONFIG.RAW_URL, sep .. "_t=")
-    end
-    if not baseCode and type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+    local rawUrl = (type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://")) and CONFIG.RAW_URL or ""
+    local localFile = ""
+    if type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoMonitorPC (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                -- Luôn đọc lại bản mới nhất từ file trên đĩa thay vì dùng code cũ lưu trong ENV
-                baseCode = ('loadstring(readfile(%q))()'):format(path)
+                localFile = path
                 break
             end
         end
     end
-    if not baseCode and type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
-        baseCode = ENV.BF_Monitor_AutoLoadCode
-    end
-    if baseCode then
-        ENV.BF_Monitor_AutoLoadCode = baseCode
-        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(0.8);local j=tostring(game.JobId);if E._BF_Monitor_Job==j and E.BF_Monitor then return end;E._BF_Monitor_Job=j;local fn=loadstring(%q);if fn then pcall(fn) end end)'):format(baseCode, baseCode)
-        local okQ = pcall(qot, payload)
-        if okQ then LowGfx.teleportQueued = true end
+    if rawUrl == "" and localFile == "" then return end
+    local payload = ('task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(1);local E=(getgenv and getgenv())or shared;local now=os.time();if (tonumber(E._BF_M_LoadTs) or 0)+8>now then return end;E._BF_M_LoadTs=now;local c=nil;local lf=%q;if lf~=""and type(isfile)=="function"and type(readfile)=="function"then local ok1,ex=pcall(isfile,lf);if ok1 and ex then local ok2,s=pcall(readfile,lf);if ok2 and type(s)=="string"and #s>100 then c=s end end end;local u=%q;if(not c or #c<=100)and u~=""then local sp=u:find("?",1,true)and"&"or"?";for i=1,3 do local okH,r=pcall(function()return game:HttpGet(u..sp.."_t="..os.time().."_"..i,true)end);if okH and type(r)=="string"and #r>100 then c=r;break end;task.wait(1.5)end end;if type(c)=="string"and #c>100 then local f=loadstring(c);if f then pcall(f) end end end)'):format(localFile, rawUrl)
+    local okQ = pcall(qot, payload)
+    if okQ then
+        LowGfx.teleportQueued = true
+        ENV._BF_Monitor_QueuedAt = os.time()
     end
 end
 
@@ -4024,13 +4018,17 @@ pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad then
-                queueAutoLoad(true)
+                local lastQ = tonumber(ENV._BF_Monitor_QueuedAt) or 0
+                if os.time() - lastQ >= 2 then
+                    queueAutoLoad(true)
+                end
             end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
+            ENV._BF_Monitor_QueuedAt = 0
             if State.autoLoad then
                 task.delay(0.5, function()
-                    if alive and State.autoLoad then pcall(queueAutoLoad, true) end
+                    if alive and State.autoLoad then pcall(queueAutoLoad, false) end
                 end)
             end
         end
@@ -6785,6 +6783,9 @@ end
 
 LowGfx.loadSavedSettings()
 ENV._BF_Monitor_Job = tostring(game.JobId)
+ENV._BF_M_LoadTs = 0
+ENV._BF_Monitor_QueuedAt = 0
+LowGfx.teleportQueued = false
 if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
 if State.unlockMouse then setMouseUnlock(true) end
