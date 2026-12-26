@@ -6153,13 +6153,21 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rGetRootPlace()
-            if not rRootPlace then
+            local cur = tonumber(rRootPlace)
+            if not cur or cur <= 0 then
+                rRootPlace = nil
                 pcall(function()
-                    local body = game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. game.GameId)
-                    rRootPlace = rHttp:JSONDecode(body).data[1].rootPlaceId
+                    local body = game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. tostring(game.GameId))
+                    local decoded = rHttp:JSONDecode(body)
+                    local rp = decoded and decoded.data and decoded.data[1] and tonumber(decoded.data[1].rootPlaceId)
+                    if rp and rp > 0 then
+                        rRootPlace = rp
+                    end
                 end)
             end
-            return rRootPlace or game.PlaceId
+            local out = tonumber(rRootPlace)
+            if out and out > 0 then return out end
+            return game.PlaceId
         end
 
         local function rDescribeResult(result, reason)
@@ -6221,8 +6229,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local okTp, errTp
             if not id then
                 rFails = 0
+                local safePlaceId = (tonumber(placeId) and tonumber(placeId) > 0) and tonumber(placeId) or game.PlaceId
                 okTp, errTp = pcall(function()
-                    rTs:Teleport(placeId, rLp)
+                    rTs:Teleport(safePlaceId, rLp)
                 end)
             elseif browser then
                 okTp, errTp = pcall(function()
@@ -6442,6 +6451,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     end
                     if rRun ~= myRun or not alive then return end
 
+                    if State.autoLoad then pcall(queueAutoLoad, true) end
                     rStatus("Đang kích hoạt dịch chuyển...", Color3.fromRGB(76, 198, 118))
                     rLoop(myRun)
                 end)
