@@ -6244,6 +6244,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rScannedAt = tick()
         end
 
+        local rBestByPingAndPlayers
         local function rListWeb()
             local preferred, backup = {}, {}
             local now = tick()
@@ -6255,7 +6256,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         url = url .. "&cursor=" .. rHttp:UrlEncode(cursor)
                     end
                     local okH, raw = pcall(function() return game:HttpGet(url) end)
-                    if not okH or type(raw) ~= "string" then break end
+                    if not okH or type(raw) ~= "string" then
+                        task.wait(1.5)
+                        okH, raw = pcall(function() return game:HttpGet(url) end)
+                        if not okH or type(raw) ~= "string" then break end
+                    end
                     local okD, decoded = pcall(function() return rHttp:JSONDecode(raw) end)
                     if not okD or type(decoded) ~= "table" then break end
                     for _, srv in ipairs(decoded.data or {}) do
@@ -6288,13 +6293,14 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                                 local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
                                 bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
                             end
+                            rCustomTitle = nil
                             rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#foundNow, bestTxt), Color3.fromRGB(76, 198, 118), false)
                         end
                     end
                     local nxt = decoded.nextPageCursor
                     if type(nxt) == "string" and nxt ~= "" then
                         cursor = nxt
-                        task.wait(0.15)
+                        task.wait(0.6)
                     else
                         break
                     end
@@ -6313,7 +6319,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return ids
         end
 
-        local function rBestByPingAndPlayers(list)
+        rBestByPingAndPlayers = function(list)
             local sea, under200, fallback = {}, {}, {}
             for _, id in ipairs(list) do
                 local s = rServers[id]
@@ -6713,29 +6719,48 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
         end)
 
-        task.spawn(function()
-            rScan(false)
-            if not alive then return end
+        local function rShowReadyStatus()
+            if rRunning or not alive then return end
             local found = rCandidates(false)
             if #found == 0 then
-                rListWeb()
-                found = rCandidates(false)
+                rStatus("Chưa quét được server • đang thử lại...", Color3.fromRGB(245, 186, 62), false)
+                return false
             end
-            local here = rServers[game.JobId]
-            rCurrentRegion = rCurrentRegion or (here and here.region)
-            if not rRunning then
-                local bestIds = rBestByPingAndPlayers(found)
-                local bestTxt = ""
-                if #bestIds > 0 then
-                    local bid = bestIds[1]
-                    local bs = rServers[bid]
-                    local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
-                    local bCnt = (bs and tonumber(bs.count)) or 0
-                    local maxP = tonumber(rPlayers.MaxPlayers) or 12
-                    local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
-                    bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
+            local bestIds = rBestByPingAndPlayers(found)
+            local bestTxt = ""
+            if #bestIds > 0 then
+                local bid = bestIds[1]
+                local bs = rServers[bid]
+                local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
+                local bCnt = (bs and tonumber(bs.count)) or 0
+                local maxP = tonumber(rPlayers.MaxPlayers) or 12
+                local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
+                bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
+            end
+            rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#found, bestTxt), Color3.fromRGB(76, 198, 118), false)
+            return true
+        end
+
+        task.spawn(function()
+            for attempt = 1, 4 do
+                if not alive then return end
+                rScan(false)
+                if not alive then return end
+                local found = rCandidates(false)
+                if #found == 0 then
+                    rListWeb()
+                    found = rCandidates(false)
                 end
-                rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#found, bestTxt), Color3.fromRGB(76, 198, 118), false)
+                local here = rServers[game.JobId]
+                rCurrentRegion = rCurrentRegion or (here and here.region)
+                if not rRunning then
+                    if rShowReadyStatus() then break end
+                else
+                    break
+                end
+                if attempt < 4 then
+                    task.wait(4)
+                end
             end
         end)
 
@@ -6815,7 +6840,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rtStopBtn.Visible = false
                 if setRender3D then pcall(setRender3D, true) end
                 if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
+                local stopRun = rRun
                 rStatus("Đã dừng", Color3.fromRGB(120, 140, 170), true, "Khôi phục & Đổi server")
+                task.spawn(function()
+                    task.wait(1.5)
+                    if rRun == stopRun and not rRunning and alive then
+                        rCustomTitle = nil
+                        rShowReadyStatus()
+                    end
+                end)
             end
         end
         LowGfx.toggleRestoreRejoin = toggleRestoreRejoin
