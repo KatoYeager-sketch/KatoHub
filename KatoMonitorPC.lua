@@ -3816,7 +3816,6 @@ local gui
 
 local function destroy()
     if not alive then return end
-    LowGfx.rejoinActive = false
     if State.hideMap then pcall(LowGfx.setHideMap, false) end
     alive = false
     if setMouseUnlock then pcall(setMouseUnlock, false) end
@@ -4016,28 +4015,22 @@ local function queueAutoLoad(force)
         ENV.BF_Monitor_AutoLoadCode = baseCode
         local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(0.8);local j=tostring(game.JobId);if E._BF_Monitor_Job==j and E.BF_Monitor then return end;E._BF_Monitor_Job=j;local fn=loadstring(%q);if fn then pcall(fn) end end)'):format(baseCode, baseCode)
         local okQ = pcall(qot, payload)
-        if okQ then
-            LowGfx.teleportQueued = true
-            ENV._BF_Monitor_QueuedAt = os.time()
-        end
+        if okQ then LowGfx.teleportQueued = true end
     end
 end
 
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
+        if LowGfx.rejoinActive then return end
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad then
-                local lastQ = tonumber(ENV._BF_Monitor_QueuedAt) or 0
-                if os.time() - lastQ >= 2 then
-                    queueAutoLoad(true)
-                end
+                queueAutoLoad(true)
             end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
-            ENV._BF_Monitor_QueuedAt = 0
             if State.autoLoad then
                 task.delay(0.5, function()
-                    if alive and State.autoLoad then pcall(queueAutoLoad, false) end
+                    if alive and State.autoLoad and not LowGfx.rejoinActive then pcall(queueAutoLoad, true) end
                 end)
             end
         end
@@ -5165,7 +5158,6 @@ LowGfx.mainSizeLbl = nil
 function LowGfx.adjustUiScale(which, delta)
     State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 2.0)
     if fit then pcall(fit) end
-    if saveSettings then pcall(saveSettings) end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
@@ -5903,11 +5895,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end)
         end
 
-        pcall(function()
-            local cg = (gethui and gethui()) or game:GetService("CoreGui")
-            local oldT = cg and cg:FindFirstChild("KatoRejoinToastGui")
-            if oldT then oldT:Destroy() end
-        end)
         local rToastGui = Instance.new("ScreenGui")
         rToastGui.Name = "KatoRejoinToastGui"
         rToastGui.ResetOnSpawn = false
@@ -6358,7 +6345,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rStarted = false
                 rFastFail = true
                 rLastError = methodName .. ": " .. tostring(errTp)
-                rStatus("Dịch chuyển thất bại (Lần " .. rTurn .. ")!\nLý do: " .. rLastError, Color3.fromRGB(240, 96, 96))
+                rStatus("Dịch chuyển thất bại!\nLý do: " .. rLastError .. "\nThử lại sau " .. rFailRetryDelay .. "s...", Color3.fromRGB(240, 96, 96))
             end
         end
 
@@ -6382,7 +6369,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 while rRun == myRun and alive and not done and tick() - begin < rChooseTimeout do
                     task.wait(0.2)
                 end
-                local showedLiveFail = false
                 if done then
                     begin = tick()
                     local failAt = nil
@@ -6391,44 +6377,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         if rFastFail then
                             if not failAt then failAt = tick() end
                             local waitAfterFail = rFlooded and 8 or rFailRetryDelay
-                            local left = waitAfterFail - (tick() - failAt)
-                            if left <= 0 then
+                            if tick() - failAt >= waitAfterFail then
                                 break
-                            end
-                            local reasonTxt = rLastError ~= "" and rLastError or "Lỗi không xác định"
-                            local liveMsg = ("Dịch chuyển thất bại (Lần %d)!\nLý do: %s\nThử lại sau %.1fs..."):format(rTurn, reasonTxt, left)
-                            if not showedLiveFail then
-                                showedLiveFail = true
-                                rStatus(liveMsg, Color3.fromRGB(240, 96, 96))
-                            else
-                                rStatus(liveMsg, Color3.fromRGB(240, 96, 96), "live")
                             end
                         elseif elapsed >= (rFlooded and 10 or rInterval) and (not rStarted or elapsed >= 18) then
                             break
                         end
-                        task.wait(0.1)
+                        task.wait(0.15)
                     end
                 end
                 if rRun ~= myRun or not alive then return end
                 if not rFlooded and not rBusy and done then
-                    if not rFastFail and not rStarted then
-                        rLastError = "Không phản hồi dịch chuyển sau " .. rInterval .. "s (server từ chối hoặc bị chặn)"
-                        local waitStart = tick()
-                        local waitDur = rFailRetryDelay
-                        while rRun == myRun and alive do
-                            local left = waitDur - (tick() - waitStart)
-                            if left <= 0 then break end
-                            local liveMsg = ("Dịch chuyển thất bại (Lần %d)!\nLý do: %s\nThử lại sau %.1fs..."):format(rTurn, rLastError, left)
-                            if not showedLiveFail then
-                                showedLiveFail = true
-                                rStatus(liveMsg, Color3.fromRGB(240, 96, 96))
-                            else
-                                rStatus(liveMsg, Color3.fromRGB(240, 96, 96), "live")
-                            end
-                            task.wait(0.1)
-                        end
-                    end
-                    if rRun ~= myRun or not alive then return end
                     rFails = rFails + 1
                     if rTarget then
                         rBan(rTarget, rShortBan)
@@ -6454,7 +6413,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
                 rBan(rTarget, rLongBan)
             end
-            rStatus("Dịch chuyển thất bại (Lần " .. rTurn .. ")!\nLý do: " .. rLastError, Color3.fromRGB(240, 96, 96))
+            local retrySec = rFlooded and 8 or rFailRetryDelay
+            rStatus("Dịch chuyển thất bại!\nLý do: " .. rLastError .. "\nThử lại sau " .. retrySec .. "s...", Color3.fromRGB(240, 96, 96))
             pcall(function() rGs:ClearError() end)
         end))
 
