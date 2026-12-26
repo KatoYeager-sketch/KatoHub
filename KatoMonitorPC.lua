@@ -5849,6 +5849,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         restoreStatus.TextXAlignment = Enum.TextXAlignment.Left
         restoreStatus.TextYAlignment = Enum.TextYAlignment.Center
         restoreStatus.TextWrapped = true
+        restoreStatus.RichText = true
         restoreStatus.Active = false
         restoreStatus.Selectable = false
         restoreStatus.Text = "Sẵn sàng (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ") • Đang quét toàn bộ server..."
@@ -5937,6 +5938,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rtBody.TextXAlignment = Enum.TextXAlignment.Left
         rtBody.TextYAlignment = Enum.TextYAlignment.Top
         rtBody.TextWrapped = true
+        rtBody.RichText = true
         rtBody.Active = false
         rtBody.Selectable = false
         rtBody.Parent = rtFrame
@@ -6030,25 +6032,31 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rGetPing()
+            if rLp then
+                local okN, np = pcall(function() return rLp:GetNetworkPing() end)
+                if okN and type(np) == "number" and np > 0 then
+                    return math.floor(np * 1000 + 0.5)
+                end
+            end
             local ok, v = pcall(function()
                 return math.floor(rStats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
             end)
-            return ok and v or nil
+            return (ok and type(v) == "number" and v > 0) and v or nil
         end
 
         local function rCountValidServers()
             local seen = {}
             local valid = 0
-            local maxAllowed = math.max(1, (tonumber(rPlayers.MaxPlayers) or 12) - 2)
+            local maxP = tonumber(rPlayers.MaxPlayers) or 12
             for id, s in pairs(rServers) do
-                if id ~= game.JobId and not rIsBad(id) and s.count <= maxAllowed then
+                if id ~= game.JobId and not rIsBad(id) and (s.count or 0) < maxP then
                     seen[id] = true
                     valid = valid + 1
                 end
             end
             for id, s in pairs(rWebServers) do
-                local lim = math.max(1, (s.maxPlayers or 12) - 2)
-                if id ~= game.JobId and not seen[id] and not rIsBad(id) and s.count <= lim then
+                local lim = tonumber(s.maxPlayers) or maxP
+                if id ~= game.JobId and not seen[id] and not rIsBad(id) and (s.count or 0) < lim then
                     seen[id] = true
                     valid = valid + 1
                 end
@@ -6152,16 +6160,22 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         rWebServers[sid] = { count = playing, maxPlayers = maxP, ping = ping, seen = tick() }
                     end
                 end
+                rRender()
                 local nextC = dec.nextPageCursor
                 if type(nextC) ~= "string" or nextC == "" then break end
                 cursor = nextC
-                task.wait(0.15)
+                task.wait(0.12)
             end
         end
 
         local function rScanAll()
             if rScanning or not alive then return end
             rScanning = true
+            local webDone = false
+            task.spawn(function()
+                pcall(rScanAllWeb)
+                webDone = true
+            end)
             local browser = rGetBrowser()
             if browser then
                 local emptyBatches = 0
@@ -6189,20 +6203,25 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                             hadAny = true
                         end
                     end
+                    if hadAny then rRender() end
                     emptyBatches = hadAny and 0 or (emptyBatches + 1)
                     if emptyBatches >= 3 then break end
                 end
             end
-            pcall(rScanAllWeb)
+            local wDead = tick() + 6
+            while alive and not webDone and tick() < wDead do
+                task.wait(0.1)
+            end
             rScannedAt = tick()
             rScanning = false
+            rRender()
         end
 
         local function rPickBestServer()
-            local maxAllowed = math.max(1, (tonumber(rPlayers.MaxPlayers) or 12) - 2)
+            local maxAllowed = tonumber(rPlayers.MaxPlayers) or 12
             local browserPool = {}
             for id, s in pairs(rServers) do
-                if id ~= game.JobId and not rIsBad(id) and s.count <= maxAllowed then
+                if id ~= game.JobId and not rIsBad(id) and (s.count or 0) < maxAllowed then
                     local ping = rRegionPing(s.region)
                     table.insert(browserPool, { id = id, ping = ping, count = s.count or 0, source = "browser" })
                 end
@@ -6217,8 +6236,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
             local webPool = {}
             for id, s in pairs(rWebServers) do
-                local lim = math.max(1, (s.maxPlayers or 12) - 2)
-                if id ~= game.JobId and not rIsBad(id) and s.count <= lim then
+                local lim = tonumber(s.maxPlayers) or 12
+                if id ~= game.JobId and not rIsBad(id) and (s.count or 0) < lim then
                     table.insert(webPool, { id = id, ping = s.ping or 999, count = s.count or 0, source = "web" })
                 end
             end
@@ -6431,20 +6450,28 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 local myRun = rRun
                 local wasAutoLoad = State.autoLoad
                 task.spawn(function()
-                    -- Step 1: Setting RESET... runs IMMEDIATELY (no wait), turns OFF system & clears active tweaks
-                    if applyEnabled then pcall(applyEnabled, false) end
+                    -- Step 1: Setting RESET runs IMMEDIATELY — fully restores GraySky, FullBright, NoFog, LowGfx & OrigEnv
                     if setGraySky then pcall(setGraySky, false) end
+                    if setFullBright then pcall(setFullBright, false) end
+                    if setNoFog then pcall(setNoFog, false) end
+                    if setLowGfx then pcall(setLowGfx, false) end
                     if setAllBoost then pcall(setAllBoost, false) end
+                    if applyEnabled then pcall(applyEnabled, false) end
+                    State.enabled = false
+                    State.graySky = false
                     State.lowGfx = false
                     State.plasticSkills = false
                     State.fullBright = false
                     State.noFog = false
                     State.autoLoad = wasAutoLoad
+                    if LowGfx.restoreEnvModsNow then pcall(LowGfx.restoreEnvModsNow) end
+                    if LowGfx.restoreOrigEnv then pcall(LowGfx.restoreOrigEnv) end
+                    if restoreRobloxGfxLevel then pcall(restoreRobloxGfxLevel) end
                     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
                     if rRun ~= myRun or not rRunning or not alive then return end
-                    rStatus("Setting RESET... ✓", Color3.fromRGB(245, 186, 62))
+                    rStatus("<font color=\"#6ef0a4\"><b>Setting RESET ✓</b></font>", Color3.fromRGB(110, 240, 164))
 
-                    -- Step 2: Restore complete Roblox default graphics settings (1.5s countdown by 0.1s)
+                    -- Step 2: Run Roblox default graphics restore IMMEDIATELY after reset; 1.5s wait settles map before teleport
                     pcall(function()
                         local rs = settings().Rendering
                         rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
@@ -6460,24 +6487,24 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     end)
                     local t2 = 1.5
                     while rRun == myRun and rRunning and alive and t2 > 0 do
-                        rStatus(("Setting RESET... ✓\nNhập code đồ họa gốc Roblox... %.1fs"):format(math.max(0, t2)), Color3.fromRGB(92, 162, 248))
+                        rStatus(("<font color=\"#6ef0a4\"><b>Setting RESET ✓</b></font>\nNhập code đồ họa gốc Roblox... %.1fs"):format(math.max(0, t2)), Color3.fromRGB(92, 162, 248))
                         task.wait(0.1)
                         t2 = math.floor((t2 - 0.1) * 10 + 0.5) / 10
                     end
                     if rRun ~= myRun or not rRunning or not alive then return end
 
-                    -- Step 3: Teleport countdown (2.0s by 0.1s), then immediately trigger hop loop
+                    -- Step 3: Teleport countdown (2.0s by 0.1s), then mark complete & launch cycle
                     if State.autoLoad and queueAutoLoad then
                         pcall(queueAutoLoad, true)
                     end
                     local t3 = 2.0
                     while rRun == myRun and rRunning and alive and t3 > 0 do
-                        rStatus(("Setting RESET... ✓\nNhập code đồ họa gốc Roblox... ✓\nĐang dịch chuyển... %.1fs"):format(math.max(0, t3)), Color3.fromRGB(76, 198, 118))
+                        rStatus(("<font color=\"#6ef0a4\"><b>Setting RESET ✓</b></font>\n<font color=\"#6ef0a4\"><b>Nhập code đồ họa gốc Roblox ✓</b></font>\nĐang dịch chuyển... %.1fs"):format(math.max(0, t3)), Color3.fromRGB(76, 198, 118))
                         task.wait(0.1)
                         t3 = math.floor((t3 - 0.1) * 10 + 0.5) / 10
                     end
                     if rRun ~= myRun or not rRunning or not alive then return end
-                    rStatus("Setting RESET... ✓\nNhập code đồ họa gốc Roblox... ✓\nĐang dịch chuyển...", Color3.fromRGB(76, 198, 118))
+                    rStatus("<font color=\"#6ef0a4\"><b>Setting RESET ✓</b></font>\n<font color=\"#6ef0a4\"><b>Nhập code đồ họa gốc Roblox ✓</b></font>\n<font color=\"#6ef0a4\"><b>Đang dịch chuyển ✓</b></font>", Color3.fromRGB(110, 240, 164))
 
                     rLoop(myRun)
                 end)
@@ -6520,7 +6547,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     task.spawn(rScanAll)
                 end
                 rRender()
-                task.wait(1)
+                task.wait(0.5)
             end
         end)
 
