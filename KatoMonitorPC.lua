@@ -12,6 +12,7 @@ local CONFIG = {
         LowGfx   = Enum.KeyCode.M,
         Reset       = Enum.KeyCode.U,
         UnlockMouse = Enum.KeyCode.F4,
+        Rejoin      = Enum.KeyCode.Home,
     },
     FPS_MODES        = { LOW = 30, SUPER = 15 },
     DEFAULT_FPS_MODE = "DEFAULT",
@@ -380,14 +381,9 @@ local function lockSkyInstance(ch, tex, faces)
                 if ch.StarCount ~= 0 then ch.StarCount = 0 end
                 if ch.SunTextureId ~= "" then ch.SunTextureId = "" end
                 if ch.MoonTextureId ~= "" then ch.MoonTextureId = "" end
-                if tex ~= "" then
-                    if ch.SkyboxBk ~= tex then
-                        for _, f in ipairs(faces) do ch[f] = tex end
-                    end
-                else
-                    for _, f in ipairs(faces) do
-                        if ch[f] ~= "" then ch[f] = "" end
-                    end
+                local targetTex = (tex ~= "") and tex or ""
+                for _, f in ipairs(faces) do
+                    if ch[f] ~= targetTex then ch[f] = targetTex end
                 end
             elseif ch:IsA("Atmosphere") then
                 if tex ~= "" then
@@ -410,7 +406,7 @@ local function lockSkyInstance(ch, tex, faces)
         LowGfx.CustomSkyBusy = false
     end
     if ch:IsA("Sky") then
-        for _, prop in ipairs({ "SkyboxBk", "CelestialBodiesShown", "StarCount" }) do
+        for _, prop in ipairs({ "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "CelestialBodiesShown", "StarCount", "SunTextureId", "MoonTextureId" }) do
             local ok, sig = pcall(ch.GetPropertyChangedSignal, ch, prop)
             if ok and sig then
                 LowGfx.CustomSkyLockConns[#LowGfx.CustomSkyLockConns + 1] = sig:Connect(reapply)
@@ -516,6 +512,7 @@ local function stripOnlySkyObjects()
         end
         s.Parent = Lighting
         LowGfx.CustomSkyObj = s
+        lockSkyInstance(s, tex, faces)
     end
     local terrain = LowGfx.CustomSkyCachedTerrain
     if not terrain or not terrain.Parent then
@@ -5188,6 +5185,7 @@ local DEFAULT_KEY_NAMES = {
     LowGfx   = "M",
     Reset       = "U",
     UnlockMouse = "F4",
+    Rejoin      = "Home",
 }
 local Keybind = {
     listening = nil,
@@ -5199,6 +5197,7 @@ local Keybind = {
         { id = "LowGfx",   label = "Giảm ĐH:" },
         { id = "Reset",       label = "Reset:" },
         { id = "UnlockMouse", label = "Mở khóa Chuột:" },
+        { id = "Rejoin",      label = "Đổi server:" },
     },
 }
 
@@ -5328,7 +5327,7 @@ for idx, item in ipairs(Keybind.order) do
     end)
     Keybind.buttons[kid] = btn
 end
-LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 1142, 288, 32, resetKeybindsToDefault)
+LowGfx.btnResetKeys = makeButton("Khôi phục phím mặc định", 0, 1176, 288, 32, resetKeybindsToDefault)
 LowGfx.btnResetKeys.BackgroundColor3 = C.bar
 
 
@@ -5577,6 +5576,8 @@ track(UserInputService.InputBegan:Connect(function(input)
     elseif k == CONFIG.KEYS.UnlockMouse then
         setMouseUnlock(not State.unlockMouse)
         if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    elseif k == CONFIG.KEYS.Rejoin then
+        if LowGfx.toggleRestoreRejoin then pcall(LowGfx.toggleRestoreRejoin) end
     end
 end))
 
@@ -5673,6 +5674,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         ("Hệ thống: %s | Ẩn/Hiện UI: %s"):format(col(LowGfx.BLUE, CONFIG.KEYS.Toggle.Name), col(LowGfx.BLUE, CONFIG.KEYS.HideUI.Name)),
         ("Render 3D: %s | Giảm ĐH: %s | Reset: %s"):format(
             col(LowGfx.BLUE, CONFIG.KEYS.Render3D.Name), col(LowGfx.BLUE, CONFIG.KEYS.LowGfx.Name), col(LowGfx.BLUE, CONFIG.KEYS.Reset.Name)),
+        ("Đổi server: %s"):format(col(LowGfx.BLUE, CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home")),
     }, "\n")
     local scanLine
     if ModeScan.scanning then
@@ -5692,6 +5694,366 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         b.LayoutOrder = 2
         b.Size = UDim2.new(1, -4, 0, 34)
         LowGfx.btnMouseUnlock = b
+    end
+    if not LowGfx.noticeCard and info and info.Parent then
+        if not info.Parent:FindFirstChildOfClass("UIListLayout") then
+            local lay = Instance.new("UIListLayout")
+            lay.SortOrder = Enum.SortOrder.LayoutOrder
+            lay.Padding = UDim.new(0, 6)
+            lay.Parent = info.Parent
+            info.LayoutOrder = 1
+        end
+        local card = Instance.new("Frame")
+        card.Name = "SpecialNoticeCard"
+        card.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
+        card.BorderSizePixel = 0
+        card.Size = UDim2.new(1, -8, 0, 0)
+        card.AutomaticSize = Enum.AutomaticSize.Y
+        card.LayoutOrder = 3
+        local cCorner = Instance.new("UICorner")
+        cCorner.CornerRadius = UDim.new(0, 8)
+        cCorner.Parent = card
+        local cStroke = Instance.new("UIStroke")
+        cStroke.Color = Color3.fromRGB(245, 180, 60)
+        cStroke.Thickness = 1
+        cStroke.Transparency = 0.35
+        cStroke.Parent = card
+        local cPad = Instance.new("UIPadding")
+        cPad.PaddingTop = UDim.new(0, 8)
+        cPad.PaddingBottom = UDim.new(0, 8)
+        cPad.PaddingLeft = UDim.new(0, 8)
+        cPad.PaddingRight = UDim.new(0, 8)
+        cPad.Parent = card
+        local cLay = Instance.new("UIListLayout")
+        cLay.SortOrder = Enum.SortOrder.LayoutOrder
+        cLay.Padding = UDim.new(0, 6)
+        cLay.Parent = card
+
+        -- Header row: warning triangle with "!" + "Lưu Ý:"
+        local hdr = Instance.new("Frame")
+        hdr.Name = "WarnHeader"
+        hdr.BackgroundTransparency = 1
+        hdr.Size = UDim2.new(1, 0, 0, 20)
+        hdr.LayoutOrder = 1
+        hdr.Parent = card
+
+        local triWrap = Instance.new("Frame")
+        triWrap.Name = "WarnIcon"
+        triWrap.BackgroundTransparency = 1
+        triWrap.Size = UDim2.fromOffset(20, 18)
+        triWrap.Position = UDim2.fromOffset(0, 1)
+        triWrap.Parent = hdr
+
+        local tri = Instance.new("TextLabel")
+        tri.BackgroundTransparency = 1
+        tri.Size = UDim2.fromScale(1, 1)
+        tri.Font = Enum.Font.GothamBlack
+        tri.TextSize = 19
+        tri.TextColor3 = Color3.fromRGB(255, 196, 54)
+        tri.Text = "▲"
+        tri.TextXAlignment = Enum.TextXAlignment.Center
+        tri.TextYAlignment = Enum.TextYAlignment.Center
+        tri.Parent = triWrap
+
+        local excl = Instance.new("TextLabel")
+        excl.BackgroundTransparency = 1
+        excl.Size = UDim2.fromScale(1, 1)
+        excl.Position = UDim2.fromOffset(0, 2)
+        excl.Font = Enum.Font.GothamBlack
+        excl.TextSize = 10
+        excl.TextColor3 = Color3.fromRGB(22, 18, 10)
+        excl.Text = "!"
+        excl.TextXAlignment = Enum.TextXAlignment.Center
+        excl.TextYAlignment = Enum.TextYAlignment.Center
+        excl.Parent = triWrap
+
+        local hdrTxt = Instance.new("TextLabel")
+        hdrTxt.BackgroundTransparency = 1
+        hdrTxt.Position = UDim2.fromOffset(24, 0)
+        hdrTxt.Size = UDim2.new(1, -24, 1, 0)
+        hdrTxt.Font = Enum.Font.GothamBold
+        hdrTxt.TextSize = 12
+        hdrTxt.TextColor3 = Color3.fromRGB(255, 206, 84)
+        hdrTxt.TextXAlignment = Enum.TextXAlignment.Left
+        hdrTxt.TextYAlignment = Enum.TextYAlignment.Center
+        hdrTxt.Text = "Lưu Ý:"
+        hdrTxt.Parent = hdr
+
+        -- Notice description
+        local desc = Instance.new("TextLabel")
+        desc.BackgroundTransparency = 1
+        desc.Size = UDim2.new(1, 0, 0, 0)
+        desc.AutomaticSize = Enum.AutomaticSize.Y
+        desc.Font = info.Font
+        desc.TextSize = math.max(10, info.TextSize)
+        desc.TextColor3 = Color3.fromRGB(235, 232, 224)
+        desc.TextXAlignment = Enum.TextXAlignment.Left
+        desc.TextYAlignment = Enum.TextYAlignment.Top
+        desc.TextWrapped = true
+        desc.RichText = true
+        desc.LayoutOrder = 2
+        desc.Text = "Nếu vô tình làm lỗi đồ họa của map, bấm nút bên dưới để " .. col("#ff6b6b", "TỰ TẮT HỆ THỐNG") .. ", gỡ ép đồ họa về " .. col(LowGfx.GREEN, "gốc Roblox") .. " và " .. col(LowGfx.YELLOW, "TỰ ĐỘNG REJOIN / ĐỔI SERVER") .. " để tải lại map sạch:"
+        desc.Parent = card
+
+        -- Single 1-click Restore & Server Hop button (with __ServerBrowser + public API fallback)
+        local restoreBtn = Instance.new("TextButton")
+        restoreBtn.Name = "RestoreAndRejoinBtn"
+        restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+        restoreBtn.BorderSizePixel = 0
+        restoreBtn.Size = UDim2.new(1, 0, 0, 32)
+        restoreBtn.Font = Enum.Font.GothamBold
+        restoreBtn.TextSize = 11
+        restoreBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+        restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+        restoreBtn.AutoButtonColor = true
+        restoreBtn.Active = true
+        restoreBtn.LayoutOrder = 3
+        local rbCorner = Instance.new("UICorner")
+        rbCorner.CornerRadius = UDim.new(0, 6)
+        rbCorner.Parent = restoreBtn
+        local rbStroke = Instance.new("UIStroke")
+        rbStroke.Color = Color3.fromRGB(118, 178, 255)
+        rbStroke.Thickness = 1
+        rbStroke.Transparency = 0.15
+        rbStroke.Parent = restoreBtn
+        restoreBtn.Parent = card
+
+        local restoreStatus = Instance.new("TextLabel")
+        restoreStatus.Name = "RestoreRejoinStatus"
+        restoreStatus.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+        restoreStatus.BorderSizePixel = 0
+        restoreStatus.Size = UDim2.new(1, 0, 0, 0)
+        restoreStatus.AutomaticSize = Enum.AutomaticSize.Y
+        restoreStatus.Font = info.Font
+        restoreStatus.TextSize = 10
+        restoreStatus.TextColor3 = Color3.fromRGB(210, 224, 245)
+        restoreStatus.TextXAlignment = Enum.TextXAlignment.Left
+        restoreStatus.TextYAlignment = Enum.TextYAlignment.Center
+        restoreStatus.TextWrapped = true
+        restoreStatus.Text = "Sẵn sàng. Bấm nút hoặc phím " .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home")
+        restoreStatus.LayoutOrder = 4
+        local rsCorner = Instance.new("UICorner")
+        rsCorner.CornerRadius = UDim.new(0, 6)
+        rsCorner.Parent = restoreStatus
+        local rsPad = Instance.new("UIPadding")
+        rsPad.PaddingTop = UDim.new(0, 5)
+        rsPad.PaddingBottom = UDim.new(0, 5)
+        rsPad.PaddingLeft = UDim.new(0, 7)
+        rsPad.PaddingRight = UDim.new(0, 7)
+        rsPad.Parent = restoreStatus
+        restoreStatus.Parent = card
+
+        local rInterval = 8
+        local rRunning, rRun, rStarted = false, 0, false
+        local rLastError, rTried, rRootPlace = "", {}, nil
+        local rTs = game:GetService("TeleportService")
+        local rRs = game:GetService("ReplicatedStorage")
+        local rGs = game:GetService("GuiService")
+        local rHttp = game:GetService("HttpService")
+        local rLp = game:GetService("Players").LocalPlayer
+
+        local function rStatus(txt)
+            if restoreStatus and restoreStatus.Parent then
+                restoreStatus.Text = txt
+            end
+        end
+
+        track(rTs.TeleportInitFailed:Connect(function(who, result, message)
+            if who ~= rLp or result == Enum.TeleportResult.IsTeleporting then return end
+            rStarted = false
+            rLastError = tostring(result) .. " " .. tostring(message)
+            if rRunning then
+                rStatus("Lỗi: " .. rLastError .. "\nSẽ tự thử lại...")
+            end
+            pcall(function() rGs:ClearError() end)
+        end))
+
+        if rLp then
+            track(rLp.OnTeleport:Connect(function(state)
+                rStarted = state ~= Enum.TeleportState.Failed
+            end))
+        end
+
+        local function rListServers()
+            local found = {}
+            local maxP = game:GetService("Players").MaxPlayers
+            local function add(id, count, max)
+                if type(id) == "string" and id ~= game.JobId and not rTried[id] and count and max and count < max then
+                    table.insert(found, id)
+                end
+            end
+            local browser = rRs:FindFirstChild("__ServerBrowser")
+            if browser then
+                for page = 1, 30 do
+                    local ok, data = pcall(function() return browser:InvokeServer(page) end)
+                    if not ok or type(data) ~= "table" then break end
+                    for id, sinfo in pairs(data) do
+                        add(id, type(sinfo) == "table" and tonumber(sinfo.Count), maxP)
+                    end
+                    if #found >= 3 then break end
+                end
+            end
+            if #found == 0 then
+                pcall(function()
+                    local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+                    for _, server in ipairs(rHttp:JSONDecode(game:HttpGet(url)).data) do
+                        add(server.id, tonumber(server.playing), tonumber(server.maxPlayers))
+                    end
+                end)
+            end
+            return found
+        end
+
+        local function rPickServer()
+            local ids = rListServers()
+            if #ids == 0 and next(rTried) then
+                rTried = {}
+                ids = rListServers()
+            end
+            if #ids == 0 then return nil end
+            local id = ids[math.random(1, #ids)]
+            rTried[id] = true
+            return id
+        end
+
+        local function rGetRootPlace()
+            if not rRootPlace then
+                pcall(function()
+                    local body = game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. game.GameId)
+                    rRootPlace = rHttp:JSONDecode(body).data[1].rootPlaceId
+                end)
+            end
+            return rRootPlace or game.PlaceId
+        end
+
+        local function rHop(count, myRun)
+            local id = nil
+            if count % 5 ~= 0 then
+                id = rPickServer()
+            end
+            local placeId = not id and rGetRootPlace()
+            if rRun ~= myRun then return end
+            if not id then
+                rTs:Teleport(placeId, rLp)
+                return
+            end
+            local browser = rRs:FindFirstChild("__ServerBrowser")
+            if browser then
+                browser:InvokeServer("teleport", id)
+            else
+                rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
+            end
+        end
+
+        local function rLoop(myRun)
+            local count = 0
+            while rRun == myRun and alive do
+                count = count + 1
+                rStarted = false
+                rStatus("Lần " .. count .. ": đang đổi server..." .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""))
+                task.spawn(function()
+                    local ok, err = pcall(rHop, count, myRun)
+                    if not ok then
+                        rLastError = tostring(err)
+                    end
+                end)
+                local begin = tick()
+                while rRun == myRun and alive and (tick() - begin < rInterval or (rStarted and tick() - begin < 30)) do
+                    task.wait(0.2)
+                end
+            end
+        end
+
+        local function toggleRestoreRejoin()
+            rRun = rRun + 1
+            rRunning = not rRunning
+            if rRunning then
+                rTried, rLastError = {}, ""
+                restoreBtn.Text = "Dừng đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+                restoreBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
+                rbStroke.Color = Color3.fromRGB(245, 196, 72)
+
+                -- 1. Turn OFF system cleanly in memory
+                State.autoLoad = false
+                if LowGfx then LowGfx.teleportQueued = false end
+                if applyEnabled then pcall(applyEnabled, false) end
+                if setGraySky then pcall(setGraySky, false) end
+                if setAllBoost then pcall(setAllBoost, false) end
+
+                -- 2. Restore Roblox global rendering settings to default
+                pcall(function()
+                    local rs = settings().Rendering
+                    rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
+                    rs.QualityLevel = Enum.QualityLevel.Automatic
+                    pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
+                    pcall(function() rs.EnableFRM = true end)
+                end)
+                pcall(function()
+                    UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
+                end)
+                if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+
+                -- 3. Start server hop loop
+                task.spawn(rLoop, rRun)
+            else
+                restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+                restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                rStatus("Đã dừng")
+            end
+        end
+
+        LowGfx.toggleRestoreRejoin = toggleRestoreRejoin
+        LowGfx.restoreBtn = restoreBtn
+        LowGfx.isRestoreRunning = function() return rRunning end
+        restoreBtn.Activated:Connect(function()
+            toggleRestoreRejoin()
+        end)
+
+        -- Second notice block: Contact info
+        local contactBox = Instance.new("Frame")
+        contactBox.Name = "SupportContactBox"
+        contactBox.BackgroundColor3 = Color3.fromRGB(20, 28, 40)
+        contactBox.BorderSizePixel = 0
+        contactBox.Size = UDim2.new(1, 0, 0, 0)
+        contactBox.AutomaticSize = Enum.AutomaticSize.Y
+        contactBox.LayoutOrder = 5
+        local ctCorner = Instance.new("UICorner")
+        ctCorner.CornerRadius = UDim.new(0, 6)
+        ctCorner.Parent = contactBox
+        local ctStroke = Instance.new("UIStroke")
+        ctStroke.Color = Color3.fromRGB(82, 140, 206)
+        ctStroke.Thickness = 1
+        ctStroke.Transparency = 0.4
+        ctStroke.Parent = contactBox
+        local ctPad = Instance.new("UIPadding")
+        ctPad.PaddingTop = UDim.new(0, 6)
+        ctPad.PaddingBottom = UDim.new(0, 6)
+        ctPad.PaddingLeft = UDim.new(0, 7)
+        ctPad.PaddingRight = UDim.new(0, 7)
+        ctPad.Parent = contactBox
+        local ctLbl = Instance.new("TextLabel")
+        ctLbl.BackgroundTransparency = 1
+        ctLbl.Size = UDim2.new(1, 0, 0, 0)
+        ctLbl.AutomaticSize = Enum.AutomaticSize.Y
+        ctLbl.Font = info.Font
+        ctLbl.TextSize = math.max(10, info.TextSize)
+        ctLbl.TextColor3 = Color3.fromRGB(224, 232, 244)
+        ctLbl.TextXAlignment = Enum.TextXAlignment.Left
+        ctLbl.TextYAlignment = Enum.TextYAlignment.Top
+        ctLbl.TextWrapped = true
+        ctLbl.RichText = true
+        ctLbl.Text = table.concat({
+            col(LowGfx.YELLOW, "Mọi vấn đề về Fixlag vui lòng liên hệ dưới đây:"),
+            col(LowGfx.BLUE, "Discord:") .. " ka2le5",
+            col(LowGfx.BLUE, "FB:") .. " Nguyễn Phạm Hòa An",
+            col(LowGfx.GREEN, "Zalo:") .. " 0852714346",
+        }, "\n")
+        ctLbl.Parent = contactBox
+        contactBox.Parent = card
+
+        card.Parent = info.Parent
+        LowGfx.noticeCard = card
     end
     if not LowGfx.guideLbl and info and info.Parent then
         if not info.Parent:FindFirstChildOfClass("UIListLayout") then
@@ -5713,7 +6075,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.TextYAlignment = Enum.TextYAlignment.Top
         gl.TextWrapped = true
         gl.RichText = true
-        gl.LayoutOrder = 3
+        gl.LayoutOrder = 4
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
             col(LowGfx.GREEN, "- Chỉnh sửa (PC):") .. " Lưu cấu hình riêng từng tài khoản (UserId), sửa tự load lại khi đổi game/server liên tục, thêm chế độ ALL Game (Universal) cho mọi game Roblox, tối ưu mặt nước/mây/đảo mới và mở rộng từ khóa hiệu ứng; giữ nguyên fix giảm đồ họa, cơ chế Render 3D, nút bật/tắt hết và nút mở khóa chuột.",
@@ -5829,6 +6191,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local muKey = CONFIG.KEYS.UnlockMouse and CONFIG.KEYS.UnlockMouse.Name or "F4"
         local muLbl = "Mở khóa Chuột (" .. muKey .. ")" .. (State.unlockMouse and State.uiHidden and " • Chờ UI" or "")
         setSwitch(LowGfx.btnMouseUnlock, State.unlockMouse, muLbl)
+    end
+    if LowGfx.restoreBtn then
+        local rjKey = CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home"
+        local rjOn = LowGfx.isRestoreRunning and LowGfx.isRestoreRunning() or false
+        setTxt(LowGfx.restoreBtn, (rjOn and "Dừng đổi server" or "Khôi phục & Đổi server") .. " (" .. rjKey .. ")")
     end
     if Overlay3D and Overlay3D.gui and Overlay3D.gui.Enabled then
         local nowT = os.clock()
