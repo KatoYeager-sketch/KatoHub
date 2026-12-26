@@ -3994,23 +3994,25 @@ local function queueAutoLoad(force)
     if not force and LowGfx.teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
-    local rawUrl = (type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://")) and CONFIG.RAW_URL or ""
-    local localFile = ""
+    local payload = nil
     if type(isfile) == "function" and type(readfile) == "function" then
         for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoMonitorPC (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                localFile = path
+                payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local fn = loadstring(readfile(%q)); if fn then pcall(fn) end'):format(path)
                 break
             end
         end
     end
-    if rawUrl == "" and localFile == "" then return end
-    local payload = ('task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(1);local E=(getgenv and getgenv())or shared;local now=os.time();if (tonumber(E._BF_M_LoadTs) or 0)+8>now then return end;E._BF_M_LoadTs=now;local c=nil;local lf=%q;if lf~=""and type(isfile)=="function"and type(readfile)=="function"then local ok1,ex=pcall(isfile,lf);if ok1 and ex then local ok2,s=pcall(readfile,lf);if ok2 and type(s)=="string"and #s>100 then c=s end end end;local u=%q;if(not c or #c<=100)and u~=""then local sp=u:find("?",1,true)and"&"or"?";for i=1,3 do local okH,r=pcall(function()return game:HttpGet(u..sp.."_t="..os.time().."_"..i,true)end);if okH and type(r)=="string"and #r>100 then c=r;break end;task.wait(1.5)end end;if type(c)=="string"and #c>100 then local f=loadstring(c);if f then pcall(f) end end end)'):format(localFile, rawUrl)
-    local okQ = pcall(qot, payload)
-    if okQ then
-        LowGfx.teleportQueued = true
-        ENV._BF_Monitor_QueuedAt = os.time()
+    if not payload and type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
+        local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
+        payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local fn = loadstring(game:HttpGet(%q .. %q .. tostring(os.time()), true)); if fn then pcall(fn) end'):format(CONFIG.RAW_URL, sep .. "_t=")
+    end
+    if payload then
+        local okQ = pcall(qot, payload)
+        if okQ then
+            LowGfx.teleportQueued = true
+        end
     end
 end
 
@@ -4018,17 +4020,13 @@ pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad then
-                local lastQ = tonumber(ENV._BF_Monitor_QueuedAt) or 0
-                if os.time() - lastQ >= 2 then
-                    queueAutoLoad(true)
-                end
+                pcall(queueAutoLoad, true)
             end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
-            ENV._BF_Monitor_QueuedAt = 0
             if State.autoLoad then
                 task.delay(0.5, function()
-                    if alive and State.autoLoad then pcall(queueAutoLoad, false) end
+                    if alive and State.autoLoad then pcall(queueAutoLoad, true) end
                 end)
             end
         end
@@ -6330,6 +6328,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""),
                 Color3.fromRGB(245, 186, 62)
             )
+            if State.autoLoad then
+                pcall(queueAutoLoad, true)
+            end
             local okTp, errTp
             if not id then
                 rFails = 0
@@ -6783,8 +6784,6 @@ end
 
 LowGfx.loadSavedSettings()
 ENV._BF_Monitor_Job = tostring(game.JobId)
-ENV._BF_M_LoadTs = 0
-ENV._BF_Monitor_QueuedAt = 0
 LowGfx.teleportQueued = false
 if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
