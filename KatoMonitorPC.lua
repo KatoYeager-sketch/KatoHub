@@ -3994,27 +3994,14 @@ local function queueAutoLoad(force)
     if not force and LowGfx.teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
-    local payload = nil
-    if type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoMonitorPC (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
-            local okEx, ex = pcall(isfile, path)
-            if okEx and ex then
-                payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okR,s=pcall(readfile,%q); if not okR or type(s)~="string" then warn("[KatoAutoLoad] readfile failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(path)
-                break
-            end
-        end
-    end
-    if not payload and type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
-        local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
-        payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okH,s=pcall(function() return game:HttpGet(%q .. %q .. tostring(os.time()), true) end); if not okH or type(s)~="string" then warn("[KatoAutoLoad] HttpGet failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(CONFIG.RAW_URL, sep .. "_t=")
-    end
-    if payload then
-        local okQ, errQ = pcall(qot, payload)
-        if okQ then
-            LowGfx.teleportQueued = true
-        else
-            warn("[KatoAutoLoad] qot failed:", errQ)
-        end
+    if type(CONFIG.RAW_URL) ~= "string" or not CONFIG.RAW_URL:match("^https?://") then return end
+    local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
+    local payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okH,s=pcall(function() return game:HttpGet(%q .. %q .. tostring(os.time()), true) end); if not okH or type(s)~="string" then warn("[KatoAutoLoad] HttpGet failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(CONFIG.RAW_URL, sep .. "_t=")
+    local okQ, errQ = pcall(qot, payload)
+    if okQ then
+        LowGfx.teleportQueued = true
+    else
+        warn("[KatoAutoLoad] qot failed:", errQ)
     end
 end
 
