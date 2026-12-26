@@ -6434,17 +6434,40 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rData.last = id and { id = id, region = name } or nil
             rSave()
             ready()
-            local detail = ""
-            if sInfo then
-                detail = (" (%d người • ~%dms)"):format(sInfo.count or 0, rRegionPing(name))
-            end
             local browser = rGetBrowser()
             local methodName = not id and "Teleport" or (browser and "__ServerBrowser" or "TeleportToPlaceInstance")
-            local what = id and ("sang " .. (name or "server ping thấp") .. detail) or "về place chính (ngẫu nhiên)"
+            local maxP = tonumber(rPlayers.MaxPlayers) or 12
+            local srvLabel, detail = "place hiện tại (ngẫu nhiên)", ""
+            if id then
+                local realPing = (sInfo and tonumber(sInfo.ping)) or rRegionPing(name)
+                local cnt = (sInfo and tonumber(sInfo.count)) or 0
+                srvLabel = name or ("ID " .. tostring(id):sub(1, 8))
+                detail = (" • %dms (%d/%d)"):format(realPing, cnt, maxP)
+            end
+            local previewHeader = ("Đích: %s%s"):format(srvLabel, detail)
+            local waitStart = tick()
+            local waitDur = 2.0
+            local firstTick = true
+            while rRun == myRun and alive do
+                local left = waitDur - (tick() - waitStart)
+                if left <= 0 then break end
+                local msg = ("%s\nDịch chuyển sau %.1fs... (Lần %d • %s)%s"):format(
+                    previewHeader, left, rTurn, methodName,
+                    (rLastError ~= "" and ("\nLỗi trước: " .. rLastError) or "")
+                )
+                if firstTick then
+                    firstTick = false
+                    rStatus(msg, Color3.fromRGB(245, 186, 62))
+                else
+                    rStatus(msg, Color3.fromRGB(245, 186, 62), "live")
+                end
+                task.wait(0.1)
+            end
+            if rRun ~= myRun or not alive then return end
             rStatus(
-                "Đang kích hoạt dịch chuyển (Lần " .. rTurn .. " • " .. methodName .. "): " .. what
-                    .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""),
-                Color3.fromRGB(245, 186, 62)
+                ("Đang kích hoạt dịch chuyển (Lần %d • %s)\n%s"):format(rTurn, methodName, previewHeader),
+                Color3.fromRGB(76, 198, 118),
+                "live"
             )
             if State.autoLoad and not LowGfx.teleportQueued then
                 pcall(queueAutoLoad, false)
