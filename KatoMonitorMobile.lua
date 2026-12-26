@@ -5835,7 +5835,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rtTitle = Instance.new("TextLabel")
         rtTitle.BackgroundTransparency = 1
         rtTitle.Position = UDim2.fromOffset(18, 6)
-        rtTitle.Size = UDim2.new(1, -24, 0, 18)
+        rtTitle.Size = UDim2.new(1, -82, 0, 18)
         rtTitle.Font = Enum.Font.GothamBold
         rtTitle.TextSize = 12
         rtTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
@@ -5861,6 +5861,24 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rtBody.Selectable = false
         rtBody.Parent = rToastFrame
 
+        local rtStopBtn = Instance.new("TextButton")
+        rtStopBtn.Name = "StopRejoinBtn"
+        rtStopBtn.AnchorPoint = Vector2.new(1, 0)
+        rtStopBtn.Position = UDim2.new(1, -6, 0, 5)
+        rtStopBtn.Size = UDim2.fromOffset(52, 20)
+        rtStopBtn.BackgroundColor3 = Color3.fromRGB(190, 56, 56)
+        rtStopBtn.BorderSizePixel = 0
+        rtStopBtn.Font = Enum.Font.GothamBold
+        rtStopBtn.TextSize = 10
+        rtStopBtn.TextColor3 = Color3.new(1, 1, 1)
+        rtStopBtn.Text = "DỪNG"
+        rtStopBtn.Visible = false
+        rtStopBtn.ZIndex = 10
+        rtStopBtn.Parent = rToastFrame
+        local rtsbCorner = Instance.new("UICorner")
+        rtsbCorner.CornerRadius = UDim.new(0, 5)
+        rtsbCorner.Parent = rtStopBtn
+
         local function rShowToast(title, body, accent, duration)
             pcall(function()
                 if not alive or not rToastFrame or not rToastFrame.Parent then return end
@@ -5871,6 +5889,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rtBody.Text = tostring(body or "")
                 rtBar.BackgroundColor3 = col
                 rtStroke.Color = col
+                rtStopBtn.Visible = rRunning
                 rToastFrame.Visible = true
                 local ti = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                 _TweenSvc:Create(rToastFrame, ti, { BackgroundTransparency = 0.12 }):Play()
@@ -5932,6 +5951,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         rtBar.BackgroundColor3 = toastAccent
                         rtStroke.Color = toastAccent
                     end
+                    rtStopBtn.Visible = rRunning
                     if not rToastFrame.Visible then
                         rShowToast("Khôi phục & Đổi server", txt, toastAccent, 4.5)
                     end
@@ -6190,6 +6210,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 label = tostring(result)
             end
             local msg = reason and tostring(reason):match("^%s*(.-)%s*$") or ""
+            if msg:lower():find("teleport token", 1, true) then
+                return "Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser)"
+            end
             if msg ~= "" then
                 return label .. " (" .. msg .. ")"
             end
@@ -6198,11 +6221,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local function rHop(myRun, myTurn, ready)
             local id, placeId
-            if rFails < 4 then
+            local hasBrowser = rGetBrowser() ~= nil
+            if hasBrowser or rFails < 4 then
                 id = rChoose()
             end
             if not id then
-                placeId = rGetRootPlace()
+                placeId = game.PlaceId
             end
             if rRun ~= myRun or rTurn ~= myTurn then return end
             rTarget = id
@@ -6338,7 +6362,10 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             if result == Enum.TeleportResult.Flooded then
                 rFlooded = true
             elseif rTarget and result == Enum.TeleportResult.Unauthorized then
-                rBan(rTarget, rRestrictedBan)
+                local lowMsg = tostring(message or ""):lower()
+                if not lowMsg:find("teleport token", 1, true) then
+                    rBan(rTarget, rRestrictedBan)
+                end
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
                 rBan(rTarget, rLongBan)
             end
@@ -6404,6 +6431,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 restoreBtn.Text = "Dừng đổi server"
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
                 rbStroke.Color = Color3.fromRGB(245, 196, 72)
+                rtStopBtn.Visible = true
+                if setRender3D then pcall(setRender3D, true) end
+                if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
 
                 task.spawn(function()
                     rShowToast("Khôi phục & Đổi server", "Settings RESET...", Color3.fromRGB(92, 162, 248), 6.5)
@@ -6460,9 +6490,18 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 restoreBtn.Text = "Khôi phục & Đổi server"
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
                 rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                rtStopBtn.Visible = false
+                if setRender3D then pcall(setRender3D, true) end
+                if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
                 rStatus("Đã dừng", Color3.fromRGB(120, 140, 170))
             end
         end
+
+        rtStopBtn.Activated:Connect(function()
+            if rRunning then
+                toggleRestoreRejoin()
+            end
+        end)
 
         restoreBtn.Activated:Connect(function()
             toggleRestoreRejoin()
