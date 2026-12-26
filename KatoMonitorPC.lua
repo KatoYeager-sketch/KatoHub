@@ -6280,7 +6280,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             pcall(function()
                 local ids = rCandidates(false)
                 if #ids == 0 then return end
-                local best = rBestByPingAndPlayers and rBestByPingAndPlayers(ids) or ids
+                local best = {}
+                for _, sid in ipairs(ids) do
+                    table.insert(best, sid)
+                end
+                table.sort(best, function(a, b)
+                    local sa, sb = rServers[a], rServers[b]
+                    local pa = (sa and sa.region and rRegionPing(sa.region)) or ((sa and tonumber(sa.apiPing)) and (200 + tonumber(sa.apiPing)) or 999)
+                    local pb = (sb and sb.region and rRegionPing(sb.region)) or ((sb and tonumber(sb.apiPing)) and (200 + tonumber(sb.apiPing)) or 999)
+                    if pa ~= pb then return pa < pb end
+                    return ((sa and tonumber(sa.count)) or 0) > ((sb and tonumber(sb.count)) or 0)
+                end)
                 local cache = {}
                 local nowOs = os.time()
                 local kept = 0
