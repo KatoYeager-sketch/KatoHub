@@ -3936,32 +3936,54 @@ local function queueAutoLoad(force)
     if not force and LowGfx.teleportQueued then return end
     local qot = getQueueOnTeleport()
     if not qot then return end
-    local baseCode = nil
-    if type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
-        local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
-        baseCode = ('loadstring(game:HttpGet(%q .. %q .. tostring(os.time()), true))()'):format(CONFIG.RAW_URL, sep .. "_t=")
-    end
-    if not baseCode and type(isfile) == "function" and type(readfile) == "function" then
-        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
+    local rawUrl = (type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://")) and CONFIG.RAW_URL or ""
+    local localFile = ""
+    if type(isfile) == "function" and type(readfile) == "function" then
+        for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoMonitorMobile (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                -- Luôn đọc lại bản mới nhất từ file trên đĩa thay vì dùng code cũ lưu trong ENV
-                baseCode = ('loadstring(readfile(%q))()'):format(path)
+                localFile = path
                 break
             end
         end
     end
-    if not baseCode and type(ENV.BF_Monitor_AutoLoadCode) == "string" and #ENV.BF_Monitor_AutoLoadCode > 0 then
-        baseCode = ENV.BF_Monitor_AutoLoadCode
-    end
-    if baseCode then
-        ENV.BF_Monitor_AutoLoadCode = baseCode
-        local payload = ('local E=(getgenv and getgenv())or shared;E.BF_Monitor_AutoLoadCode=%q;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;task.wait(0.8);local j=tostring(game.JobId);if E._BF_Monitor_Job==j and E.BF_Monitor then return end;E._BF_Monitor_Job=j;local fn=loadstring(%q);if fn then pcall(fn) end end)'):format(baseCode, baseCode)
-        local okQ = pcall(qot, payload)
-        if okQ then
-            LowGfx.teleportQueued = true
-            ENV._BF_Monitor_QueuedAt = os.time()
+    if rawUrl == "" and localFile == "" then return end
+    local payload = ([[local E=(getgenv and getgenv())or shared
+task.spawn(function()
+    if not game:IsLoaded() then game.Loaded:Wait() end
+    task.wait(1.0)
+    local j=tostring(game.JobId)
+    if E._BF_Monitor_Job==j and E.BF_Monitor then return end
+    local code=nil
+    local lf=%q
+    if lf~="" and type(isfile)=="function" and type(readfile)=="function" then
+        local okF,ex=pcall(isfile,lf)
+        if okF and ex then
+            local okR,src=pcall(readfile,lf)
+            if okR and type(src)=="string" and #src>100 then code=src end
         end
+    end
+    local u=%q
+    if (not code or #code<=100) and u~="" then
+        local sep=u:find("?",1,true) and "&" or "?"
+        for attempt=1,3 do
+            local okH,res=pcall(function() return game:HttpGet(u..sep.."_t="..tostring(os.time()).."_"..tostring(attempt),true) end)
+            if okH and type(res)=="string" and #res>100 then code=res; break end
+            task.wait(1.5)
+        end
+    end
+    if type(code)=="string" and #code>100 then
+        local fn=loadstring(code)
+        if fn then
+            local okRun=pcall(fn)
+            if okRun then E._BF_Monitor_Job=j end
+        end
+    end
+end)]]):format(localFile, rawUrl)
+    local okQ = pcall(qot, payload)
+    if okQ then
+        LowGfx.teleportQueued = true
+        ENV._BF_Monitor_QueuedAt = os.time()
     end
 end
 
@@ -5108,6 +5130,7 @@ LowGfx.mainSizeLbl = nil
 function LowGfx.adjustUiScale(which, delta)
     State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 2.0)
     if fit then pcall(fit) end
+    if saveSettings then pcall(saveSettings) end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
@@ -6225,6 +6248,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""),
                 Color3.fromRGB(245, 186, 62)
             )
+            if State.autoLoad then
+                local lastQ = tonumber(ENV._BF_Monitor_QueuedAt) or 0
+                if os.time() - lastQ >= 2 then
+                    pcall(queueAutoLoad, true)
+                end
+            end
             local okTp, errTp
             if not id then
                 rFails = 0
@@ -6406,7 +6435,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 task.spawn(function()
                     rShowToast("Khôi phục & Đổi server", "Settings RESET...", Color3.fromRGB(92, 162, 248), 6.5)
                     rStatus("Settings RESET...", Color3.fromRGB(92, 162, 248), "live")
+                    local _savedUiScale = State.uiScaleMain
                     if LowGfx.actReset then pcall(LowGfx.actReset) end
+                    if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
+                    if fit then pcall(fit) end
+                    if saveSettings then pcall(saveSettings) end
                     if applyEnabled then pcall(applyEnabled, false) end
                     if setGraySky then pcall(setGraySky, false) end
                     if setAllBoost then pcall(setAllBoost, false) end
