@@ -5814,7 +5814,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         desc.Text = "Nếu vô tình làm lỗi đồ họa của map, bấm nút bên dưới để " .. col("#ff6b6b", "TỰ TẮT HỆ THỐNG") .. ", gỡ ép đồ họa về " .. col(LowGfx.GREEN, "gốc Roblox") .. " và " .. col(LowGfx.YELLOW, "TỰ ĐỘNG REJOIN / ĐỔI SERVER") .. " để tải lại map sạch:"
         desc.Parent = card
 
-        -- Single 1-click Restore & Server Hop button (with __ServerBrowser + public API fallback)
+        -- New integrated Rejoin engine (scans ALL available servers, prioritizes lowest ping)
         local restoreBtn = Instance.new("TextButton")
         restoreBtn.Name = "RestoreAndRejoinBtn"
         restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
@@ -5849,7 +5849,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         restoreStatus.TextXAlignment = Enum.TextXAlignment.Left
         restoreStatus.TextYAlignment = Enum.TextYAlignment.Center
         restoreStatus.TextWrapped = true
-        restoreStatus.Text = "Sẵn sàng. Bấm nút hoặc phím " .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home")
+        restoreStatus.Active = false
+        restoreStatus.Selectable = false
+        restoreStatus.Text = "Sẵn sàng (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ") • Đang quét toàn bộ server..."
         restoreStatus.LayoutOrder = 4
         local rsCorner = Instance.new("UICorner")
         rsCorner.CornerRadius = UDim.new(0, 6)
@@ -5862,60 +5864,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rsPad.Parent = restoreStatus
         restoreStatus.Parent = card
 
-        local rCallTimeout, rScanBudget = 5, 8
-        local rMinGap, rReplyTimeout, rStartedTimeout = 15, 25, 45
-        local rMaxAttempts, rFloodDelay = 6, 45
-        local rDelays = { 15, 20, 30, 45, 60 }
-        local rMaxPing = 140
-        local rDataFile = "rejoin_data.json"
-        local rRestrictedBan, rLongBan, rShortBan = 86400, 1800, 120
-        local rEstimates = {
-            { "singapore", 45 }, { "hong kong", 55 }, { "taiwan", 70 },
-            { "japan", 90 }, { "india", 100 }, { "australia", 130 },
-        }
-
-        local rRunning, rRun, rTurn = false, 0, 0
-        local rRecorded = false
-        local rCurrentRegion = nil
-        local rScannedAt = -math.huge
-        local rMessage, rLastError = "Sẵn sàng. Đang quét server...", ""
-        local rServers = {}
-        local rToastToken = 0
-        local rTs = game:GetService("TeleportService")
-        local rRs = game:GetService("ReplicatedStorage")
-        local rGs = game:GetService("GuiService")
-        local rHttp = game:GetService("HttpService")
-        local rStats = game:GetService("Stats")
-        local rPlayers = game:GetService("Players")
-        local rLp = rPlayers.LocalPlayer
-
-        local rData = { bad = {}, pings = {} }
-        pcall(function()
-            if readfile then
-                local saved = rHttp:JSONDecode(readfile(rDataFile))
-                rData.bad = saved.bad or {}
-                rData.pings = saved.pings or {}
-                rData.last = saved.last
-                rData.lastSent = saved.lastSent
-            end
-        end)
-        for sid, expires in pairs(rData.bad) do
-            if type(expires) ~= "number" or expires <= os.time() then
-                rData.bad[sid] = nil
-            end
-        end
-        if rData.last and rData.last.id == game.JobId then
-            rCurrentRegion = rData.last.region
-        end
-
-        local function rSave()
-            pcall(function()
-                if writefile then
-                    writefile(rDataFile, rHttp:JSONEncode(rData))
-                end
-            end)
-        end
-
+        -- Non-blocking external toast notification (never eats mouse/touch)
         pcall(function()
             local cg = (gethui and gethui()) or game:GetService("CoreGui")
             local oldT = cg and cg:FindFirstChild("KatoRejoinToastGui")
@@ -5926,176 +5875,182 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rToastGui.ResetOnSpawn = false
         rToastGui.IgnoreGuiInset = true
         rToastGui.DisplayOrder = 1000
-        pcall(function()
-            local parented = pcall(function()
-                rToastGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
-            end)
-            if not parented and rLp then
-                rToastGui.Parent = rLp:FindFirstChildOfClass("PlayerGui") or rLp:WaitForChild("PlayerGui", 3)
-            end
+        local rMounted = pcall(function()
+            rToastGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
         end)
+        if not rMounted then
+            local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if pg then rToastGui.Parent = pg end
+        end
 
-        local rToastFrame = Instance.new("Frame")
-        rToastFrame.Name = "Toast"
-        rToastFrame.AnchorPoint = Vector2.new(1, 0)
-        rToastFrame.Position = UDim2.new(1, -14, 0, 14)
-        rToastFrame.Size = UDim2.fromOffset(308, 76)
-        rToastFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-        rToastFrame.BackgroundTransparency = 1
-        rToastFrame.BorderSizePixel = 0
-        rToastFrame.Active = false
-        rToastFrame.Selectable = false
-        rToastFrame.Visible = false
-        rToastFrame.Parent = rToastGui
-
+        local rtFrame = Instance.new("Frame")
+        rtFrame.AnchorPoint = Vector2.new(1, 0)
+        rtFrame.Position = UDim2.new(1, -14, 0, 14)
+        rtFrame.Size = UDim2.fromOffset(276, 62)
+        rtFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+        rtFrame.BackgroundTransparency = 0.14
+        rtFrame.BorderSizePixel = 0
+        rtFrame.Active = false
+        rtFrame.Selectable = false
+        rtFrame.Visible = false
+        rtFrame.Parent = rToastGui
         local rtCorner = Instance.new("UICorner")
         rtCorner.CornerRadius = UDim.new(0, 9)
-        rtCorner.Parent = rToastFrame
+        rtCorner.Parent = rtFrame
         local rtStroke = Instance.new("UIStroke")
         rtStroke.Color = Color3.fromRGB(92, 162, 248)
         rtStroke.Thickness = 1
-        rtStroke.Transparency = 1
-        rtStroke.Parent = rToastFrame
+        rtStroke.Transparency = 0.25
+        rtStroke.Parent = rtFrame
         local rtBar = Instance.new("Frame")
         rtBar.Size = UDim2.new(0, 4, 1, -12)
         rtBar.Position = UDim2.fromOffset(6, 6)
         rtBar.BackgroundColor3 = Color3.fromRGB(92, 162, 248)
-        rtBar.BackgroundTransparency = 1
         rtBar.BorderSizePixel = 0
         rtBar.Active = false
         rtBar.Selectable = false
-        rtBar.Parent = rToastFrame
-        local rtbCorner = Instance.new("UICorner")
-        rtbCorner.CornerRadius = UDim.new(0, 4)
-        rtbCorner.Parent = rtBar
-
+        rtBar.Parent = rtFrame
+        local rtbC = Instance.new("UICorner")
+        rtbC.CornerRadius = UDim.new(0, 4)
+        rtbC.Parent = rtBar
         local rtTitle = Instance.new("TextLabel")
         rtTitle.BackgroundTransparency = 1
-        rtTitle.Position = UDim2.fromOffset(18, 6)
-        rtTitle.Size = UDim2.new(1, -82, 0, 18)
+        rtTitle.Position = UDim2.fromOffset(16, 6)
+        rtTitle.Size = UDim2.new(1, -76, 0, 18)
         rtTitle.Font = Enum.Font.GothamBold
         rtTitle.TextSize = 12
         rtTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
-        rtTitle.TextTransparency = 1
         rtTitle.TextXAlignment = Enum.TextXAlignment.Left
         rtTitle.TextTruncate = Enum.TextTruncate.AtEnd
         rtTitle.Active = false
         rtTitle.Selectable = false
-        rtTitle.Parent = rToastFrame
-
+        rtTitle.Parent = rtFrame
         local rtBody = Instance.new("TextLabel")
         rtBody.BackgroundTransparency = 1
-        rtBody.Position = UDim2.fromOffset(18, 24)
-        rtBody.Size = UDim2.new(1, -24, 0, 46)
+        rtBody.Position = UDim2.fromOffset(16, 25)
+        rtBody.Size = UDim2.new(1, -24, 0, 32)
         rtBody.Font = Enum.Font.Gotham
-        rtBody.TextSize = 11
-        rtBody.TextColor3 = Color3.fromRGB(206, 218, 236)
-        rtBody.TextTransparency = 1
+        rtBody.TextSize = 10
+        rtBody.TextColor3 = Color3.fromRGB(208, 220, 238)
         rtBody.TextXAlignment = Enum.TextXAlignment.Left
         rtBody.TextYAlignment = Enum.TextYAlignment.Top
         rtBody.TextWrapped = true
         rtBody.Active = false
         rtBody.Selectable = false
-        rtBody.Parent = rToastFrame
-
+        rtBody.Parent = rtFrame
         local rtStopBtn = Instance.new("TextButton")
         rtStopBtn.Name = "StopRejoinBtn"
-        rtStopBtn.AnchorPoint = Vector2.new(1, 0)
-        rtStopBtn.Position = UDim2.new(1, -6, 0, 5)
-        rtStopBtn.Size = UDim2.fromOffset(52, 20)
-        rtStopBtn.BackgroundColor3 = Color3.fromRGB(190, 56, 56)
+        rtStopBtn.Size = UDim2.fromOffset(50, 20)
+        rtStopBtn.Position = UDim2.new(1, -56, 0, 6)
+        rtStopBtn.BackgroundColor3 = Color3.fromRGB(168, 56, 56)
         rtStopBtn.BorderSizePixel = 0
         rtStopBtn.Font = Enum.Font.GothamBold
         rtStopBtn.TextSize = 10
         rtStopBtn.TextColor3 = Color3.new(1, 1, 1)
-        rtStopBtn.Text = "DỪNG"
+        rtStopBtn.Text = "Dừng"
         rtStopBtn.Visible = false
-        rtStopBtn.ZIndex = 10
-        rtStopBtn.Parent = rToastFrame
-        local rtsbCorner = Instance.new("UICorner")
-        rtsbCorner.CornerRadius = UDim.new(0, 5)
-        rtsbCorner.Parent = rtStopBtn
+        rtStopBtn.Parent = rtFrame
+        local rtsC = Instance.new("UICorner")
+        rtsC.CornerRadius = UDim.new(0, 5)
+        rtsC.Parent = rtStopBtn
 
-        local function rShowToast(title, body, accent, duration)
+        local rToastTok = 0
+        local function rShowToast(title, body, accent, dur)
             pcall(function()
-                if not alive or not rToastFrame or not rToastFrame.Parent then return end
-                rToastToken = rToastToken + 1
-                local myTok = rToastToken
-                local col = accent or Color3.fromRGB(92, 162, 248)
+                if not alive or not rtFrame or not rtFrame.Parent then return end
+                rToastTok = rToastTok + 1
+                local myTok = rToastTok
+                local colA = accent or Color3.fromRGB(92, 162, 248)
                 rtTitle.Text = tostring(title or "Rejoin")
                 rtBody.Text = tostring(body or "")
-                rtBar.BackgroundColor3 = col
-                rtStroke.Color = col
-                rtStopBtn.Visible = rRunning
-                rToastFrame.Visible = true
-                local ti = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                _TweenSvc:Create(rToastFrame, ti, { BackgroundTransparency = 0.12 }):Play()
-                _TweenSvc:Create(rtStroke, ti, { Transparency = 0.2 }):Play()
-                _TweenSvc:Create(rtBar, ti, { BackgroundTransparency = 0 }):Play()
-                _TweenSvc:Create(rtTitle, ti, { TextTransparency = 0 }):Play()
-                _TweenSvc:Create(rtBody, ti, { TextTransparency = 0 }):Play()
-                task.delay(duration or 3.5, function()
-                    if not alive or rToastToken ~= myTok or not rToastFrame or not rToastFrame.Parent then return end
-                    local to = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-                    local tw = _TweenSvc:Create(rToastFrame, to, { BackgroundTransparency = 1 })
-                    _TweenSvc:Create(rtStroke, to, { Transparency = 1 }):Play()
-                    _TweenSvc:Create(rtBar, to, { BackgroundTransparency = 1 }):Play()
-                    _TweenSvc:Create(rtTitle, to, { TextTransparency = 1 }):Play()
-                    _TweenSvc:Create(rtBody, to, { TextTransparency = 1 }):Play()
-                    tw:Play()
-                    tw.Completed:Connect(function()
-                        if rToastToken == myTok and rToastFrame then
-                            rToastFrame.Visible = false
-                        end
-                    end)
+                rtBar.BackgroundColor3 = colA
+                rtStroke.Color = colA
+                rtFrame.Visible = true
+                task.delay(dur or 4, function()
+                    if alive and rToastTok == myTok and rtFrame and rtFrame.Parent and not (LowGfx.isRestoreRunning and LowGfx.isRestoreRunning()) then
+                        rtFrame.Visible = false
+                    end
                 end)
             end)
         end
 
-        local function rMinPlayers()
-            local maxP = tonumber(rPlayers.MaxPlayers) or 12
-            return math.max(3, math.floor(maxP * 0.35))
+        local rInterval, rFailDelay = 8, 2
+        local rCallTimeout, rChooseTimeout = 3.0, 20
+        local rDataFile = "rejoin_data.json"
+        local rRestrictedBan, rLongBan, rShortBan = 86400, 1800, 120
+        local rEstimates = {
+            { "singapore", 45 }, { "hong kong", 55 }, { "taiwan", 70 },
+            { "japan", 90 }, { "india", 100 }, { "australia", 130 },
+        }
+
+        local rTs = game:GetService("TeleportService")
+        local rRs = game:GetService("ReplicatedStorage")
+        local rGs = game:GetService("GuiService")
+        local rHttp = game:GetService("HttpService")
+        local rStats = game:GetService("Stats")
+        local rPlayers = game:GetService("Players")
+        local rLp = rPlayers.LocalPlayer
+
+        local rRunning, rRun, rTurn, rFails = false, 0, 0, 0
+        local rStarted, rFlooded, rBusy, rFastFail, rClientBlocked, rRecorded = false, false, false, false, false, false
+        local rTarget, rSame, rRootPlace, rCurrentRegion, rCurrent = nil, nil, nil, nil, nil
+        local rScanning = false
+        local rScannedAt = -math.huge
+        local rMessage, rLastError = "", ""
+        local rServers = {}
+        local rWebServers = {}
+        local rData = { bad = {}, pings = {} }
+
+        pcall(function()
+            if type(readfile) == "function" then
+                local saved = rHttp:JSONDecode(readfile(rDataFile))
+                rData.bad = saved.bad or {}
+                rData.pings = saved.pings or {}
+                rData.last = saved.last
+            end
+        end)
+        for id, exp in pairs(rData.bad) do
+            if type(exp) ~= "number" or exp <= os.time() then rData.bad[id] = nil end
+        end
+        if rData.last and rData.last.id == game.JobId then
+            rCurrentRegion = rData.last.region
+        end
+
+        local function rSave()
+            pcall(function()
+                if type(writefile) == "function" then
+                    writefile(rDataFile, rHttp:JSONEncode(rData))
+                end
+            end)
         end
 
         local function rGetPing()
-            local ok, value = pcall(function()
+            local ok, v = pcall(function()
                 return math.floor(rStats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
             end)
-            return ok and value or nil
+            return ok and v or nil
         end
 
         local function rRender()
             pcall(function()
-                if not restoreStatus or not restoreStatus.Parent then return end
-                local ping = rGetPing()
-                local count = #rPlayers:GetPlayers()
-                local maxP = rPlayers.MaxPlayers
-                restoreStatus.Text = rMessage .. "\nPing: " .. (ping and (ping .. " ms") or "?")
-                    .. " | Người: " .. count .. "/" .. maxP
+                local p = rGetPing()
+                local nBrowser, nWeb = 0, 0
+                for _ in pairs(rServers) do nBrowser = nBrowser + 1 end
+                for _ in pairs(rWebServers) do nWeb = nWeb + 1 end
+                local totalKnown = math.max(nBrowser, nWeb)
+                local txt = rMessage .. "\nPing: " .. (p and (p .. " ms") or "?")
+                    .. " | Đã quét: " .. totalKnown .. " sv"
                     .. (rCurrentRegion and (" | " .. rCurrentRegion) or "")
+                if restoreStatus and restoreStatus.Parent then
+                    restoreStatus.Text = txt
+                end
             end)
         end
 
-        local function rStatus(txt, toastAccent, notify)
+        local function rStatus(txt, accent)
             rMessage = txt
             rRender()
-            if notify == "live" then
-                pcall(function()
-                    if not alive or not rToastFrame or not rToastFrame.Parent then return end
-                    rtTitle.Text = "Khôi phục & Đổi server"
-                    rtBody.Text = tostring(txt or "")
-                    if toastAccent then
-                        rtBar.BackgroundColor3 = toastAccent
-                        rtStroke.Color = toastAccent
-                    end
-                    rtStopBtn.Visible = rRunning
-                    if not rToastFrame.Visible then
-                        rShowToast("Khôi phục & Đổi server", txt, toastAccent, 4.5)
-                    end
-                end)
-            elseif notify ~= false then
-                rShowToast(rRunning and "Đang đổi server" or "Rejoin Server", txt, toastAccent, rRunning and 4.5 or 3.2)
-            end
+            rShowToast(rRunning and "Đang đổi server" or "Rejoin Server", txt, accent, rRunning and 5 or 3.5)
         end
 
         local function rGetBrowser()
@@ -6103,87 +6058,28 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rRegionPing(name)
-            if not name then return 999 end
-            if rData.pings[name] then
-                return rData.pings[name]
-            end
+            if not name then return 250 end
+            if rData.pings[name] then return rData.pings[name] end
             local lower = string.lower(name)
             for _, item in ipairs(rEstimates) do
-                if string.find(lower, item[1], 1, true) then
-                    return item[2]
-                end
+                if string.find(lower, item[1], 1, true) then return item[2] end
             end
-            return 260
+            return 250
         end
 
         local function rIsBad(id)
             return rData.bad[id] ~= nil and rData.bad[id] > os.time()
         end
 
-        local function rBan(id, seconds)
-            rData.bad[id] = math.max(rData.bad[id] or 0, os.time() + seconds)
+        local function rBan(id, sec)
+            rData.bad[id] = math.max(rData.bad[id] or 0, os.time() + sec)
             rSave()
         end
 
-        local function rCandidates(requirePopulated)
-            local found = {}
-            local minP = requirePopulated and rMinPlayers() or 1
-            local maxAllowed = math.max(1, (tonumber(rPlayers.MaxPlayers) or 12) - 2)
-            for id, server in pairs(rServers) do
-                if id ~= game.JobId and not rIsBad(id) and server.count >= minP and server.count <= maxAllowed and tick() - server.seen < 60 then
-                    table.insert(found, id)
-                end
-            end
-            return found
-        end
-
-        local function rTargetPing()
-            local low = rMaxPing
-            for _, value in pairs(rData.pings) do
-                if value > 0 and value < low then
-                    low = value
-                end
-            end
-            return math.min(rMaxPing, math.max(45, low + 25))
-        end
-
-        local function rCountPreferred()
-            local total, limit = 0, rTargetPing()
-            for _, id in ipairs(rCandidates(true)) do
-                local name = rServers[id].region
-                if name and rRegionPing(name) <= limit then
-                    total = total + 1
-                end
-            end
-            return total
-        end
-
-        local function rIngestPage(list)
-            if type(list) ~= "table" then return false end
-            local hadAny = false
-            for id, sinfo in pairs(list) do
-                local count = type(sinfo) == "table" and tonumber(sinfo.Count)
-                if type(id) == "string" and count then
-                    hadAny = true
-                    local reg = sinfo.Region or sinfo.region or sinfo.Location or sinfo.location or sinfo.Country or sinfo.country
-                    if type(reg) == "string" then
-                        reg = reg:match("^%s*(.-)%s*$")
-                    else
-                        reg = nil
-                    end
-                    rServers[id] = { count = count, region = (reg and reg ~= "") and reg or nil, seen = tick() }
-                end
-            end
-            return hadAny
-        end
-
-        local function rFetch(browser, page)
+        local function rFetchPage(browser, page)
             local done, ok, list = false, false, nil
             task.spawn(function()
-                ok, list = pcall(function()
-                    return browser:InvokeServer(page)
-                end)
-                if ok and alive then rIngestPage(list) end
+                ok, list = pcall(function() return browser:InvokeServer(page) end)
                 done = true
             end)
             local deadline = tick() + rCallTimeout
@@ -6193,354 +6089,340 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return ok, list
         end
 
-        local function rScan(quick)
-            local browser = rGetBrowser()
-            if not browser then return end
-            local maxPage = quick and 25 or 40
-            local batch = 3
-            local empty, deadline = 0, tick() + rScanBudget
-            for startPage = 1, maxPage, batch do
-                if not alive then return end
-                local results = {}
-                local doneCount = 0
-                local total = math.min(batch, maxPage - startPage + 1)
-                for offset = 0, total - 1 do
-                    local p = startPage + offset
-                    task.spawn(function()
-                        local ok, list = rFetch(browser, p)
-                        results[offset + 1] = { ok = ok, list = list }
-                        doneCount = doneCount + 1
-                    end)
-                end
-                local bDead = tick() + rCallTimeout + 0.3
-                while alive and doneCount < total and tick() < bDead do
-                    task.wait(0.05)
-                end
-                local batchHadAny = false
-                for i = 1, total do
-                    local r = results[i]
-                    if r and r.ok and rIngestPage(r.list) then
-                        batchHadAny = true
-                    end
-                end
-                empty = batchHadAny and 0 or (empty + 1)
-                if empty >= 2 then break end
-                if quick and (rCountPreferred() >= 2 or tick() >= deadline) then
-                    rScannedAt = tick()
-                    return
+        local function rIngestBrowser(list)
+            if type(list) ~= "table" then return false end
+            local hadAny = false
+            for id, sinfo in pairs(list) do
+                local cnt = type(sinfo) == "table" and tonumber(sinfo.Count)
+                if type(id) == "string" and cnt then
+                    hadAny = true
+                    local reg = sinfo.Region or sinfo.region or sinfo.Location or sinfo.location
+                    rServers[id] = {
+                        count = cnt,
+                        region = (type(reg) == "string" and reg ~= "") and reg or nil,
+                        seen = tick(),
+                    }
                 end
             end
-            rScannedAt = tick()
+            return hadAny
         end
 
-        local function rListWeb()
-            local preferred, backup = {}, {}
-            local minP = rMinPlayers()
-            pcall(function()
-                local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Desc&limit=100"
-                local decoded = rHttp:JSONDecode(game:HttpGet(url))
-                for _, srv in ipairs(decoded.data or {}) do
+        -- Scans ALL available servers (both __ServerBrowser and Roblox Public API cursors)
+        local function rScanAllWeb()
+            local cursor = ""
+            local placeId = game.PlaceId
+            for _ = 1, 10 do
+                if not alive then return end
+                local url = "https://games.roblox.com/v1/games/" .. placeId .. "/servers/Public?sortOrder=Desc&limit=100"
+                if cursor ~= "" then url = url .. "&cursor=" .. cursor end
+                local ok, raw = pcall(function() return game:HttpGet(url) end)
+                if not ok or type(raw) ~= "string" then break end
+                local okD, dec = pcall(function() return rHttp:JSONDecode(raw) end)
+                if not okD or type(dec) ~= "table" or type(dec.data) ~= "table" then break end
+                for _, srv in ipairs(dec.data) do
                     local sid = srv.id
                     local playing = tonumber(srv.playing) or 0
                     local maxP = tonumber(srv.maxPlayers) or 0
                     local ping = tonumber(srv.ping) or 999
-                    if sid ~= game.JobId and not rIsBad(sid) and maxP > 0 and playing <= maxP - 2 then
-                        local entry = { id = sid, playing = playing, ping = ping }
-                        if playing >= minP and ping <= rMaxPing then
-                            table.insert(preferred, entry)
-                        elseif playing >= minP then
-                            table.insert(backup, entry)
+                    if type(sid) == "string" and maxP > 0 then
+                        rWebServers[sid] = { count = playing, maxPlayers = maxP, ping = ping, seen = tick() }
+                    end
+                end
+                local nextC = dec.nextPageCursor
+                if type(nextC) ~= "string" or nextC == "" then break end
+                cursor = nextC
+                task.wait(0.15)
+            end
+        end
+
+        local function rScanAll()
+            if rScanning or not alive then return end
+            rScanning = true
+            local browser = rGetBrowser()
+            if browser then
+                local emptyBatches = 0
+                local batch = 4
+                for startPage = 1, 200, batch do
+                    if not alive then break end
+                    local results, doneCount = {}, 0
+                    local total = math.min(batch, 200 - startPage + 1)
+                    for off = 0, total - 1 do
+                        local p = startPage + off
+                        task.spawn(function()
+                            local ok, list = rFetchPage(browser, p)
+                            results[off + 1] = { ok = ok, list = list }
+                            doneCount = doneCount + 1
+                        end)
+                    end
+                    local bDead = tick() + rCallTimeout + 0.4
+                    while alive and doneCount < total and tick() < bDead do
+                        task.wait(0.05)
+                    end
+                    local hadAny = false
+                    for i = 1, total do
+                        local r = results[i]
+                        if r and r.ok and rIngestBrowser(r.list) then
+                            hadAny = true
                         end
                     end
-                end
-            end)
-            local function sortBest(a, b)
-                if a.ping ~= b.ping then return a.ping < b.ping end
-                return a.playing > b.playing
-            end
-            local chosen = #preferred > 0 and preferred or backup
-            table.sort(chosen, sortBest)
-            local ids = {}
-            for i = 1, math.min(8, #chosen) do
-                table.insert(ids, chosen[i].id)
-            end
-            return ids
-        end
-
-        local function rChoose()
-            if rCountPreferred() == 0 and (#rCandidates(true) == 0 or tick() - rScannedAt >= 30) then
-                rScan(true)
-            end
-            local list = rCandidates(true)
-            if #list == 0 then
-                list = rCandidates(false)
-            end
-            local pool, best = {}, math.huge
-            for _, id in ipairs(list) do
-                local name = rServers[id].region
-                if name then
-                    local ping = rRegionPing(name)
-                    if ping < best then
-                        best, pool = ping, {}
-                    end
-                    if ping == best then
-                        table.insert(pool, id)
-                    end
+                    emptyBatches = hadAny and 0 or (emptyBatches + 1)
+                    if emptyBatches >= 3 then break end
                 end
             end
-            if #pool == 0 then pool = list end
-            if #pool == 0 then pool = rListWeb() end
-            if #pool == 0 then return nil end
-            return pool[math.random(1, #pool)]
+            pcall(rScanAllWeb)
+            rScannedAt = tick()
+            rScanning = false
         end
 
-        local function rDescribeResult(result, reason)
-            local label
-            if result == Enum.TeleportResult.GameFull then
-                label = "Server đã đầy người"
-            elseif result == Enum.TeleportResult.Flooded then
-                label = "Bị giới hạn tốc độ dịch chuyển (Flooded)"
-            elseif result == Enum.TeleportResult.Unauthorized then
-                label = "Không có quyền vào server (bị chặn/riêng tư)"
-            elseif result == Enum.TeleportResult.GameEnded then
-                label = "Server đã đóng hoặc kết thúc"
-            elseif result == Enum.TeleportResult.GameNotFound then
-                label = "Không tìm thấy server/game"
-            elseif result == Enum.TeleportResult.IsTeleporting then
-                label = "Đang có một phiên dịch chuyển khác chạy"
-            elseif result == Enum.TeleportResult.Failure then
-                label = "Lỗi kết nối/dịch chuyển từ Roblox"
-            else
-                label = tostring(result)
+        local function rPickBestServer()
+            local maxAllowed = math.max(1, (tonumber(rPlayers.MaxPlayers) or 12) - 2)
+            local browserPool = {}
+            for id, s in pairs(rServers) do
+                if id ~= game.JobId and not rIsBad(id) and s.count <= maxAllowed then
+                    local ping = rRegionPing(s.region)
+                    table.insert(browserPool, { id = id, ping = ping, count = s.count or 0, source = "browser" })
+                end
             end
-            local msg = reason and tostring(reason):match("^%s*(.-)%s*$") or ""
-            if msg:lower():find("teleport token", 1, true) then
-                return "Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser)"
-            end
-            if msg ~= "" then
-                return label .. " (" .. msg .. ")"
-            end
-            return label
-        end
-
-        local rRunService = game:GetService("RunService")
-        local rGuarding, rGuardUntil, rSentAt = false, 0, -math.huge
-        local rCurrent = nil
-
-        local function rSuppressPrompt()
-            rGuardUntil = tick() + 3
-            if rGuarding then return end
-            rGuarding = true
-            task.spawn(function()
-                local promptGui
-                pcall(function()
-                    promptGui = game:GetService("CoreGui"):FindFirstChild("RobloxPromptGui")
-                    promptGui.Enabled = false
+            if #browserPool > 0 then
+                table.sort(browserPool, function(a, b)
+                    if a.ping ~= b.ping then return a.ping < b.ping end
+                    return a.count > b.count
                 end)
-                while alive and tick() < rGuardUntil do
-                    pcall(function() rGs:ClearError() end)
-                    pcall(function() rRunService:SetRobloxGuiFocused(false) end)
-                    task.wait(0.1)
+                return browserPool[1]
+            end
+
+            local webPool = {}
+            for id, s in pairs(rWebServers) do
+                local lim = math.max(1, (s.maxPlayers or 12) - 2)
+                if id ~= game.JobId and not rIsBad(id) and s.count <= lim then
+                    table.insert(webPool, { id = id, ping = s.ping or 999, count = s.count or 0, source = "web" })
                 end
-                pcall(function() promptGui.Enabled = true end)
-                rGuarding = false
-            end)
+            end
+            if #webPool > 0 then
+                table.sort(webPool, function(a, b)
+                    if a.ping ~= b.ping then return a.ping < b.ping end
+                    return a.count > b.count
+                end)
+                return webPool[1]
+            end
+            return nil
         end
 
-        local function rReloadNote()
-            if not getQueueOnTeleport() then
-                return "\n(Executor không tự nạp lại được, hãy bỏ file vào autoexec)"
+        local function rGetRootPlace()
+            if not rRootPlace then
+                pcall(function()
+                    local body = game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. game.GameId)
+                    rRootPlace = rHttp:JSONDecode(body).data[1].rootPlaceId
+                end)
             end
-            if not LowGfx.findLocalScript() then
-                return "\n(Chưa thấy " .. CONFIG.SCRIPT_FILE .. " bản mới trong workspace)"
-            end
-            return ""
+            return rRootPlace or game.PlaceId
         end
 
-        local function rStop(message, color)
-            rRunning = false
-            rRun = rRun + 1
-            rCurrent = nil
-            LowGfx.rejoinActive = false
-            rtStopBtn.Visible = false
-            restoreBtn.Text = "Khôi phục & Đổi server" .. (CONFIG.KEYS and CONFIG.KEYS.Rejoin and (" (" .. CONFIG.KEYS.Rejoin.Name .. ")") or "")
-            restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
-            rbStroke.Color = Color3.fromRGB(118, 178, 255)
-            if setRender3D then pcall(setRender3D, true) end
-            if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
-            rStatus(message, color)
+        local function rPrepareSame()
+            local methods = {}
+            if #rPlayers:GetPlayers() > 1 then
+                if not rClientBlocked and game.PlaceId == rGetRootPlace() then
+                    table.insert(methods, "direct")
+                end
+                if rGetBrowser() then
+                    table.insert(methods, "browser")
+                end
+            end
+            return methods
         end
 
-        local function rWait(myRun, seconds, message)
-            local untilAt, shown = tick() + seconds, false
-            while rRun == myRun and alive do
-                local left = untilAt - tick()
-                if left <= 0 then break end
-                rStatus(message .. ("\nThử lại sau %.0fs..."):format(math.ceil(left)), Color3.fromRGB(245, 186, 62), shown and "live" or nil)
-                shown = true
-                task.wait(0.2)
+        local function rHop(myRun, myTurn, ready)
+            if not rSame then
+                local methods = rPrepareSame()
+                if rRun ~= myRun or rTurn ~= myTurn then return end
+                rSame = methods
             end
-            return rRun == myRun and alive
+            local method = table.remove(rSame, 1)
+            local id, placeId, pickInfo = nil, nil, nil
+            if method then
+                id = game.JobId
+            elseif rFails < 5 then
+                pickInfo = rPickBestServer()
+                if not pickInfo and not rScanning then
+                    rScanAll()
+                    pickInfo = rPickBestServer()
+                end
+                id = pickInfo and pickInfo.id or nil
+            end
+            if not id then
+                placeId = rGetRootPlace()
+            end
+            if rRun ~= myRun or rTurn ~= myTurn then return end
+            rCurrent, rTarget = method, id
+            local name = rCurrentRegion
+            if id and id ~= game.JobId then
+                local s = rServers[id]
+                name = s and s.region or nil
+            end
+            rData.last = id and { id = id, region = name } or nil
+            rSave()
+            ready()
+            local what
+            if method then
+                what = "vào lại server cũ"
+            elseif id then
+                local pTxt = pickInfo and (" • ~" .. tostring(pickInfo.ping) .. "ms • " .. tostring(pickInfo.count) .. " người") or ""
+                what = "sang " .. (name or "server ping thấp") .. pTxt
+            else
+                what = "về place chính (ngẫu nhiên)"
+            end
+            rStatus("Lần " .. rTurn .. ": " .. what .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""), Color3.fromRGB(245, 186, 62))
+            if not id then
+                rFails = 0
+                rTs:Teleport(placeId, rLp)
+                return
+            end
+            local browser = rGetBrowser()
+            if method == "direct" or not browser then
+                rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
+            else
+                browser:InvokeServer("teleport", id)
+            end
         end
 
         local function rLoop(myRun)
-            local tokenFails, floods = 0, 0
-            local since = os.time() - (tonumber(rData.lastSent) or 0)
-            if since >= 0 and since < rMinGap then
-                if not rWait(myRun, rMinGap - since, "Đang giãn cách để tránh spam teleport") then return end
-            end
             while rRun == myRun and alive do
                 rTurn = rTurn + 1
-                rStatus("Đang tìm server ping thấp...", Color3.fromRGB(92, 162, 248), "live")
-                local okPick, id = pcall(rChoose)
+                local myTurn, done = rTurn, false
+                rStarted, rFlooded, rBusy, rFastFail, rTarget, rCurrent = false, false, false, false, nil, nil
+                task.spawn(function()
+                    local ok, err = pcall(rHop, myRun, myTurn, function() done = true end)
+                    if not ok then
+                        rLastError = tostring(err)
+                        rFastFail = true
+                        done = true
+                    end
+                end)
+                local begin = tick()
+                while rRun == myRun and alive and not done and tick() - begin < rChooseTimeout do
+                    task.wait(0.15)
+                end
+                if done then
+                    begin = tick()
+                    local failAt = nil
+                    while rRun == myRun and alive do
+                        local elapsed = tick() - begin
+                        if rFastFail then
+                            if not failAt then failAt = tick() end
+                            if tick() - failAt >= (rFlooded and 10 or rFailDelay) then break end
+                        elseif elapsed >= (rFlooded and 16 or rInterval) and (not rStarted or elapsed >= 25) then
+                            break
+                        end
+                        task.wait(0.15)
+                    end
+                end
                 if rRun ~= myRun or not alive then return end
-                if not okPick then
-                    rLastError = "Lỗi chọn server: " .. tostring(id)
-                    id = nil
+                if rFlooded or rBusy then
+                    if rCurrent then table.insert(rSame, 1, rCurrent) end
+                elseif done and rTarget ~= game.JobId then
+                    rFails = rFails + 1
+                    if rTarget then rBan(rTarget, rShortBan) end
                 end
-                local browser = rGetBrowser()
-                local current = { id = id }
-
-                if id or not browser then
-                    rCurrent = current
-                    rSentAt = tick()
-                    local sInfo = id and rServers[id]
-                    local name = sInfo and sInfo.region
-                    rData.last = id and { id = id, region = name } or nil
-                    rData.lastSent = os.time()
-                    rSave()
-                    pcall(queueAutoLoad)
-                    local what = id and ("sang " .. (name or "server ngẫu nhiên")) or "vào server ngẫu nhiên"
-                    if sInfo then
-                        what = what .. (" (%d người)"):format(sInfo.count or 0)
-                    end
-                    rStatus("Đang kích hoạt dịch chuyển (Lần " .. rTurn .. "): " .. what .. rReloadNote(), Color3.fromRGB(245, 186, 62))
-                    task.spawn(function()
-                        local ok, err = pcall(function()
-                            if not id then
-                                rTs:Teleport(game.PlaceId, rLp)
-                            elseif browser then
-                                browser:InvokeServer("teleport", id)
-                            else
-                                rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
-                            end
-                        end)
-                        if not ok and not current.result then
-                            current.result, current.reason = "error", tostring(err)
-                        end
-                    end)
-                    local begin = tick()
-                    while rRun == myRun and alive and not current.result do
-                        if current.failedAt and tick() - current.failedAt >= 1.5 then
-                            current.result, current.reason = "failed", "Roblox hủy dịch chuyển"
-                        elseif tick() - begin >= (current.started and rStartedTimeout or rReplyTimeout) then
-                            current.result, current.reason = "timeout", "Không phản hồi dịch chuyển"
-                        end
-                        task.wait(0.2)
-                    end
-                    if rRun ~= myRun or not alive then return end
-                else
-                    current.result, current.reason = "nolist", rLastError ~= "" and rLastError or "Chưa lấy được danh sách server"
-                    rScannedAt = -math.huge
-                end
-
-                rLastError = current.reason or "Lỗi không xác định"
-                local delay = rDelays[math.min(rTurn, #rDelays)]
-                if current.result == "token" then
-                    tokenFails = tokenFails + 1
-                    if tokenFails >= 2 then
-                        rStop("Đã tự dừng: " .. rLastError, Color3.fromRGB(240, 96, 96))
-                        return
-                    end
-                elseif current.result == "flooded" then
-                    floods = floods + 1
-                    if floods >= 3 then
-                        rStop("Đã tự dừng: Roblox đang giới hạn teleport. Đợi vài phút rồi bấm lại.", Color3.fromRGB(240, 96, 96))
-                        return
-                    end
-                    delay = rFloodDelay * floods
-                elseif current.result == "busy" then
-                    delay = 20
-                elseif current.id then
-                    if current.result == "restricted" then
-                        rBan(current.id, rRestrictedBan)
-                    elseif current.result == "failed" then
-                        rBan(current.id, rLongBan)
-                    else
-                        rBan(current.id, rShortBan)
-                    end
-                end
-                if rTurn >= rMaxAttempts then
-                    rStop("Đã tự dừng sau " .. rTurn .. " lần để tránh spam teleport.\nLỗi cuối: " .. rLastError, Color3.fromRGB(240, 96, 96))
-                    return
-                end
-                if not rWait(myRun, delay, "Dịch chuyển thất bại (Lần " .. rTurn .. ")!\nLý do: " .. rLastError) then return end
             end
         end
 
-        track(rTs.TeleportInitFailed:Connect(function(who, result, message)
-            if who ~= rLp then return end
-            if not rRunning then
-                if tick() - rSentAt < 30 then rSuppressPrompt() end
+        track(rTs.TeleportInitFailed:Connect(function(who, result, reason)
+            if who ~= rLp or not rRunning then return end
+            if result == Enum.TeleportResult.IsTeleporting then
+                rBusy = true
                 return
             end
-            rSuppressPrompt()
-            local current = rCurrent
-            if not current then return end
-            LowGfx.teleportQueued = false
-            local kind = "failed"
-            if result == Enum.TeleportResult.IsTeleporting then
-                kind = "busy"
-            elseif result == Enum.TeleportResult.Flooded then
-                kind = "flooded"
-            elseif tostring(message or ""):lower():find("teleport token", 1, true) then
-                kind = "token"
-            elseif result == Enum.TeleportResult.Unauthorized then
-                kind = "restricted"
-            elseif result == Enum.TeleportResult.GameFull then
-                kind = "full"
+            rStarted = false
+            rFastFail = true
+            rLastError = tostring(result) .. " " .. tostring(reason)
+            if result == Enum.TeleportResult.Flooded then
+                rFlooded = true
+            elseif rTarget == game.JobId then
+                if result == Enum.TeleportResult.Unauthorized then
+                    rClientBlocked = true
+                end
+            elseif rTarget and result == Enum.TeleportResult.Unauthorized then
+                rBan(rTarget, rRestrictedBan)
+            elseif rTarget and result ~= Enum.TeleportResult.GameFull then
+                rBan(rTarget, rLongBan)
             end
-            current.result, current.reason = kind, rDescribeResult(result, message)
+            rStatus("Lỗi: " .. rLastError .. "\nĐổi cách join sau " .. (rFlooded and 10 or rFailDelay) .. "s...", Color3.fromRGB(240, 96, 96))
+            pcall(function() rGs:ClearError() end)
         end))
-
-        pcall(function()
-            track(rGs.ErrorMessageChanged:Connect(function()
-                if not rRunning or rGuarding then return end
-                local isTeleport = false
-                pcall(function() isTeleport = tostring(rGs:GetErrorCode()):find("Teleport") ~= nil end)
-                if isTeleport then rSuppressPrompt() end
-            end))
-        end)
 
         if rLp then
             track(rLp.OnTeleport:Connect(function(state)
-                local current = rCurrent
-                if not rRunning or not current then return end
-                if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-                    current.started = true
-                    rStatus("Đang kích hoạt dịch chuyển: Roblox đang kết nối vào server mới...", Color3.fromRGB(76, 198, 118))
-                elseif state == Enum.TeleportState.Failed then
-                    current.failedAt = current.failedAt or tick()
-                end
+                rStarted = state ~= Enum.TeleportState.Failed
+                if state == Enum.TeleportState.Failed and rRunning then rFastFail = true end
             end))
         end
 
-        local rLoadedAt = tick()
-        local rSamples = {}
+        local function toggleRestoreRejoin()
+            rRun = rRun + 1
+            rRunning = not rRunning
+            if rRunning then
+                rSame, rFails, rLastError = nil, 0, ""
+                restoreBtn.Text = "Dừng đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+                restoreBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
+                rbStroke.Color = Color3.fromRGB(245, 196, 72)
+                rtStopBtn.Visible = true
+
+                -- Turn OFF system and restore Roblox rendering defaults
+                State.autoLoad = false
+                if LowGfx then LowGfx.teleportQueued = false end
+                if applyEnabled then pcall(applyEnabled, false) end
+                if setGraySky then pcall(setGraySky, false) end
+                if setAllBoost then pcall(setAllBoost, false) end
+                pcall(function()
+                    local rs = settings().Rendering
+                    rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
+                    rs.QualityLevel = Enum.QualityLevel.Automatic
+                    pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
+                    pcall(function() rs.EnableFRM = true end)
+                end)
+                pcall(function()
+                    UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
+                end)
+                if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+
+                task.spawn(rLoop, rRun)
+            else
+                restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+                restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                rtStopBtn.Visible = false
+                rStatus("Đã dừng", Color3.fromRGB(120, 140, 170))
+            end
+        end
+
+        LowGfx.toggleRestoreRejoin = toggleRestoreRejoin
+        LowGfx.restoreBtn = restoreBtn
+        LowGfx.isRestoreRunning = function() return rRunning end
+        rtStopBtn.Activated:Connect(function()
+            if rRunning then toggleRestoreRejoin() end
+        end)
+
+        restoreBtn.Activated:Connect(function()
+            toggleRestoreRejoin()
+        end)
+
+        -- Background ping learning + full server list refresh
         task.spawn(function()
+            local loadedAt, samples = tick(), {}
             while alive do
-                if not rRecorded and rCurrentRegion and tick() - rLoadedAt >= 10 then
-                    local ping = rGetPing()
-                    if ping and ping > 0 then
-                        table.insert(rSamples, ping)
-                    end
-                    if #rSamples >= 5 then
-                        table.sort(rSamples)
-                        local value, old = rSamples[3], rData.pings[rCurrentRegion]
-                        rData.pings[rCurrentRegion] = old and math.floor((old + value) / 2) or value
+                if not rRecorded and rCurrentRegion and tick() - loadedAt >= 10 then
+                    local p = rGetPing()
+                    if p and p > 0 then table.insert(samples, p) end
+                    if #samples >= 5 then
+                        table.sort(samples)
+                        local val, old = samples[3], rData.pings[rCurrentRegion]
+                        rData.pings[rCurrentRegion] = old and math.floor((old + val) / 2) or val
                         rRecorded = true
                         rSave()
                     end
+                end
+                if not rScanning and tick() - rScannedAt >= 45 then
+                    task.spawn(rScanAll)
                 end
                 rRender()
                 task.wait(1)
@@ -6548,98 +6430,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end)
 
         task.spawn(function()
-            rScan(false)
+            rScanAll()
             if not alive then return end
             local here = rServers[game.JobId]
             rCurrentRegion = rCurrentRegion or (here and here.region)
             if not rRunning then
-                rStatus(("Sẵn sàng • %d server ping thấp"):format(#rCandidates(true)) .. rReloadNote(), Color3.fromRGB(76, 198, 118), false)
+                local best = rPickBestServer()
+                local hint = best and (" • Ping thấp nhất: ~" .. tostring(best.ping) .. "ms") or ""
+                rStatus("Sẵn sàng" .. hint, Color3.fromRGB(76, 198, 118))
             end
-        end)
-
-        local function toggleRestoreRejoin()
-            rRun = rRun + 1
-            rRunning = not rRunning
-            if rRunning then
-                local myRun = rRun
-                LowGfx.rejoinActive = true
-                rTurn, rLastError = 0, ""
-                restoreBtn.Text = "Dừng đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
-                restoreBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
-                rbStroke.Color = Color3.fromRGB(245, 196, 72)
-                rtStopBtn.Visible = true
-                if setRender3D then pcall(setRender3D, true) end
-                if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
-
-                task.spawn(function()
-                    rShowToast("Khôi phục & Đổi server", "Settings RESET...", Color3.fromRGB(92, 162, 248), 6.5)
-                    rStatus("Settings RESET...", Color3.fromRGB(92, 162, 248), "live")
-                    if LowGfx.actReset then pcall(LowGfx.actReset) end
-                    if applyEnabled then pcall(applyEnabled, false) end
-                    if setGraySky then pcall(setGraySky, false) end
-                    if setAllBoost then pcall(setAllBoost, false) end
-                    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-                    task.wait(0.25)
-                    if rRun ~= myRun or not alive then return end
-
-                    local restoreStart = tick()
-                    local restoreDur = 3.5
-                    if restoreRobloxGfxLevel then pcall(restoreRobloxGfxLevel) end
-                    pcall(function()
-                        local rs = settings().Rendering
-                        rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
-                        rs.QualityLevel = Enum.QualityLevel.Automatic
-                        pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
-                        pcall(function() rs.EnableFRM = true end)
-                    end)
-                    pcall(function()
-                        UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
-                    end)
-                    while rRun == myRun and alive do
-                        local left = restoreDur - (tick() - restoreStart)
-                        if left <= 0 then break end
-                        rStatus(("Settings RESET... ✓\nNhập code đồ họa gốc Roblox... %.1fs"):format(left), Color3.fromRGB(92, 162, 248), "live")
-                        task.wait(0.1)
-                    end
-                    if rRun ~= myRun or not alive then return end
-
-                    local prepStart = tick()
-                    local prepDur = 2.0
-                    while rRun == myRun and alive do
-                        local left = prepDur - (tick() - prepStart)
-                        if left <= 0 then break end
-                        rStatus(("Settings RESET... ✓\nNhập code đồ họa gốc Roblox... ✓\nRejoin Server... %.1fs"):format(left), Color3.fromRGB(245, 186, 62), "live")
-                        task.wait(0.1)
-                    end
-                    if rRun ~= myRun or not alive then return end
-
-                    pcall(queueAutoLoad, true)
-                    rStatus("Đang kích hoạt dịch chuyển...", Color3.fromRGB(76, 198, 118))
-                    rLoop(myRun)
-                end)
-            else
-                LowGfx.rejoinActive = false
-                restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
-                restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
-                rbStroke.Color = Color3.fromRGB(118, 178, 255)
-                rtStopBtn.Visible = false
-                if setRender3D then pcall(setRender3D, true) end
-                if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
-                rStatus("Đã dừng", Color3.fromRGB(120, 140, 170))
-            end
-        end
-        LowGfx.toggleRestoreRejoin = toggleRestoreRejoin
-        LowGfx.restoreBtn = restoreBtn
-        LowGfx.isRestoreRunning = function() return rRunning end
-
-        rtStopBtn.Activated:Connect(function()
-            if rRunning then
-                toggleRestoreRejoin()
-            end
-        end)
-
-        restoreBtn.Activated:Connect(function()
-            toggleRestoreRejoin()
         end)
 
         -- Second notice block: Contact info
