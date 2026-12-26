@@ -5787,7 +5787,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     local ts = tonumber(info.ts) or 0
                     local cnt = tonumber(info.count) or 0
                     local badExp = rData.bad[sid]
-                    if (nowOs - ts) < 300 and cnt >= 1 and (not badExp or badExp <= nowOs) then
+                    if (nowOs - ts) < 600 and cnt >= 1 and (not badExp or badExp <= nowOs) then
                         rServers[sid] = {
                             count = cnt,
                             region = info.region,
@@ -6157,6 +6157,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     rScannedAt = tick()
                     return
                 end
+                task.wait(0.15)
             end
             rScannedAt = tick()
         end
@@ -6169,10 +6170,19 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 local best = rBestByPingAndPlayers and rBestByPingAndPlayers(ids) or ids
                 local cache = {}
                 local nowOs = os.time()
-                for i = 1, math.min(60, #best) do
+                local kept = 0
+                if rData.cachePlace == game.PlaceId and type(rData.cache) == "table" then
+                    for sid, info in pairs(rData.cache) do
+                        if type(sid) == "string" and sid ~= game.JobId and not rIsBad(sid) and type(info) == "table" and (nowOs - (tonumber(info.ts) or 0)) < 600 then
+                            cache[sid] = info
+                            kept = kept + 1
+                        end
+                    end
+                end
+                for i = 1, math.min(80, #best) do
                     local sid = best[i]
                     local s = rServers[sid]
-                    if s then
+                    if s and sid ~= game.JobId and not rIsBad(sid) then
                         cache[sid] = {
                             count = tonumber(s.count) or 1,
                             region = s.region,
@@ -6182,7 +6192,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         }
                     end
                 end
-                rData.cache = cache
+                local trimmed, total = {}, 0
+                for sid, info in pairs(cache) do
+                    if total >= 80 then break end
+                    trimmed[sid] = info
+                    total = total + 1
+                end
+                rData.cache = trimmed
                 rData.cachePlace = game.PlaceId
                 rSave()
             end)
