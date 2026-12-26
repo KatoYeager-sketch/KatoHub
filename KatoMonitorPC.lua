@@ -3999,19 +3999,21 @@ local function queueAutoLoad(force)
         for _, path in ipairs({ CONFIG.SCRIPT_FILE, "KatoMonitorPC (2).lua", "scripts/" .. CONFIG.SCRIPT_FILE, "Kato/" .. CONFIG.SCRIPT_FILE, "workspace/" .. CONFIG.SCRIPT_FILE }) do
             local okEx, ex = pcall(isfile, path)
             if okEx and ex then
-                payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local fn = loadstring(readfile(%q)); if fn then pcall(fn) end'):format(path)
+                payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okR,s=pcall(readfile,%q); if not okR or type(s)~="string" then warn("[KatoAutoLoad] readfile failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(path)
                 break
             end
         end
     end
     if not payload and type(CONFIG.RAW_URL) == "string" and CONFIG.RAW_URL:match("^https?://") then
         local sep = CONFIG.RAW_URL:find("?", 1, true) and "&" or "?"
-        payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local fn = loadstring(game:HttpGet(%q .. %q .. tostring(os.time()), true)); if fn then pcall(fn) end'):format(CONFIG.RAW_URL, sep .. "_t=")
+        payload = ('if not game:IsLoaded() then game.Loaded:Wait() end; task.wait(1.2); local okH,s=pcall(function() return game:HttpGet(%q .. %q .. tostring(os.time()), true) end); if not okH or type(s)~="string" then warn("[KatoAutoLoad] HttpGet failed:",s); return end; local fn,errC=loadstring(s); if not fn then warn("[KatoAutoLoad] loadstring failed:",errC); return end; local okE,errE=pcall(fn); if not okE then warn("[KatoAutoLoad] run failed:",errE) end'):format(CONFIG.RAW_URL, sep .. "_t=")
     end
     if payload then
-        local okQ = pcall(qot, payload)
+        local okQ, errQ = pcall(qot, payload)
         if okQ then
             LowGfx.teleportQueued = true
+        else
+            warn("[KatoAutoLoad] qot failed:", errQ)
         end
     end
 end
@@ -4019,8 +4021,8 @@ end
 pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
-            if State.autoLoad then
-                pcall(queueAutoLoad, true)
+            if State.autoLoad and not LowGfx.teleportQueued then
+                pcall(queueAutoLoad, false)
             end
         elseif state == Enum.TeleportState.Failed then
             LowGfx.teleportQueued = false
@@ -5851,7 +5853,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             { "japan", 90 }, { "india", 100 }, { "australia", 130 },
         }
 
-        local rRunning, rRun, rTurn, rFails = false, 0, 0, 0
+        local rRunning, rRun, rTurn, rFails, rTokenFails = false, 0, 0, 0, 0
         local rStarted, rFlooded, rBusy, rRecorded, rFastFail = false, false, false, false, false
         local rTarget, rRootPlace, rCurrentRegion = nil, nil, nil
         local rScannedAt = -math.huge
@@ -5948,7 +5950,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rtTitle = Instance.new("TextLabel")
         rtTitle.BackgroundTransparency = 1
         rtTitle.Position = UDim2.fromOffset(18, 6)
-        rtTitle.Size = UDim2.new(1, -24, 0, 18)
+        rtTitle.Size = UDim2.new(1, -82, 0, 18)
         rtTitle.Font = Enum.Font.GothamBold
         rtTitle.TextSize = 12
         rtTitle.TextColor3 = Color3.fromRGB(240, 246, 255)
@@ -5974,6 +5976,24 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rtBody.Selectable = false
         rtBody.Parent = rToastFrame
 
+        local rtStopBtn = Instance.new("TextButton")
+        rtStopBtn.Name = "StopRejoinBtn"
+        rtStopBtn.AnchorPoint = Vector2.new(1, 0)
+        rtStopBtn.Position = UDim2.new(1, -6, 0, 5)
+        rtStopBtn.Size = UDim2.fromOffset(52, 20)
+        rtStopBtn.BackgroundColor3 = Color3.fromRGB(190, 56, 56)
+        rtStopBtn.BorderSizePixel = 0
+        rtStopBtn.Font = Enum.Font.GothamBold
+        rtStopBtn.TextSize = 10
+        rtStopBtn.TextColor3 = Color3.new(1, 1, 1)
+        rtStopBtn.Text = "DỪNG"
+        rtStopBtn.Visible = false
+        rtStopBtn.ZIndex = 10
+        rtStopBtn.Parent = rToastFrame
+        local rtsbCorner = Instance.new("UICorner")
+        rtsbCorner.CornerRadius = UDim.new(0, 5)
+        rtsbCorner.Parent = rtStopBtn
+
         local function rShowToast(title, body, accent, duration)
             pcall(function()
                 if not alive or not rToastFrame or not rToastFrame.Parent then return end
@@ -5984,6 +6004,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rtBody.Text = tostring(body or "")
                 rtBar.BackgroundColor3 = col
                 rtStroke.Color = col
+                rtStopBtn.Visible = rRunning
                 rToastFrame.Visible = true
                 local ti = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                 _TweenSvc:Create(rToastFrame, ti, { BackgroundTransparency = 0.12 }):Play()
@@ -6045,6 +6066,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         rtBar.BackgroundColor3 = toastAccent
                         rtStroke.Color = toastAccent
                     end
+                    rtStopBtn.Visible = rRunning
                     if not rToastFrame.Visible then
                         rShowToast("Khôi phục & Đổi server", txt, toastAccent, 4.5)
                     end
@@ -6258,7 +6280,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
 
             local pool = rBestByPingAndPlayers(list)
-            if #pool == 0 then
+            if #pool == 0 and not rGetBrowser() then
                 pool = rListWeb()
             end
             if #pool == 0 then return nil end
@@ -6303,6 +6325,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 label = tostring(result)
             end
             local msg = reason and tostring(reason):match("^%s*(.-)%s*$") or ""
+            if msg:lower():find("teleport token", 1, true) then
+                return "Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser)"
+            end
             if msg ~= "" then
                 return label .. " (" .. msg .. ")"
             end
@@ -6311,11 +6336,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local function rHop(myRun, myTurn, ready)
             local id, placeId
-            if rFails < 4 then
+            local hasBrowser = rGetBrowser() ~= nil
+            if hasBrowser or rFails < 4 then
                 id = rChoose()
             end
             if not id then
-                placeId = rGetRootPlace()
+                placeId = game.PlaceId
             end
             if rRun ~= myRun or rTurn ~= myTurn then return end
             rTarget = id
@@ -6336,8 +6362,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""),
                 Color3.fromRGB(245, 186, 62)
             )
-            if State.autoLoad then
-                pcall(queueAutoLoad, true)
+            if State.autoLoad and not LowGfx.teleportQueued then
+                pcall(queueAutoLoad, false)
             end
             local okTp, errTp
             if not id then
@@ -6450,8 +6476,27 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rLastError = rDescribeResult(result, message)
             if result == Enum.TeleportResult.Flooded then
                 rFlooded = true
-            elseif rTarget and result == Enum.TeleportResult.Unauthorized then
-                rBan(rTarget, rRestrictedBan)
+            elseif result == Enum.TeleportResult.Unauthorized then
+                local lowMsg = tostring(message or ""):lower()
+                if lowMsg:find("teleport token", 1, true) then
+                    rTokenFails = rTokenFails + 1
+                    if rTokenFails >= 2 then
+                        rRunning = false
+                        rRun = rRun + 1
+                        LowGfx.rejoinActive = false
+                        rtStopBtn.Visible = false
+                        restoreBtn.Text = "Khôi phục & Đổi server" .. (CONFIG and CONFIG.KEYS and CONFIG.KEYS.Rejoin and (" (" .. CONFIG.KEYS.Rejoin.Name .. ")") or "")
+                        restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                        rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                        if setRender3D then pcall(setRender3D, true) end
+                        if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
+                        rStatus("Đã tự dừng: Game yêu cầu token dịch chuyển từ server (chỉ dùng __ServerBrowser).", Color3.fromRGB(240, 96, 96))
+                        pcall(function() rGs:ClearError() end)
+                        return
+                    end
+                elseif rTarget then
+                    rBan(rTarget, rRestrictedBan)
+                end
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
                 rBan(rTarget, rLongBan)
             end
@@ -6513,10 +6558,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             if rRunning then
                 local myRun = rRun
                 LowGfx.rejoinActive = true
-                rTurn, rFails, rLastError = 0, 0, ""
+                rTurn, rFails, rTokenFails, rLastError = 0, 0, 0, ""
                 restoreBtn.Text = "Dừng đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
                 rbStroke.Color = Color3.fromRGB(245, 196, 72)
+                rtStopBtn.Visible = true
+                if setRender3D then pcall(setRender3D, true) end
+                if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
 
                 task.spawn(function()
                     rShowToast("Khôi phục & Đổi server", "Settings RESET...", Color3.fromRGB(92, 162, 248), 6.5)
@@ -6560,7 +6608,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     end
                     if rRun ~= myRun or not alive then return end
 
-                    if State.autoLoad then pcall(queueAutoLoad, true) end
+                    if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
                     rStatus("Đang kích hoạt dịch chuyển...", Color3.fromRGB(76, 198, 118))
                     rLoop(myRun)
                 end)
@@ -6569,12 +6617,21 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
                 rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                rtStopBtn.Visible = false
+                if setRender3D then pcall(setRender3D, true) end
+                if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
                 rStatus("Đã dừng", Color3.fromRGB(120, 140, 170))
             end
         end
         LowGfx.toggleRestoreRejoin = toggleRestoreRejoin
         LowGfx.restoreBtn = restoreBtn
         LowGfx.isRestoreRunning = function() return rRunning end
+
+        rtStopBtn.Activated:Connect(function()
+            if rRunning then
+                toggleRestoreRejoin()
+            end
+        end)
 
         restoreBtn.Activated:Connect(function()
             toggleRestoreRejoin()
@@ -6799,7 +6856,7 @@ if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
 if State.unlockMouse then setMouseUnlock(true) end
 syncOverlay3D()
-if State.autoLoad then pcall(queueAutoLoad, true) end
+if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
 task.delay(3.5, function() if alive then LowGfx.startModeScan() end end)
 task.delay(2.5, function() if alive then pcall(LowGfx.loadDeepScanCache) end end)
