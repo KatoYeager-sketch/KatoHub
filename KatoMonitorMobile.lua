@@ -5992,10 +5992,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local function rCandidates(requirePopulated)
             local found = {}
-            local minP = requirePopulated and rMinPlayers() or 1
-            local maxAllowed = math.max(1, (tonumber(rPlayers.MaxPlayers) or 12) - 2)
+            local maxP = tonumber(rPlayers.MaxPlayers) or 12
+            local minP = requirePopulated and 2 or 1
+            local maxAllowed = math.max(1, maxP - 1)
             for id, server in pairs(rServers) do
-                if id ~= game.JobId and not rIsBad(id) and server.count >= minP and server.count <= maxAllowed and tick() - server.seen < 60 then
+                local cnt = tonumber(server.count) or 0
+                if id ~= game.JobId and not rIsBad(id) and cnt >= minP and cnt <= maxAllowed and (tick() - server.seen) < 180 then
                     table.insert(found, id)
                 end
             end
@@ -6099,33 +6101,50 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local function rListWeb()
             local preferred, backup = {}, {}
-            local minP = rMinPlayers()
+            local now = tick()
             pcall(function()
-                local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Desc&limit=100"
-                local decoded = rHttp:JSONDecode(game:HttpGet(url))
-                for _, srv in ipairs(decoded.data or {}) do
-                    local sid = srv.id
-                    local playing = tonumber(srv.playing) or 0
-                    local maxP = tonumber(srv.maxPlayers) or 0
-                    local ping = tonumber(srv.ping) or 999
-                    if sid ~= game.JobId and not rIsBad(sid) and maxP > 0 and playing <= maxP - 2 then
-                        local entry = { id = sid, playing = playing, ping = ping }
-                        if playing >= minP and ping <= rMaxPing then
-                            table.insert(preferred, entry)
-                        elseif playing >= minP then
-                            table.insert(backup, entry)
+                local cursor = ""
+                for _page = 1, 3 do
+                    local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
+                    if cursor ~= "" then
+                        url = url .. "&cursor=" .. rHttp:UrlEncode(cursor)
+                    end
+                    local okH, raw = pcall(function() return game:HttpGet(url) end)
+                    if not okH or type(raw) ~= "string" then break end
+                    local okD, decoded = pcall(function() return rHttp:JSONDecode(raw) end)
+                    if not okD or type(decoded) ~= "table" then break end
+                    for _, srv in ipairs(decoded.data or {}) do
+                        local sid = srv.id
+                        local playing = tonumber(srv.playing) or 0
+                        local maxP = tonumber(srv.maxPlayers) or 0
+                        local ping = tonumber(srv.ping) or 999
+                        if type(sid) == "string" and sid ~= game.JobId and not rIsBad(sid) and maxP > 0 and playing >= 1 and playing < maxP then
+                            rServers[sid] = { count = playing, region = nil, ping = ping, seen = now, source = "web" }
+                            local entry = { id = sid, playing = playing, ping = ping }
+                            if ping <= rMaxPing then
+                                table.insert(preferred, entry)
+                            else
+                                table.insert(backup, entry)
+                            end
                         end
+                    end
+                    if #preferred >= 15 then break end
+                    local nxt = decoded.nextPageCursor
+                    if type(nxt) == "string" and nxt ~= "" then
+                        cursor = nxt
+                    else
+                        break
                     end
                 end
             end)
             local function sortBest(a, b)
                 if a.ping ~= b.ping then return a.ping < b.ping end
-                return a.playing > b.playing
+                return a.playing < b.playing
             end
             local chosen = #preferred > 0 and preferred or backup
             table.sort(chosen, sortBest)
             local ids = {}
-            for i = 1, math.min(8, #chosen) do
+            for i = 1, math.min(12, #chosen) do
                 table.insert(ids, chosen[i].id)
             end
             return ids
@@ -6136,7 +6155,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local limit = rMaxPing
             for _, id in ipairs(list) do
                 local s = rServers[id]
-                local ping = rRegionPing(s and s.region)
+                local ping = (s and tonumber(s.ping)) or rRegionPing(s and s.region)
                 local entry = { id = id, ping = ping, count = (s and s.count) or 0 }
                 if ping <= limit then
                     table.insert(good, entry)
@@ -6166,8 +6185,16 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 list = rCandidates(false)
             end
 
-            local pool = rBestByPingAndPlayers(list)
-            if #pool == 0 and not rGetBrowser() then
+            local browserList = {}
+            local hasB = rGetBrowser() ~= nil
+            for _, id in ipairs(list) do
+                local s = rServers[id]
+                if not hasB or not s or s.source ~= "web" then
+                    table.insert(browserList, id)
+                end
+            end
+            local pool = rBestByPingAndPlayers(hasB and #browserList > 0 and browserList or list)
+            if #pool == 0 and not hasB then
                 pool = rListWeb()
             end
             if #pool == 0 then return nil end
@@ -6432,10 +6459,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         task.spawn(function()
             rScan(false)
             if not alive then return end
+            local found = rCandidates(false)
+            if #found == 0 then
+                rListWeb()
+                found = rCandidates(false)
+            end
             local here = rServers[game.JobId]
             rCurrentRegion = rCurrentRegion or (here and here.region)
             if not rRunning then
-                rStatus(("Sẵn sàng • %d server ping thấp"):format(#rCandidates(true)), Color3.fromRGB(76, 198, 118), false)
+                rStatus(("Sẵn sàng • %d server hợp lệ"):format(#found), Color3.fromRGB(76, 198, 118), false)
             end
         end)
 
