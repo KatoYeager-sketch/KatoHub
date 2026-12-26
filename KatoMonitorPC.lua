@@ -5830,6 +5830,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         restoreStatus.TextXAlignment = Enum.TextXAlignment.Left
         restoreStatus.TextYAlignment = Enum.TextYAlignment.Center
         restoreStatus.TextWrapped = true
+        restoreStatus.RichText = true
         restoreStatus.Text = "Sẵn sàng. Bấm nút hoặc phím " .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home")
         restoreStatus.LayoutOrder = 4
         local rsCorner = Instance.new("UICorner")
@@ -5972,6 +5973,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rtBody.TextXAlignment = Enum.TextXAlignment.Left
         rtBody.TextYAlignment = Enum.TextYAlignment.Top
         rtBody.TextWrapped = true
+        rtBody.RichText = true
         rtBody.Active = false
         rtBody.Selectable = false
         rtBody.Parent = rToastFrame
@@ -6036,6 +6038,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rGetPing()
+            local okN, net = pcall(function()
+                return rLp and rLp:GetNetworkPing() or 0
+            end)
+            if okN and type(net) == "number" and net > 0 then
+                return math.floor(net * 1000 + 0.5)
+            end
             local ok, value = pcall(function()
                 return math.floor(rStats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
             end)
@@ -6217,7 +6225,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local now = tick()
             pcall(function()
                 local cursor = ""
-                for _page = 1, 3 do
+                for _page = 1, 10 do
                     local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
                     if cursor ~= "" then
                         url = url .. "&cursor=" .. rHttp:UrlEncode(cursor)
@@ -6241,10 +6249,16 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                             end
                         end
                     end
-                    if #preferred >= 15 then break end
+                    if not rRunning then
+                        local foundNow = rCandidates(false)
+                        if #foundNow > 0 then
+                            rStatus(("Sẵn sàng • %d server hợp lệ"):format(#foundNow), Color3.fromRGB(76, 198, 118), false)
+                        end
+                    end
                     local nxt = decoded.nextPageCursor
                     if type(nxt) == "string" and nxt ~= "" then
                         cursor = nxt
+                        task.wait(0.15)
                     else
                         break
                     end
@@ -6625,7 +6639,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     while rRun == myRun and alive do
                         local left = restoreDur - (tick() - restoreStart)
                         if left <= 0 then break end
-                        rStatus(("Settings RESET... ✓\nNhập code đồ họa gốc Roblox... %.1fs"):format(left), Color3.fromRGB(92, 162, 248), "live")
+                        rStatus(("<font color=\"#16a34a\">Settings RESET ✓</font>\nNhập code đồ họa gốc Roblox... %.1fs"):format(left), Color3.fromRGB(92, 162, 248), "live")
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
@@ -6635,7 +6649,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     while rRun == myRun and alive do
                         local left = prepDur - (tick() - prepStart)
                         if left <= 0 then break end
-                        rStatus(("Settings RESET... ✓\nNhập code đồ họa gốc Roblox... ✓\nRejoin Server... %.1fs"):format(left), Color3.fromRGB(245, 186, 62), "live")
+                        rStatus(("<font color=\"#16a34a\">Settings RESET ✓</font>\n<font color=\"#16a34a\">Nhập code đồ họa gốc Roblox ✓</font>\nRejoin Server... %.1fs"):format(left), Color3.fromRGB(245, 186, 62), "live")
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
