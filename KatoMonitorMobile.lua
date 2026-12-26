@@ -5737,8 +5737,22 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rDataFile = "rejoin_data.json"
         local rRestrictedBan, rLongBan, rShortBan = 86400, 1800, 120
         local rEstimates = {
-            { "singapore", 45 }, { "hong kong", 55 }, { "taiwan", 70 },
-            { "japan", 90 }, { "india", 100 }, { "australia", 130 },
+            { "vietnam", 25 }, { "ho chi minh", 25 }, { "hanoi", 25 }, { "vn", 25 },
+            { "singapore", 40 }, { "sing", 40 }, { "sg", 40 },
+            { "hong kong", 50 }, { "hk", 50 },
+            { "malaysia", 55 }, { "kuala lumpur", 55 }, { "my", 55 },
+            { "thailand", 55 }, { "bangkok", 55 }, { "th", 55 },
+            { "taiwan", 65 }, { "taipei", 65 }, { "tw", 65 },
+            { "philippines", 70 }, { "manila", 70 }, { "ph", 70 },
+            { "indonesia", 75 }, { "jakarta", 75 }, { "id", 75 },
+            { "japan", 90 }, { "tokyo", 90 }, { "osaka", 90 }, { "jp", 90 },
+            { "korea", 95 }, { "seoul", 95 }, { "kr", 95 },
+            { "india", 110 }, { "mumbai", 110 }, { "asia", 80 },
+            { "australia", 135 }, { "sydney", 135 }, { "au", 135 },
+            { "germany", 220 }, { "frankfurt", 220 }, { "netherlands", 225 },
+            { "france", 230 }, { "paris", 230 }, { "uk", 235 }, { "london", 235 },
+            { "united states", 240 }, { "us", 240 }, { "california", 210 }, { "texas", 250 },
+            { "brazil", 320 }, { "br", 320 },
         }
 
         local rRunning, rRun, rTurn, rFails, rTokenFails = false, 0, 0, 0, 0
@@ -5982,7 +5996,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
             local lower = string.lower(name)
             for _, item in ipairs(rEstimates) do
-                if string.find(lower, item[1], 1, true) then
+                local pat = item[1]
+                if #pat <= 2 then
+                    if lower == pat or lower:match("^" .. pat .. "[^a-z]") or lower:match("[^a-z]" .. pat .. "$") or lower:match("[^a-z]" .. pat .. "[^a-z]") then
+                        return item[2]
+                    end
+                elseif string.find(lower, pat, 1, true) then
                     return item[2]
                 end
             end
@@ -6061,7 +6080,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     else
                         reg = nil
                     end
-                    rServers[id] = { count = count, region = (reg and reg ~= "") and reg or nil, seen = tick() }
+                    local prev = rServers[id]
+                    rServers[id] = { count = count, region = (reg and reg ~= "") and reg or (prev and prev.region) or nil, ping = (prev and prev.ping) or nil, seen = tick() }
                 end
             end
             return hadAny
@@ -6127,7 +6147,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         local maxP = tonumber(srv.maxPlayers) or 0
                         local ping = tonumber(srv.ping) or 999
                         if type(sid) == "string" and sid ~= game.JobId and not rIsBad(sid) and maxP > 0 and playing >= 1 and playing < maxP then
-                            rServers[sid] = { count = playing, region = nil, ping = ping, seen = now, source = "web" }
+                            local prev = rServers[sid]
+                            rServers[sid] = { count = playing, region = prev and prev.region or nil, ping = (ping > 0 and ping < 999) and ping or (prev and prev.ping) or nil, seen = now, source = prev and prev.source or "web" }
                             local entry = { id = sid, playing = playing, ping = ping }
                             if ping <= rMaxPing then
                                 table.insert(preferred, entry)
@@ -6139,7 +6160,18 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     if not rRunning then
                         local foundNow = rCandidates(false)
                         if #foundNow > 0 then
-                            rStatus(("Sẵn sàng • %d server hợp lệ"):format(#foundNow), Color3.fromRGB(76, 198, 118), false)
+                            local bestIds = rBestByPingAndPlayers(foundNow)
+                            local bestTxt = ""
+                            if #bestIds > 0 then
+                                local bid = bestIds[1]
+                                local bs = rServers[bid]
+                                local bPing = (bs and tonumber(bs.ping)) or rRegionPing(bs and bs.region)
+                                local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
+                                local bCnt = (bs and tonumber(bs.count)) or 0
+                                local maxP = tonumber(rPlayers.MaxPlayers) or 12
+                                bestTxt = ("\nTốt nhất: %s • %dms (%d/%d)"):format(bName, bPing, bCnt, maxP)
+                            end
+                            rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#foundNow, bestTxt), Color3.fromRGB(76, 198, 118), false)
                         end
                     end
                     local nxt = decoded.nextPageCursor
@@ -6165,14 +6197,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rBestByPingAndPlayers(list)
-            local good, fallback = {}, {}
-            local limit = rMaxPing
+            local sea, under200, fallback = {}, {}, {}
             for _, id in ipairs(list) do
                 local s = rServers[id]
                 local ping = (s and tonumber(s.ping)) or rRegionPing(s and s.region)
                 local entry = { id = id, ping = ping, count = (s and s.count) or 0 }
-                if ping <= limit then
-                    table.insert(good, entry)
+                if ping <= 120 then
+                    table.insert(sea, entry)
+                elseif ping <= 200 then
+                    table.insert(under200, entry)
                 else
                     table.insert(fallback, entry)
                 end
@@ -6181,10 +6214,10 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 if a.ping ~= b.ping then return a.ping < b.ping end
                 return a.count > b.count
             end
-            local pool = #good > 0 and good or fallback
+            local pool = (#sea > 0 and sea) or (#under200 > 0 and under200) or fallback
             table.sort(pool, cmp)
             local top = {}
-            for i = 1, math.min(5, #pool) do
+            for i = 1, math.min(8, #pool) do
                 table.insert(top, pool[i].id)
             end
             return top
@@ -6194,8 +6227,18 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             if rCountPreferred() == 0 and (#rCandidates(true) == 0 or tick() - rScannedAt >= 30) then
                 rScan(true)
             end
-            local list = rCandidates(true)
-            if #list == 0 then
+            local list = rCandidates(false)
+            local hasKnownLow = false
+            for _, id in ipairs(list) do
+                local s = rServers[id]
+                local p = (s and tonumber(s.ping)) or rRegionPing(s and s.region)
+                if p and p > 0 and p <= 160 then
+                    hasKnownLow = true
+                    break
+                end
+            end
+            if not hasKnownLow then
+                rListWeb()
                 list = rCandidates(false)
             end
 
@@ -6481,7 +6524,18 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local here = rServers[game.JobId]
             rCurrentRegion = rCurrentRegion or (here and here.region)
             if not rRunning then
-                rStatus(("Sẵn sàng • %d server hợp lệ"):format(#found), Color3.fromRGB(76, 198, 118), false)
+                local bestIds = rBestByPingAndPlayers(found)
+                local bestTxt = ""
+                if #bestIds > 0 then
+                    local bid = bestIds[1]
+                    local bs = rServers[bid]
+                    local bPing = (bs and tonumber(bs.ping)) or rRegionPing(bs and bs.region)
+                    local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
+                    local bCnt = (bs and tonumber(bs.count)) or 0
+                    local maxP = tonumber(rPlayers.MaxPlayers) or 12
+                    bestTxt = ("\nTốt nhất: %s • %dms (%d/%d)"):format(bName, bPing, bCnt, maxP)
+                end
+                rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#found, bestTxt), Color3.fromRGB(76, 198, 118), false)
             end
         end)
 
