@@ -6134,6 +6134,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rChoose()
+            if not rGetBrowser() then return nil, "no_browser" end
             if rCountPreferred() == 0 and (#rCandidates(true) == 0 or tick() - rScannedAt >= 30) then
                 rScan(true)
             end
@@ -6141,13 +6142,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             if #list == 0 then
                 list = rCandidates(false)
             end
+            if #list == 0 then
+                rScan(false)
+                list = rCandidates(true)
+                if #list == 0 then
+                    list = rCandidates(false)
+                end
+            end
 
             local pool = rBestByPingAndPlayers(list)
-            if #pool == 0 then
-                pool = rListWeb()
-            end
-            if #pool == 0 then return nil end
-            return pool[1]
+            if #pool == 0 then return nil, "no_server" end
+            return pool[1], nil
         end
 
         local function rGetRootPlace()
@@ -6187,51 +6192,47 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rHop(myRun, myTurn, ready)
-            local id, placeId
-            if rFails < 4 then
-                id = rChoose()
+            local browser = rGetBrowser()
+            if not browser then
+                ready()
+                rStarted = false
+                rFastFail = true
+                rLastError = "Game này không có __ServerBrowser"
+                rStatus("Không thể đổi server bằng __ServerBrowser!\nLý do: " .. rLastError, Color3.fromRGB(240, 96, 96))
+                return
             end
-            if not id then
-                placeId = rGetRootPlace()
-            end
+            local id, reason = rChoose()
             if rRun ~= myRun or rTurn ~= myTurn then return end
+            if not id then
+                ready()
+                rStarted = false
+                rFastFail = true
+                rLastError = reason == "no_browser" and "Game này không có __ServerBrowser" or "Chưa tìm được server còn chỗ qua __ServerBrowser"
+                rStatus("Chưa đổi được server!\nLý do: " .. rLastError .. "\nThử quét lại sau " .. rFailRetryDelay .. "s...", Color3.fromRGB(240, 96, 96))
+                return
+            end
             rTarget = id
-            local sInfo = id and rServers[id]
+            local sInfo = rServers[id]
             local name = sInfo and sInfo.region
-            rData.last = id and { id = id, region = name } or nil
+            rData.last = { id = id, region = name }
             rSave()
             ready()
             local detail = ""
             if sInfo then
                 detail = (" (%d người • ~%dms)"):format(sInfo.count or 0, rRegionPing(name))
             end
-            local browser = rGetBrowser()
-            local methodName = not id and "Teleport" or (browser and "__ServerBrowser" or "TeleportToPlaceInstance")
-            local what = id and ("sang " .. (name or "server ping thấp") .. detail) or "về place chính (ngẫu nhiên)"
             rStatus(
-                "Đang kích hoạt dịch chuyển (Lần " .. rTurn .. " • " .. methodName .. "): " .. what
+                "Đang kích hoạt dịch chuyển (Lần " .. rTurn .. " • __ServerBrowser): sang " .. (name or "server ping thấp") .. detail
                     .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""),
                 Color3.fromRGB(245, 186, 62)
             )
-            local okTp, errTp
-            if not id then
-                rFails = 0
-                okTp, errTp = pcall(function()
-                    rTs:Teleport(placeId, rLp)
-                end)
-            elseif browser then
-                okTp, errTp = pcall(function()
-                    browser:InvokeServer("teleport", id)
-                end)
-            else
-                okTp, errTp = pcall(function()
-                    rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
-                end)
-            end
+            local okTp, errTp = pcall(function()
+                browser:InvokeServer("teleport", id)
+            end)
             if not okTp then
                 rStarted = false
                 rFastFail = true
-                rLastError = methodName .. ": " .. tostring(errTp)
+                rLastError = "__ServerBrowser: " .. tostring(errTp)
                 rStatus("Dịch chuyển thất bại!\nLý do: " .. rLastError .. "\nThử lại sau " .. rFailRetryDelay .. "s...", Color3.fromRGB(240, 96, 96))
             end
         end
@@ -6275,6 +6276,10 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 end
                 if rRun ~= myRun or not alive then return end
                 if not rFlooded and not rBusy and done then
+                    if not rFastFail and not rStarted then
+                        rLastError = "Không phản hồi dịch chuyển sau " .. rInterval .. "s (server từ chối hoặc bị chặn)"
+                        rStatus("Dịch chuyển thất bại (Lần " .. rTurn .. ")!\nLý do: " .. rLastError, Color3.fromRGB(240, 96, 96))
+                    end
                     rFails = rFails + 1
                     if rTarget then
                         rBan(rTarget, rShortBan)
@@ -6301,7 +6306,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rBan(rTarget, rLongBan)
             end
             local retrySec = rFlooded and 8 or rFailRetryDelay
-            rStatus("Dịch chuyển thất bại!\nLý do: " .. rLastError .. "\nThử lại sau " .. retrySec .. "s...", Color3.fromRGB(240, 96, 96))
+            rStatus("Dịch chuyển thất bại (Lần " .. rTurn .. ")!\nLý do: " .. rLastError .. "\nThử lại sau " .. retrySec .. "s...", Color3.fromRGB(240, 96, 96))
             pcall(function() rGs:ClearError() end)
         end))
 
