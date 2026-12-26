@@ -6198,7 +6198,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         reg = nil
                     end
                     local prev = rServers[id]
-                    rServers[id] = { count = count, region = (reg and reg ~= "") and reg or (prev and prev.region) or nil, ping = (prev and prev.ping) or nil, seen = tick() }
+                    rServers[id] = { count = count, region = (reg and reg ~= "") and reg or (prev and prev.region) or nil, apiPing = (prev and prev.apiPing) or nil, seen = tick() }
                 end
             end
             return hadAny
@@ -6265,7 +6265,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         local ping = tonumber(srv.ping) or 999
                         if type(sid) == "string" and sid ~= game.JobId and not rIsBad(sid) and maxP > 0 and playing >= 1 and playing < maxP then
                             local prev = rServers[sid]
-                            rServers[sid] = { count = playing, region = prev and prev.region or nil, ping = (ping > 0 and ping < 999) and ping or (prev and prev.ping) or nil, seen = now, source = prev and prev.source or "web" }
+                            rServers[sid] = { count = playing, region = prev and prev.region or nil, apiPing = (ping > 0 and ping < 999) and ping or (prev and prev.apiPing) or nil, seen = now, source = prev and prev.source or "web" }
                             local entry = { id = sid, playing = playing, ping = ping }
                             if ping <= rMaxPing then
                                 table.insert(preferred, entry)
@@ -6282,11 +6282,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                             if #bestIds > 0 then
                                 local bid = bestIds[1]
                                 local bs = rServers[bid]
-                                local bPing = (bs and tonumber(bs.ping)) or rRegionPing(bs and bs.region)
                                 local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
                                 local bCnt = (bs and tonumber(bs.count)) or 0
                                 local maxP = tonumber(rPlayers.MaxPlayers) or 12
-                                bestTxt = ("\nTốt nhất: %s • %dms (%d/%d)"):format(bName, bPing, bCnt, maxP)
+                                local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
+                                bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
                             end
                             rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#foundNow, bestTxt), Color3.fromRGB(76, 198, 118), false)
                         end
@@ -6317,7 +6317,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local sea, under200, fallback = {}, {}, {}
             for _, id in ipairs(list) do
                 local s = rServers[id]
-                local ping = (s and tonumber(s.ping)) or rRegionPing(s and s.region)
+                local ping = (s and s.region and rRegionPing(s.region)) or ((s and tonumber(s.apiPing)) and (200 + tonumber(s.apiPing)) or 999)
                 local entry = { id = id, ping = ping, count = (s and s.count) or 0 }
                 if ping <= 120 then
                     table.insert(sea, entry)
@@ -6455,10 +6455,17 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
             local sInfo = rServers[id]
             local name = sInfo and sInfo.region
-            local realPing = (sInfo and tonumber(sInfo.ping)) or rRegionPing(name)
             local cnt = (sInfo and tonumber(sInfo.count)) or 0
             local srvLabel = name or ("ID " .. tostring(id):sub(1, 8))
-            return ("Đích: %s • %d ms • Người: %d/%d"):format(srvLabel, realPing, cnt, maxP)
+            local pingStr
+            if name then
+                pingStr = ("~%d ms"):format(rRegionPing(name))
+            elseif sInfo and tonumber(sInfo.apiPing) then
+                pingStr = ("API %d ms"):format(tonumber(sInfo.apiPing))
+            else
+                pingStr = "Chưa rõ ping"
+            end
+            return ("Đích: %s • %s • Người: %d/%d"):format(srvLabel, pingStr, cnt, maxP)
         end
 
         local function rHop(myRun, myTurn, ready)
@@ -6737,11 +6744,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 if #bestIds > 0 then
                     local bid = bestIds[1]
                     local bs = rServers[bid]
-                    local bPing = (bs and tonumber(bs.ping)) or rRegionPing(bs and bs.region)
                     local bName = (bs and bs.region) or ("ID " .. tostring(bid):sub(1, 8))
                     local bCnt = (bs and tonumber(bs.count)) or 0
                     local maxP = tonumber(rPlayers.MaxPlayers) or 12
-                    bestTxt = ("\nTốt nhất: %s • %dms (%d/%d)"):format(bName, bPing, bCnt, maxP)
+                    local bPingStr = (bs and bs.region) and ("~%d ms"):format(rRegionPing(bs.region)) or ((bs and tonumber(bs.apiPing)) and ("API %d ms"):format(tonumber(bs.apiPing)) or "Chưa rõ ping")
+                    bestTxt = ("\nTốt nhất: %s • %s (%d/%d)"):format(bName, bPingStr, bCnt, maxP)
                 end
                 rStatus(("Sẵn sàng • %d server hợp lệ%s"):format(#found, bestTxt), Color3.fromRGB(76, 198, 118), false)
             end
