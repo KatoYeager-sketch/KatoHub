@@ -6066,15 +6066,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local function rRender()
             pcall(function()
-                local p = rGetPing()
                 local curP = #rPlayers:GetPlayers()
                 local maxP = tonumber(rPlayers.MaxPlayers) or 0
                 local validCount = rCountValidServers()
                 local line1 = (rMessage ~= "" and rMessage) or "Sẵn sàng HOP"
-                local line2 = ("SV: %d/%d | Ping: %s"):format(curP, maxP, p and (p .. " ms") or "?")
-                local line3 = ("Đã quét: %d sv hợp lệ"):format(validCount)
+                local line2 = ("SV: %d/%d | Đã quét: %d sv hợp lệ"):format(curP, maxP, validCount)
                 if restoreStatus and restoreStatus.Parent then
-                    restoreStatus.Text = line1 .. "\n" .. line2 .. "\n" .. line3
+                    restoreStatus.Text = line1 .. "\n" .. line2
                 end
             end)
         end
@@ -6139,16 +6137,38 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return hadAny
         end
 
-        -- Scans ALL available servers (both __ServerBrowser and Roblox Public API cursors)
+        -- Robust HTTP GET supporting HttpGet, HttpGetAsync, request/http_request/syn.request
+        local function rHttpGet(url)
+            local ok, res = pcall(function() return game:HttpGet(url) end)
+            if ok and type(res) == "string" and #res > 0 then return res end
+            ok, res = pcall(function() return game:HttpGetAsync(url) end)
+            if ok and type(res) == "string" and #res > 0 then return res end
+            local reqFn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request) or (http and http.request)
+            if type(reqFn) == "function" then
+                ok, res = pcall(reqFn, { Url = url, Method = "GET" })
+                if ok and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
+                    return res.Body
+                end
+            end
+            return nil
+        end
+
+        -- Primary direct scan of OPEN servers in the game (excludeFullGames=true)
         local function rScanAllWeb()
             local cursor = ""
             local placeId = game.PlaceId
             for _ = 1, 10 do
                 if not alive then return end
-                local url = "https://games.roblox.com/v1/games/" .. placeId .. "/servers/Public?sortOrder=Desc&limit=100"
+                local url = "https://games.roblox.com/v1/games/" .. placeId .. "/servers/Public?sortOrder=Desc&excludeFullGames=true&limit=100"
                 if cursor ~= "" then url = url .. "&cursor=" .. cursor end
-                local ok, raw = pcall(function() return game:HttpGet(url) end)
-                if not ok or type(raw) ~= "string" then break end
+                local raw = rHttpGet(url)
+                if not raw then
+                    -- Retry without excludeFullGames parameter in case API rejects it
+                    url = "https://games.roblox.com/v1/games/" .. placeId .. "/servers/Public?sortOrder=Desc&limit=100"
+                    if cursor ~= "" then url = url .. "&cursor=" .. cursor end
+                    raw = rHttpGet(url)
+                end
+                if not raw then break end
                 local okD, dec = pcall(function() return rHttp:JSONDecode(raw) end)
                 if not okD or type(dec) ~= "table" or type(dec.data) ~= "table" then break end
                 for _, srv in ipairs(dec.data) do
@@ -6156,7 +6176,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     local playing = tonumber(srv.playing) or 0
                     local maxP = tonumber(srv.maxPlayers) or 0
                     local ping = tonumber(srv.ping) or 999
-                    if type(sid) == "string" and maxP > 0 then
+                    if type(sid) == "string" and maxP > 0 and playing < maxP then
                         rWebServers[sid] = { count = playing, maxPlayers = maxP, ping = ping, seen = tick() }
                     end
                 end
@@ -6164,7 +6184,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 local nextC = dec.nextPageCursor
                 if type(nextC) ~= "string" or nextC == "" then break end
                 cursor = nextC
-                task.wait(0.12)
+                task.wait(0.1)
             end
         end
 
@@ -6218,6 +6238,21 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rPickBestServer()
+            local webPool = {}
+            for id, s in pairs(rWebServers) do
+                local lim = tonumber(s.maxPlayers) or 12
+                if id ~= game.JobId and not rIsBad(id) and (s.count or 0) < lim then
+                    table.insert(webPool, { id = id, ping = s.ping or 999, count = s.count or 0, source = "web" })
+                end
+            end
+            if #webPool > 0 then
+                table.sort(webPool, function(a, b)
+                    if a.ping ~= b.ping then return a.ping < b.ping end
+                    return a.count > b.count
+                end)
+                return webPool[1]
+            end
+
             local maxAllowed = tonumber(rPlayers.MaxPlayers) or 12
             local browserPool = {}
             for id, s in pairs(rServers) do
@@ -6232,21 +6267,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     return a.count > b.count
                 end)
                 return browserPool[1]
-            end
-
-            local webPool = {}
-            for id, s in pairs(rWebServers) do
-                local lim = tonumber(s.maxPlayers) or 12
-                if id ~= game.JobId and not rIsBad(id) and (s.count or 0) < lim then
-                    table.insert(webPool, { id = id, ping = s.ping or 999, count = s.count or 0, source = "web" })
-                end
-            end
-            if #webPool > 0 then
-                table.sort(webPool, function(a, b)
-                    if a.ping ~= b.ping then return a.ping < b.ping end
-                    return a.count > b.count
-                end)
-                return webPool[1]
             end
             return nil
         end
@@ -6467,6 +6487,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     if LowGfx.restoreEnvModsNow then pcall(LowGfx.restoreEnvModsNow) end
                     if LowGfx.restoreOrigEnv then pcall(LowGfx.restoreOrigEnv) end
                     if restoreRobloxGfxLevel then pcall(restoreRobloxGfxLevel) end
+                    if saveSettings then pcall(saveSettings) end
                     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
                     if rRun ~= myRun or not rRunning or not alive then return end
                     rStatus("<font color=\"#6ef0a4\"><b>Setting RESET ✓</b></font>", Color3.fromRGB(110, 240, 164))
