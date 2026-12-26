@@ -5823,7 +5823,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         restoreBtn.Font = Enum.Font.GothamBold
         restoreBtn.TextSize = 11
         restoreBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
-        restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+        restoreBtn.Text = "Khôi phục & Đổi Server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
         restoreBtn.AutoButtonColor = true
         restoreBtn.Active = true
         restoreBtn.LayoutOrder = 3
@@ -5974,7 +5974,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end)
         end
 
-        local rInterval, rFailDelay = 8, 2
+        local rInterval, rFailDelay, rMaxAttempts = 8, 2, 3
         local rCallTimeout, rChooseTimeout = 3.0, 20
         local rDataFile = "rejoin_data.json"
         local rRestrictedBan, rLongBan, rShortBan = 86400, 1800, 120
@@ -6031,18 +6031,37 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return ok and v or nil
         end
 
+        local function rCountValidServers()
+            local seen = {}
+            local valid = 0
+            local maxAllowed = math.max(1, (tonumber(rPlayers.MaxPlayers) or 12) - 2)
+            for id, s in pairs(rServers) do
+                if id ~= game.JobId and not rIsBad(id) and s.count <= maxAllowed then
+                    seen[id] = true
+                    valid = valid + 1
+                end
+            end
+            for id, s in pairs(rWebServers) do
+                local lim = math.max(1, (s.maxPlayers or 12) - 2)
+                if id ~= game.JobId and not seen[id] and not rIsBad(id) and s.count <= lim then
+                    seen[id] = true
+                    valid = valid + 1
+                end
+            end
+            return valid
+        end
+
         local function rRender()
             pcall(function()
                 local p = rGetPing()
-                local nBrowser, nWeb = 0, 0
-                for _ in pairs(rServers) do nBrowser = nBrowser + 1 end
-                for _ in pairs(rWebServers) do nWeb = nWeb + 1 end
-                local totalKnown = math.max(nBrowser, nWeb)
-                local txt = rMessage .. "\nPing: " .. (p and (p .. " ms") or "?")
-                    .. " | Đã quét: " .. totalKnown .. " sv"
-                    .. (rCurrentRegion and (" | " .. rCurrentRegion) or "")
+                local curP = #rPlayers:GetPlayers()
+                local maxP = tonumber(rPlayers.MaxPlayers) or 0
+                local validCount = rCountValidServers()
+                local line1 = (rMessage ~= "" and rMessage) or "Sẵn sàng HOP"
+                local line2 = ("SV: %d/%d | Ping: %s"):format(curP, maxP, p and (p .. " ms") or "?")
+                local line3 = ("Đã quét: %d sv hợp lệ"):format(validCount)
                 if restoreStatus and restoreStatus.Parent then
-                    restoreStatus.Text = txt
+                    restoreStatus.Text = line1 .. "\n" .. line2 .. "\n" .. line3
                 end
             end)
         end
@@ -6232,16 +6251,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rHop(myRun, myTurn, ready)
-            if not rSame then
-                local methods = rPrepareSame()
-                if rRun ~= myRun or rTurn ~= myTurn then return end
-                rSame = methods
-            end
-            local method = table.remove(rSame, 1)
+            -- Skip rejoining the old server; go straight to the best different low-ping server
             local id, placeId, pickInfo = nil, nil, nil
-            if method then
-                id = game.JobId
-            elseif rFails < 5 then
+            if rFails < 5 then
                 pickInfo = rPickBestServer()
                 if not pickInfo and not rScanning then
                     rScanAll()
@@ -6253,23 +6265,27 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 placeId = rGetRootPlace()
             end
             if rRun ~= myRun or rTurn ~= myTurn then return end
-            rCurrent, rTarget = method, id
-            local name = rCurrentRegion
-            if id and id ~= game.JobId then
+            rCurrent, rTarget = nil, id
+            local name = nil
+            if id then
                 local s = rServers[id]
                 name = s and s.region or nil
             end
             rData.last = id and { id = id, region = name } or nil
             rSave()
+
+            -- Re-queue Auto Load BEFORE teleporting if user has Auto Load enabled (fixes rejoin not reloading script)
+            if State.autoLoad and queueAutoLoad then
+                pcall(queueAutoLoad, true)
+            end
+
             ready()
             local what
-            if method then
-                what = "vào lại server cũ"
-            elseif id then
-                local pTxt = pickInfo and (" • ~" .. tostring(pickInfo.ping) .. "ms • " .. tostring(pickInfo.count) .. " người") or ""
+            if id then
+                local pTxt = pickInfo and (" (~" .. tostring(pickInfo.ping) .. "ms • " .. tostring(pickInfo.count) .. " người)") or ""
                 what = "sang " .. (name or "server ping thấp") .. pTxt
             else
-                what = "về place chính (ngẫu nhiên)"
+                what = "sang place chính (ngẫu nhiên)"
             end
             rStatus("Lần " .. rTurn .. ": " .. what .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""), Color3.fromRGB(245, 186, 62))
             if not id then
@@ -6278,15 +6294,29 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 return
             end
             local browser = rGetBrowser()
-            if method == "direct" or not browser then
-                rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
-            else
+            if browser then
                 browser:InvokeServer("teleport", id)
+            else
+                rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
             end
         end
 
+        local function rStopAuto(reasonTxt, accentCol)
+            rRunning = false
+            rRun = rRun + 1
+            if restoreBtn and restoreBtn.Parent then
+                restoreBtn.Text = "Khôi phục & Đổi Server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+                restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                rbStroke.Color = Color3.fromRGB(118, 178, 255)
+            end
+            if rtStopBtn and rtStopBtn.Parent then rtStopBtn.Visible = false end
+            rStatus(reasonTxt, accentCol or Color3.fromRGB(240, 148, 72))
+        end
+
         local function rLoop(myRun)
+            local attempt = 0
             while rRun == myRun and alive do
+                attempt = attempt + 1
                 rTurn = rTurn + 1
                 local myTurn, done = rTurn, false
                 rStarted, rFlooded, rBusy, rFastFail, rTarget, rCurrent = false, false, false, false, nil, nil
@@ -6307,21 +6337,29 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     local failAt = nil
                     while rRun == myRun and alive do
                         local elapsed = tick() - begin
+                        if rFlooded then
+                            rStopAuto("Roblox đang giới hạn tốc độ (Flooded)\nĐã tự dừng để tránh chặn spam tele", Color3.fromRGB(240, 96, 96))
+                            return
+                        end
                         if rFastFail then
                             if not failAt then failAt = tick() end
-                            if tick() - failAt >= (rFlooded and 10 or rFailDelay) then break end
-                        elseif elapsed >= (rFlooded and 16 or rInterval) and (not rStarted or elapsed >= 25) then
+                            if tick() - failAt >= rFailDelay then break end
+                        elseif elapsed >= rInterval and (not rStarted or elapsed >= 20) then
                             break
                         end
                         task.wait(0.15)
                     end
                 end
                 if rRun ~= myRun or not alive then return end
-                if rFlooded or rBusy then
+                if rBusy then
                     if rCurrent then table.insert(rSame, 1, rCurrent) end
                 elseif done and rTarget ~= game.JobId then
                     rFails = rFails + 1
                     if rTarget then rBan(rTarget, rShortBan) end
+                end
+                if attempt >= rMaxAttempts then
+                    rStopAuto("Đã tự dừng sau " .. rMaxAttempts .. " lần thử để tránh spam tele\nBấm lại khi cần thử đợt mới", Color3.fromRGB(240, 148, 72))
+                    return
                 end
             end
         end
@@ -6346,7 +6384,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             elseif rTarget and result ~= Enum.TeleportResult.GameFull then
                 rBan(rTarget, rLongBan)
             end
-            rStatus("Lỗi: " .. rLastError .. "\nĐổi cách join sau " .. (rFlooded and 10 or rFailDelay) .. "s...", Color3.fromRGB(240, 96, 96))
+            if rFlooded then
+                rStatus("Lỗi Flooded — sẽ tự dừng để tránh spam tele", Color3.fromRGB(240, 96, 96))
+            else
+                rStatus("Lỗi: " .. rLastError .. "\nTự thử lại sau " .. rFailDelay .. "s...", Color3.fromRGB(240, 96, 96))
+            end
             pcall(function() rGs:ClearError() end)
         end))
 
@@ -6367,27 +6409,60 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rbStroke.Color = Color3.fromRGB(245, 196, 72)
                 rtStopBtn.Visible = true
 
-                -- Turn OFF system and restore Roblox rendering defaults
-                State.autoLoad = false
-                if LowGfx then LowGfx.teleportQueued = false end
-                if applyEnabled then pcall(applyEnabled, false) end
-                if setGraySky then pcall(setGraySky, false) end
-                if setAllBoost then pcall(setAllBoost, false) end
-                pcall(function()
-                    local rs = settings().Rendering
-                    rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
-                    rs.QualityLevel = Enum.QualityLevel.Automatic
-                    pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
-                    pcall(function() rs.EnableFRM = true end)
-                end)
-                pcall(function()
-                    UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
-                end)
-                if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+                local myRun = rRun
+                local wasAutoLoad = State.autoLoad
+                task.spawn(function()
+                    -- Step 1: Setting RESET... (countdown 1.5s) — turn OFF system & clear active tweaks without breaking Auto Load
+                    local t1 = 1.5
+                    while rRun == myRun and rRunning and alive and t1 > 0 do
+                        rStatus(("Setting RESET... %.1fs"):format(t1), Color3.fromRGB(245, 186, 62))
+                        task.wait(0.1)
+                        t1 = t1 - 0.1
+                    end
+                    if rRun ~= myRun or not rRunning or not alive then return end
+                    if applyEnabled then pcall(applyEnabled, false) end
+                    if setGraySky then pcall(setGraySky, false) end
+                    if setAllBoost then pcall(setAllBoost, false) end
+                    State.lowGfx = false
+                    State.plasticSkills = false
+                    State.autoLoad = wasAutoLoad
+                    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 
-                task.spawn(rLoop, rRun)
+                    -- Step 2: Đang chạy code đồ họa gốc Roblox... (countdown 1.5s)
+                    local t2 = 1.5
+                    while rRun == myRun and rRunning and alive and t2 > 0 do
+                        rStatus(("Đang chạy code đồ họa gốc Roblox... %.1fs"):format(t2), Color3.fromRGB(92, 162, 248))
+                        task.wait(0.1)
+                        t2 = t2 - 0.1
+                    end
+                    if rRun ~= myRun or not rRunning or not alive then return end
+                    pcall(function()
+                        local rs = settings().Rendering
+                        rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
+                        rs.QualityLevel = Enum.QualityLevel.Automatic
+                        pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
+                        pcall(function() rs.EnableFRM = true end)
+                    end)
+                    pcall(function()
+                        UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
+                    end)
+
+                    -- Step 3: Đang dịch chuyển ... (countdown 1.5s)
+                    if State.autoLoad and queueAutoLoad then
+                        pcall(queueAutoLoad, true)
+                    end
+                    local t3 = 1.5
+                    while rRun == myRun and rRunning and alive and t3 > 0 do
+                        rStatus(("Đang dịch chuyển ... %.1fs"):format(t3), Color3.fromRGB(76, 198, 118))
+                        task.wait(0.1)
+                        t3 = t3 - 0.1
+                    end
+                    if rRun ~= myRun or not rRunning or not alive then return end
+
+                    rLoop(myRun)
+                end)
             else
-                restoreBtn.Text = "Khôi phục & Đổi server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
+                restoreBtn.Text = "Khôi phục & Đổi Server (" .. (CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home") .. ")"
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
                 rbStroke.Color = Color3.fromRGB(118, 178, 255)
                 rtStopBtn.Visible = false
@@ -6435,9 +6510,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             local here = rServers[game.JobId]
             rCurrentRegion = rCurrentRegion or (here and here.region)
             if not rRunning then
-                local best = rPickBestServer()
-                local hint = best and (" • Ping thấp nhất: ~" .. tostring(best.ping) .. "ms") or ""
-                rStatus("Sẵn sàng" .. hint, Color3.fromRGB(76, 198, 118))
+                rStatus("Sẵn sàng HOP", Color3.fromRGB(76, 198, 118))
             end
         end)
 
@@ -6626,7 +6699,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     if LowGfx.restoreBtn then
         local rjKey = CONFIG.KEYS.Rejoin and CONFIG.KEYS.Rejoin.Name or "Home"
         local rjOn = LowGfx.isRestoreRunning and LowGfx.isRestoreRunning() or false
-        setTxt(LowGfx.restoreBtn, (rjOn and "Dừng đổi server" or "Khôi phục & Đổi server") .. " (" .. rjKey .. ")")
+        setTxt(LowGfx.restoreBtn, (rjOn and "Dừng đổi server" or "Khôi phục & Đổi Server") .. " (" .. rjKey .. ")")
     end
     if Overlay3D and Overlay3D.gui and Overlay3D.gui.Enabled then
         local nowT = os.clock()
