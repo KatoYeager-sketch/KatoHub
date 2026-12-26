@@ -5886,7 +5886,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rtFrame = Instance.new("Frame")
         rtFrame.AnchorPoint = Vector2.new(1, 0)
         rtFrame.Position = UDim2.new(1, -14, 0, 14)
-        rtFrame.Size = UDim2.fromOffset(276, 62)
+        rtFrame.Size = UDim2.fromOffset(290, 0)
+        rtFrame.AutomaticSize = Enum.AutomaticSize.Y
         rtFrame.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
         rtFrame.BackgroundTransparency = 0.14
         rtFrame.BorderSizePixel = 0
@@ -5928,7 +5929,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local rtBody = Instance.new("TextLabel")
         rtBody.BackgroundTransparency = 1
         rtBody.Position = UDim2.fromOffset(16, 25)
-        rtBody.Size = UDim2.new(1, -24, 0, 32)
+        rtBody.Size = UDim2.new(1, -24, 0, 0)
+        rtBody.AutomaticSize = Enum.AutomaticSize.Y
         rtBody.Font = Enum.Font.Gotham
         rtBody.TextSize = 10
         rtBody.TextColor3 = Color3.fromRGB(208, 220, 238)
@@ -5938,6 +5940,9 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rtBody.Active = false
         rtBody.Selectable = false
         rtBody.Parent = rtFrame
+        local rtPad = Instance.new("UIPadding")
+        rtPad.PaddingBottom = UDim.new(0, 8)
+        rtPad.Parent = rtFrame
         local rtStopBtn = Instance.new("TextButton")
         rtStopBtn.Name = "StopRejoinBtn"
         rtStopBtn.Size = UDim2.fromOffset(50, 20)
@@ -6250,10 +6255,16 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             return methods
         end
 
-        local function rHop(myRun, myTurn, ready)
-            -- Skip rejoining the old server; go straight to the best different low-ping server
+        local rMethodList = {
+            { id = "browser",  label = "ServerBrowser" },
+            { id = "instance", label = "PlaceInstance" },
+            { id = "teleport", label = "Teleport" },
+        }
+
+        local function rHop(myRun, myTurn, ready, methodIdx, subTry)
+            local mDef = rMethodList[methodIdx] or rMethodList[1]
             local id, placeId, pickInfo = nil, nil, nil
-            if rFails < 5 then
+            if mDef.id ~= "teleport" then
                 pickInfo = rPickBestServer()
                 if not pickInfo and not rScanning then
                     rScanAll()
@@ -6265,7 +6276,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 placeId = rGetRootPlace()
             end
             if rRun ~= myRun or rTurn ~= myTurn then return end
-            rCurrent, rTarget = nil, id
+            rCurrent, rTarget = mDef.id, id
             local name = nil
             if id then
                 local s = rServers[id]
@@ -6274,28 +6285,31 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             rData.last = id and { id = id, region = name } or nil
             rSave()
 
-            -- Re-queue Auto Load BEFORE teleporting if user has Auto Load enabled (fixes rejoin not reloading script)
+            -- Re-queue Auto Load BEFORE teleporting if user has Auto Load enabled
             if State.autoLoad and queueAutoLoad then
                 pcall(queueAutoLoad, true)
             end
 
             ready()
-            local what
-            if id then
-                local pTxt = pickInfo and (" (~" .. tostring(pickInfo.ping) .. "ms • " .. tostring(pickInfo.count) .. " người)") or ""
-                what = "sang " .. (name or "server ping thấp") .. pTxt
+            local detail
+            if mDef.id == "teleport" or not id then
+                detail = "sang place chính (ngẫu nhiên)"
             else
-                what = "sang place chính (ngẫu nhiên)"
+                local pTxt = pickInfo and (" (~" .. tostring(pickInfo.ping) .. "ms • " .. tostring(pickInfo.count) .. " người)") or ""
+                detail = "sang " .. (name or "server ping thấp") .. pTxt
             end
-            rStatus("Lần " .. rTurn .. ": " .. what .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""), Color3.fromRGB(245, 186, 62))
-            if not id then
-                rFails = 0
-                rTs:Teleport(placeId, rLp)
-                return
-            end
-            local browser = rGetBrowser()
-            if browser then
-                browser:InvokeServer("teleport", id)
+            local hdr = ("[%s %d/3] Lần %d: %s"):format(mDef.label, subTry, rTurn, detail)
+            rStatus(hdr .. (rLastError ~= "" and "\nLỗi trước: " .. rLastError or ""), Color3.fromRGB(245, 186, 62))
+
+            if mDef.id == "teleport" or not id then
+                rTs:Teleport(placeId or game.PlaceId, rLp)
+            elseif mDef.id == "browser" then
+                local browser = rGetBrowser()
+                if browser then
+                    browser:InvokeServer("teleport", id)
+                else
+                    rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
+                end
             else
                 rTs:TeleportToPlaceInstance(game.PlaceId, id, rLp)
             end
@@ -6314,14 +6328,16 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
 
         local function rLoop(myRun)
-            local attempt = 0
+            local methodIdx = 1
+            local subTry = 0
             while rRun == myRun and alive do
-                attempt = attempt + 1
+                subTry = subTry + 1
                 rTurn = rTurn + 1
                 local myTurn, done = rTurn, false
+                local curMethodIdx, curSubTry = methodIdx, subTry
                 rStarted, rFlooded, rBusy, rFastFail, rTarget, rCurrent = false, false, false, false, nil, nil
                 task.spawn(function()
-                    local ok, err = pcall(rHop, myRun, myTurn, function() done = true end)
+                    local ok, err = pcall(rHop, myRun, myTurn, function() done = true end, curMethodIdx, curSubTry)
                     if not ok then
                         rLastError = tostring(err)
                         rFastFail = true
@@ -6343,23 +6359,26 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         end
                         if rFastFail then
                             if not failAt then failAt = tick() end
-                            if tick() - failAt >= rFailDelay then break end
+                            local left = rFailDelay - (tick() - failAt)
+                            if left <= 0 then break end
+                            rStatus(("Lỗi: %s\nTự thử lại sau %.1fs..."):format(rLastError, math.max(0, left)), Color3.fromRGB(240, 96, 96))
+                            task.wait(0.1)
                         elseif elapsed >= rInterval and (not rStarted or elapsed >= 20) then
                             break
+                        else
+                            task.wait(0.15)
                         end
-                        task.wait(0.15)
                     end
                 end
                 if rRun ~= myRun or not alive then return end
-                if rBusy then
-                    if rCurrent then table.insert(rSame, 1, rCurrent) end
-                elseif done and rTarget ~= game.JobId then
+                if done and rTarget and rTarget ~= game.JobId and not rBusy then
                     rFails = rFails + 1
-                    if rTarget then rBan(rTarget, rShortBan) end
+                    rBan(rTarget, rShortBan)
                 end
-                if attempt >= rMaxAttempts then
-                    rStopAuto("Đã tự dừng sau " .. rMaxAttempts .. " lần thử để tránh spam tele\nBấm lại khi cần thử đợt mới", Color3.fromRGB(240, 148, 72))
-                    return
+                -- Rotate to the next teleport method after 3 attempts, looping continuously
+                if subTry >= rMaxAttempts then
+                    subTry = 0
+                    methodIdx = (methodIdx % #rMethodList) + 1
                 end
             end
         end
@@ -6412,52 +6431,53 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 local myRun = rRun
                 local wasAutoLoad = State.autoLoad
                 task.spawn(function()
-                    -- Step 1: Setting RESET... (countdown 1.5s) — turn OFF system & clear active tweaks without breaking Auto Load
-                    local t1 = 1.5
-                    while rRun == myRun and rRunning and alive and t1 > 0 do
-                        rStatus(("Setting RESET... %.1fs"):format(t1), Color3.fromRGB(245, 186, 62))
-                        task.wait(0.1)
-                        t1 = t1 - 0.1
-                    end
-                    if rRun ~= myRun or not rRunning or not alive then return end
+                    -- Step 1: Setting RESET... runs IMMEDIATELY (no wait), turns OFF system & clears active tweaks
                     if applyEnabled then pcall(applyEnabled, false) end
                     if setGraySky then pcall(setGraySky, false) end
                     if setAllBoost then pcall(setAllBoost, false) end
                     State.lowGfx = false
                     State.plasticSkills = false
+                    State.fullBright = false
+                    State.noFog = false
                     State.autoLoad = wasAutoLoad
                     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-
-                    -- Step 2: Đang chạy code đồ họa gốc Roblox... (countdown 1.5s)
-                    local t2 = 1.5
-                    while rRun == myRun and rRunning and alive and t2 > 0 do
-                        rStatus(("Đang chạy code đồ họa gốc Roblox... %.1fs"):format(t2), Color3.fromRGB(92, 162, 248))
-                        task.wait(0.1)
-                        t2 = t2 - 0.1
-                    end
                     if rRun ~= myRun or not rRunning or not alive then return end
+                    rStatus("Setting RESET... ✓", Color3.fromRGB(245, 186, 62))
+
+                    -- Step 2: Restore complete Roblox default graphics settings (1.5s countdown by 0.1s)
                     pcall(function()
                         local rs = settings().Rendering
                         rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
                         rs.QualityLevel = Enum.QualityLevel.Automatic
+                        pcall(function() rs.EditQualityLevel = Enum.QualityLevel.Automatic end)
                         pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
                         pcall(function() rs.EnableFRM = true end)
+                        pcall(function() rs.EagerBulkExecution = true end)
+                        pcall(function() rs.ReloadAssets = true end)
                     end)
                     pcall(function()
                         UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
                     end)
+                    local t2 = 1.5
+                    while rRun == myRun and rRunning and alive and t2 > 0 do
+                        rStatus(("Setting RESET... ✓\nNhập code đồ họa gốc Roblox... %.1fs"):format(math.max(0, t2)), Color3.fromRGB(92, 162, 248))
+                        task.wait(0.1)
+                        t2 = math.floor((t2 - 0.1) * 10 + 0.5) / 10
+                    end
+                    if rRun ~= myRun or not rRunning or not alive then return end
 
-                    -- Step 3: Đang dịch chuyển ... (countdown 1.5s)
+                    -- Step 3: Teleport countdown (2.0s by 0.1s), then immediately trigger hop loop
                     if State.autoLoad and queueAutoLoad then
                         pcall(queueAutoLoad, true)
                     end
-                    local t3 = 1.5
+                    local t3 = 2.0
                     while rRun == myRun and rRunning and alive and t3 > 0 do
-                        rStatus(("Đang dịch chuyển ... %.1fs"):format(t3), Color3.fromRGB(76, 198, 118))
+                        rStatus(("Setting RESET... ✓\nNhập code đồ họa gốc Roblox... ✓\nĐang dịch chuyển... %.1fs"):format(math.max(0, t3)), Color3.fromRGB(76, 198, 118))
                         task.wait(0.1)
-                        t3 = t3 - 0.1
+                        t3 = math.floor((t3 - 0.1) * 10 + 0.5) / 10
                     end
                     if rRun ~= myRun or not rRunning or not alive then return end
+                    rStatus("Setting RESET... ✓\nNhập code đồ họa gốc Roblox... ✓\nĐang dịch chuyển...", Color3.fromRGB(76, 198, 118))
 
                     rLoop(myRun)
                 end)
@@ -6496,7 +6516,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         rSave()
                     end
                 end
-                if not rScanning and tick() - rScannedAt >= 45 then
+                if not rScanning and tick() - rScannedAt >= 20 then
                     task.spawn(rScanAll)
                 end
                 rRender()
