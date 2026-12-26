@@ -144,7 +144,7 @@ local function makeModeSettings(modeName)
         envReflect = 0.45,
         dofFar = 0.08,
         sunRays = 1.00,
-        waterReflect = 0.70,
+        waterReflect = 0.58,
         cloudCover = 0.62,
         fogHaze = 1.00,
         starBoost = 1.00,
@@ -218,7 +218,12 @@ local State = {
     autoLoadGame = false,
     safeSky = false,
     autoTone = "Tự động",
-    uiScaleMain = 1,
+    uiScaleMain = 1.1,
+    dynamicTod = false,
+    rimDof = false,
+    smartWater = false,
+    exposureGuard = false,
+    moodPack = "",
     robloxGfxAuto = true,
     robloxGfxLevel = 5,
 }
@@ -1244,35 +1249,35 @@ local function applyAll(fromUserAction)
         end
         if (not combat and State.dlss5 and State.dlss5Material) or State.future or State.ultraFuture then put(terrain, "Decoration", true) end
         if not combat and f.reflect then
-            local wRef = ((sceneLevel == 3 and 0.92) or (sceneLevel == 2 and 0.80) or 0.65) * (1 + futureBoost * 0.08)
-            local wTrans = (sceneLevel == 3 and 0.86) or (sceneLevel == 2 and 0.78) or 0.70
-            local wWave = (sceneLevel == 3 and 0.22) or (sceneLevel == 2 and 0.17) or 0.12
-            local wSpeed = (sceneLevel == 3 and 14) or (sceneLevel == 2 and 11) or 9
+            local wRef = ((sceneLevel == 3 and 0.72) or (sceneLevel == 2 and 0.62) or 0.50) * (1 + futureBoost * 0.05)
+            local wTrans = (sceneLevel == 3 and 0.66) or (sceneLevel == 2 and 0.58) or 0.50
+            local wWave = (sceneLevel == 3 and 0.14) or (sceneLevel == 2 and 0.11) or 0.08
+            local wSpeed = (sceneLevel == 3 and 10) or (sceneLevel == 2 and 8) or 7
             if State.dlss5 and (State.dlss5Lighting or State.dlss5FullReflect) then
-                wRef = State.dlss5FullReflect and 0.78 or math.max(wRef, 0.68)
-                wTrans = 0.42
+                wRef = State.dlss5FullReflect and 0.64 or math.max(wRef, 0.56)
+                wTrans = 0.40
                 put(terrain, "WaterColor", Color3.fromRGB(44, 138, 178))
             end
             if State.sightsee then
-                wRef = 0.80
-                wTrans = 0.46
-                wWave = math.max(wWave, 0.20)
-                wSpeed = math.max(wSpeed, 12)
+                wRef = 0.64
+                wTrans = 0.42
+                wWave = math.max(wWave, 0.13)
+                wSpeed = math.max(wSpeed, 9)
                 put(terrain, "WaterColor", Color3.fromRGB(42, 134, 172))
             end
             if State.waterEnhance then
-                wRef = math.max(wRef, 0.72)
-                wTrans = math.min(wTrans, 0.38)
-                wWave = math.max(wWave, 0.14)
-                wSpeed = math.max(wSpeed, 11)
+                wRef = math.max(wRef, 0.58)
+                wTrans = math.min(wTrans, 0.36)
+                wWave = math.max(wWave, 0.10)
+                wSpeed = math.max(wSpeed, 8)
                 put(terrain, "WaterColor", Color3.fromRGB(38, 148, 196))
             end
             if sWaterRef then wRef = sWaterRef end
             if State.ultraFuture then
-                wRef = 1.0
-                wTrans = math.max(wTrans, 0.88)
-                wWave = math.max(wWave, 0.30)
-                wSpeed = math.max(wSpeed, 16)
+                wRef = 0.80
+                wTrans = math.max(wTrans, 0.68)
+                wWave = math.max(wWave, 0.18)
+                wSpeed = math.max(wSpeed, 12)
             end
             put(terrain, "WaterReflectance", math.clamp(wRef, 0, 1))
             put(terrain, "WaterTransparency", wTrans)
@@ -1281,10 +1286,10 @@ local function applyAll(fromUserAction)
             Fx.terrainModified = true
         elseif combat and State.waterEnhance then
             put(terrain, "WaterColor", Color3.fromRGB(38, 148, 196))
-            put(terrain, "WaterReflectance", 0.78)
-            put(terrain, "WaterTransparency", 0.36)
-            put(terrain, "WaterWaveSize", 0.16)
-            put(terrain, "WaterWaveSpeed", 12)
+            put(terrain, "WaterReflectance", 0.56)
+            put(terrain, "WaterTransparency", 0.34)
+            put(terrain, "WaterWaveSize", 0.10)
+            put(terrain, "WaterWaveSpeed", 8)
             Fx.terrainModified = true
         elseif Fx.terrainModified then
             Fx.terrainModified = false
@@ -3176,7 +3181,7 @@ local C = {
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 840, 592
+local MAIN_W, MAIN_H = 860, 616
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -3226,6 +3231,7 @@ track(gui.AncestryChanged:Connect(function(_, parent)
 end))
 
 local function destroy()
+    if VisualUp then pcall(VisualUp.cleanup) end
     if not alive and not ENV.Kato_Shader then return end
     alive = false
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
@@ -3276,7 +3282,7 @@ local function queueAutoLoad(force)
         local targetPlaceId = tonumber(game.PlaceId) or 0
         local payload
         local modeAll = State.autoLoadGame and "true" or "false"
-        payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;local ALL=%s;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(0.6);if E._KatoAutoLoadJob==game.JobId and E.Kato_Shader then return end;local H=game:GetService("HttpService");local allow=ALL or ((tonumber(game.PlaceId) or 0)==PID);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" then local okJ,d=pcall(function()return H:JSONDecode(raw)end);if okJ and type(d)=="table" then if d.autoLoadGame==true then allow=true elseif d.autoLoad==true and (tonumber(game.PlaceId) or 0)==PID then allow=true elseif d.autoLoadGame==false and d.autoLoad==false then allow=false end end end end end;if not allow then return end;if E.Kato_Shader then return end;E._KatoAutoLoadJob=game.JobId;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f then pcall(f) end end)'):format(baseCode, targetPlaceId, modeAll, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE)
+        payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;local ALL=%s;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(0.8);local J=tostring(game.JobId);if E._KatoAutoLoadJob==J and E.Kato_Shader then return end;local H=game:GetService("HttpService");local allow=ALL or ((tonumber(game.PlaceId) or 0)==PID);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" then local okJ,d=pcall(function()return H:JSONDecode(raw)end);if okJ and type(d)=="table" then if d.autoLoadGame==true then allow=true elseif d.autoLoad==true and (tonumber(game.PlaceId) or 0)==PID then allow=true elseif d.autoLoadGame==false and d.autoLoad==false then allow=false end end end end end;if not allow then return end;if E.Kato_Shader and E._KatoAutoLoadJob~=J then E.Kato_Shader=nil end;for _i=1,6 do if E._KatoAutoLoadJob==J and E.Kato_Shader then return end;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f and pcall(f) and E.Kato_Shader then E._KatoAutoLoadJob=J;return end;task.wait(1.6)end end)'):format(baseCode, targetPlaceId, modeAll, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE)
         local okQ = pcall(qot, payload)
         if okQ then teleportQueued = true end
     end
@@ -3285,8 +3291,7 @@ pcall(function()
     track(LocalPlayer.OnTeleport:Connect(function(state)
         if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
             if State.autoLoad or State.autoLoadGame then
-                if saveGraphicsSettings then pcall(saveGraphicsSettings) end
-                if not teleportQueued then queueAutoLoad(true) end
+                queueAutoLoad(true)
             end
         elseif state == Enum.TeleportState.Failed then
             teleportQueued = false
@@ -3916,6 +3921,11 @@ saveGraphicsSettings = function()
         autoLoadGame = State.autoLoadGame,
         autoTone = State.autoTone,
         uiScaleMain = State.uiScaleMain,
+        dynamicTod = State.dynamicTod,
+        rimDof = State.rimDof,
+        smartWater = State.smartWater,
+        exposureGuard = State.exposureGuard,
+        moodPack = State.moodPack,
         showSun = State.showSun ~= false,
         showMoon = State.showMoon ~= false,
         sharpBoost = State.sharpBoost == true,
@@ -3977,7 +3987,12 @@ local function loadGraphicsSettings()
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if type(data.autoLoadGame) == "boolean" then State.autoLoadGame = data.autoLoadGame end
     if type(data.autoTone) == "string" then State.autoTone = data.autoTone end
-    if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 1.4) end
+    if tonumber(data.uiScaleMain) then State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 2.0) end
+    if type(data.dynamicTod) == "boolean" then State.dynamicTod = data.dynamicTod end
+    if type(data.rimDof) == "boolean" then State.rimDof = data.rimDof end
+    if type(data.smartWater) == "boolean" then State.smartWater = data.smartWater end
+    if type(data.exposureGuard) == "boolean" then State.exposureGuard = data.exposureGuard end
+    if type(data.moodPack) == "string" then State.moodPack = data.moodPack end
     if type(data.showSun) == "boolean" then State.showSun = data.showSun end
     if type(data.showMoon) == "boolean" then State.showMoon = data.showMoon end
     if type(data.sharpBoost) == "boolean" then State.sharpBoost = data.sharpBoost end
@@ -4179,22 +4194,32 @@ task.spawn(function()
     while not P.LocalPlayer do task.wait(0.2) end
     task.wait(1.5)
     local E = (getgenv and getgenv()) or shared
-    if E.Kato_Shader then return end
+    local J = tostring(game.JobId)
+    if E.Kato_Shader and E._KatoAutoLoadJob == J then return end
     if type(isfile) == "function" and type(readfile) == "function" then
         local ok, ex = pcall(isfile, %q)
         if ok and ex then
             local okR, raw = pcall(readfile, %q)
-            if okR and type(raw) == "string" and raw:find('"autoLoadGame":false', 1, true) then
-                return
+            if okR and type(raw) == "string" then
+                local H = game:GetService("HttpService")
+                local okJ, d = pcall(function() return H:JSONDecode(raw) end)
+                if okJ and type(d) == "table" and d.autoLoadGame == false then
+                    return
+                end
             end
         end
     end
+    if E.Kato_Shader and E._KatoAutoLoadJob ~= J then E.Kato_Shader = nil end
     local code = %q
     E.Kato_Shader_AutoLoadCode = code
-    for i = 1, 5 do
+    for i = 1, 6 do
+        if E.Kato_Shader and E._KatoAutoLoadJob == J then return end
         local f = loadstring(code)
-        if f and pcall(f) then return end
-        task.wait(2)
+        if f and pcall(f) and E.Kato_Shader then
+            E._KatoAutoLoadJob = J
+            return
+        end
+        task.wait(1.8)
     end
 end)
 ]]):format(CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, baseCode)
@@ -4737,7 +4762,7 @@ local fit
 local function actReset()
     local cur = State.mode
     State[cur] = makeModeSettings(cur)
-    State.uiScaleMain = 1
+    State.uiScaleMain = 1.1
     if fit then pcall(fit) end
     State.lockVals = nil
     if cur == "Combat" then restoreTamed() end
@@ -5437,7 +5462,7 @@ local function applyAutoScanProfile(m, saveSnap)
     c.nightBoost = 0.12
     c.sharpness = 0.16
     s.sunRays = 0.14
-    s.waterReflect = 0.84
+    s.waterReflect = 0.64
     s.cloudCover = 0.50
     s.fogHaze = 0.18
     s.starBoost = 0.40
@@ -5497,7 +5522,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.01
         s.atmDensity = 0.06
         s.sunRays = 0.10
-        s.waterReflect = 0.78
+        s.waterReflect = 0.60
         s.cloudCover = 0.42
         s.fogHaze = 0.10
         s.starBoost = 0.36
@@ -5527,7 +5552,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.05
         s.atmDensity = 0.14
         s.sunRays = 0.18
-        s.waterReflect = 0.90
+        s.waterReflect = 0.70
         s.cloudCover = 0.56
         s.fogHaze = 0.22
         s.starBoost = 0.45
@@ -5559,7 +5584,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.04
         s.atmDensity = 0.12
         s.sunRays = 0.15
-        s.waterReflect = 0.86
+        s.waterReflect = 0.66
         s.cloudCover = 0.50
         s.fogHaze = 0.16
         s.starBoost = 0.42
@@ -5588,7 +5613,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.03
         s.atmDensity = 0.26
         s.sunRays = 0.06
-        s.waterReflect = 0.76
+        s.waterReflect = 0.58
         s.cloudCover = 0.78
         s.fogHaze = 0.48
         s.starBoost = 0.18
@@ -5616,7 +5641,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.05
         s.atmDensity = 0.18
         s.sunRays = 0.18
-        s.waterReflect = 0.88
+        s.waterReflect = 0.68
         s.cloudCover = 0.62
         s.fogHaze = 0.28
         s.starBoost = 0.42
@@ -5646,7 +5671,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.06
         s.atmDensity = 0.16
         s.sunRays = 0.12
-        s.waterReflect = 0.96
+        s.waterReflect = 0.74
         s.cloudCover = 0.46
         s.fogHaze = 0.22
         s.starBoost = 0.65
@@ -5676,7 +5701,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.04
         s.atmDensity = 0.06
         s.sunRays = 0.08
-        s.waterReflect = 0.84
+        s.waterReflect = 0.64
         s.cloudCover = 0.40
         s.fogHaze = 0.06
         s.starBoost = 0.25
@@ -5706,7 +5731,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.08
         s.atmDensity = 0.17
         s.sunRays = 0.22
-        s.waterReflect = 1.00
+        s.waterReflect = 0.60
         s.cloudCover = 0.48
         s.fogHaze = 0.22
         s.starBoost = 0.58
@@ -5736,7 +5761,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.07
         s.atmDensity = 0.20
         s.sunRays = 0.24
-        s.waterReflect = 0.84
+        s.waterReflect = 0.64
         s.cloudCover = 0.58
         s.fogHaze = 0.30
         s.starBoost = 0.52
@@ -5759,7 +5784,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.40
         s.atmDensity = 0.12
         s.sunRays = 0.14
-        s.waterReflect = 0.88
+        s.waterReflect = 0.68
         s.cloudCover = 0.56
         s.fogHaze = 0.18
     elseif bestKey == "desert_ruins" then
@@ -6037,7 +6062,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.shadowSoft = 0.40
         s.atmDensity = 0.10
         s.sunRays = 0.12
-        s.waterReflect = 0.80
+        s.waterReflect = 0.62
         s.cloudCover = 0.44
         s.fogHaze = 0.12
     elseif bestKey == "camping_sunset" then
@@ -6143,7 +6168,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.05
         s.atmDensity = 0.13
         s.sunRays = 0.16
-        s.waterReflect = 0.94
+        s.waterReflect = 0.72
         s.cloudCover = 0.44
         s.fogHaze = 0.16
         s.starBoost = 0.50
@@ -6171,7 +6196,7 @@ local function applyAutoScanProfile(m, saveSnap)
         s.dofFar = 0.06
         s.atmDensity = 0.15
         s.sunRays = 0.18
-        s.waterReflect = 0.90
+        s.waterReflect = 0.70
         s.cloudCover = 0.52
         s.fogHaze = 0.20
         s.starBoost = 0.48
@@ -6663,9 +6688,292 @@ local function actRevertAutoScan()
     if refreshUI then pcall(refreshUI) end
 end
 
-Fx.UI.cardInfo = makeCard(scroll, 6, 134)
+Fx.UI.cardInfo = makeCard(scroll, 7, 134)
 makeCardHeader(Fx.UI.cardInfo, "GAME & TÀI KHOẢN", C.gold)
 Fx.UI.lblInfo = makeRichLabel(Fx.UI.cardInfo, 14, 38, 386, 88, 13)
+
+
+local VisualUp = {
+    dofObj = nil,
+    origWater = nil,
+    origCC = nil,
+    origBloom = nil,
+    origAtm = nil,
+    origEnv = nil,
+    ccObj = nil,
+    bloomObj = nil,
+    atmObj = nil,
+    lastTod = 0,
+    lastWater = 0,
+    lastGuard = 0,
+    moods = {
+        Cinematic = {
+            bright = 2.0, exp = -0.10, amb = Color3.fromRGB(78, 86, 108), outAmb = Color3.fromRGB(115, 128, 152),
+            top = Color3.fromRGB(255, 224, 185), bot = Color3.fromRGB(48, 62, 92),
+            ccTint = Color3.fromRGB(255, 242, 226), ccContrast = 0.22, ccSat = 0.14, ccBright = -0.02,
+            bloomInt = 0.45, bloomSize = 24, bloomThr = 1.05,
+            atmDens = 0.28, atmHaze = 1.2, atmCol = Color3.fromRGB(185, 200, 225), atmDec = Color3.fromRGB(120, 100, 115),
+        },
+        AnimeCrisp = {
+            bright = 2.55, exp = 0.12, amb = Color3.fromRGB(118, 136, 168), outAmb = Color3.fromRGB(152, 178, 220),
+            top = Color3.fromRGB(215, 238, 255), bot = Color3.fromRGB(98, 128, 175),
+            ccTint = Color3.fromRGB(246, 252, 255), ccContrast = 0.18, ccSat = 0.30, ccBright = 0.04,
+            bloomInt = 0.38, bloomSize = 20, bloomThr = 1.15,
+            atmDens = 0.18, atmHaze = 0.55, atmCol = Color3.fromRGB(178, 220, 255), atmDec = Color3.fromRGB(130, 175, 235),
+        },
+        DarkFantasy = {
+            bright = 1.65, exp = -0.18, amb = Color3.fromRGB(58, 52, 86), outAmb = Color3.fromRGB(88, 76, 128),
+            top = Color3.fromRGB(175, 148, 255), bot = Color3.fromRGB(32, 28, 58),
+            ccTint = Color3.fromRGB(224, 212, 255), ccContrast = 0.28, ccSat = 0.18, ccBright = -0.04,
+            bloomInt = 0.55, bloomSize = 28, bloomThr = 0.95,
+            atmDens = 0.36, atmHaze = 1.8, atmCol = Color3.fromRGB(108, 92, 165), atmDec = Color3.fromRGB(58, 42, 95),
+        },
+        WarmSunset = {
+            bright = 2.25, exp = 0.06, amb = Color3.fromRGB(138, 92, 74), outAmb = Color3.fromRGB(198, 128, 86),
+            top = Color3.fromRGB(255, 182, 118), bot = Color3.fromRGB(122, 68, 86),
+            ccTint = Color3.fromRGB(255, 224, 188), ccContrast = 0.20, ccSat = 0.24, ccBright = 0.02,
+            bloomInt = 0.50, bloomSize = 26, bloomThr = 1.00,
+            atmDens = 0.30, atmHaze = 1.5, atmCol = Color3.fromRGB(255, 190, 138), atmDec = Color3.fromRGB(178, 92, 88),
+        },
+        CrystalClear = {
+            bright = 2.40, exp = 0.08, amb = Color3.fromRGB(128, 134, 146), outAmb = Color3.fromRGB(168, 178, 194),
+            top = Color3.fromRGB(250, 252, 255), bot = Color3.fromRGB(118, 132, 152),
+            ccTint = Color3.fromRGB(255, 255, 255), ccContrast = 0.16, ccSat = 0.12, ccBright = 0.03,
+            bloomInt = 0.26, bloomSize = 14, bloomThr = 1.35,
+            atmDens = 0.08, atmHaze = 0.20, atmCol = Color3.fromRGB(220, 236, 255), atmDec = Color3.fromRGB(180, 210, 240),
+        },
+    },
+    moodOrder = {
+        { id = "Cinematic",    label = "Cinematic" },
+        { id = "AnimeCrisp",   label = "Anime Crisp" },
+        { id = "DarkFantasy",  label = "Dark Fantasy" },
+        { id = "WarmSunset",   label = "Warm Sunset" },
+        { id = "CrystalClear", label = "Crystal Clear" },
+    },
+    moodBtns = {},
+}
+
+function VisualUp.ensureObj(name, className)
+    local cur = Lighting:FindFirstChild(name)
+    if cur and cur:IsA(className) then return cur end
+    local obj = Instance.new(className)
+    obj.Name = name
+    obj.Parent = Lighting
+    return obj
+end
+
+function VisualUp.destroyObj(name)
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        if ch.Name == name then pcall(function() ch:Destroy() end) end
+    end
+end
+
+function VisualUp.saveOrigEnv()
+    if VisualUp.origEnv then return end
+    VisualUp.origEnv = {
+        Brightness = Lighting.Brightness,
+        ExposureCompensation = Lighting.ExposureCompensation,
+        Ambient = Lighting.Ambient,
+        OutdoorAmbient = Lighting.OutdoorAmbient,
+        ColorShift_Top = Lighting.ColorShift_Top,
+        ColorShift_Bottom = Lighting.ColorShift_Bottom,
+    }
+end
+
+function VisualUp.restoreOrigEnv()
+    if not VisualUp.origEnv then return end
+    for k, v in pairs(VisualUp.origEnv) do
+        pcall(function() Lighting[k] = v end)
+    end
+    VisualUp.origEnv = nil
+end
+
+function VisualUp.applyMoodPack(id)
+    if id == "" or id == nil then
+        State.moodPack = ""
+        VisualUp.destroyObj("KatoShader_MoodCC")
+        VisualUp.destroyObj("KatoShader_MoodBloom")
+        VisualUp.destroyObj("KatoShader_MoodAtm")
+        VisualUp.restoreOrigEnv()
+        return
+    end
+    local m = VisualUp.moods[id]
+    if not m then return end
+    VisualUp.saveOrigEnv()
+    State.moodPack = id
+    pcall(function()
+        Lighting.Brightness = m.bright
+        Lighting.ExposureCompensation = m.exp
+        Lighting.Ambient = m.amb
+        Lighting.OutdoorAmbient = m.outAmb
+        Lighting.ColorShift_Top = m.top
+        Lighting.ColorShift_Bottom = m.bot
+    end)
+    pcall(function()
+        local cc = VisualUp.ensureObj("KatoShader_MoodCC", "ColorCorrectionEffect")
+        cc.Enabled = true
+        cc.TintColor = m.ccTint
+        cc.Contrast = m.ccContrast
+        cc.Saturation = m.ccSat
+        cc.Brightness = m.ccBright
+    end)
+    pcall(function()
+        local bl = VisualUp.ensureObj("KatoShader_MoodBloom", "BloomEffect")
+        bl.Enabled = true
+        bl.Intensity = m.bloomInt
+        bl.Size = m.bloomSize
+        bl.Threshold = m.bloomThr
+    end)
+    pcall(function()
+        local atm = VisualUp.ensureObj("KatoShader_MoodAtm", "Atmosphere")
+        atm.Density = m.atmDens
+        atm.Haze = m.atmHaze
+        atm.Color = m.atmCol
+        atm.Decay = m.atmDec
+        atm.Glare = 0.22
+    end)
+end
+
+function VisualUp.applyRimDof(on)
+    if not on then
+        VisualUp.destroyObj("KatoShader_RimDof")
+        VisualUp.destroyObj("KatoShader_RimAtm")
+        return
+    end
+    pcall(function()
+        local dof = VisualUp.ensureObj("KatoShader_RimDof", "DepthOfFieldEffect")
+        dof.Enabled = true
+        dof.NearIntensity = 0
+        dof.FocusDistance = 65
+        dof.InFocusRadius = 90
+        dof.FarIntensity = 0.30
+    end)
+    pcall(function()
+        local atm = VisualUp.ensureObj("KatoShader_RimAtm", "Atmosphere")
+        atm.Density = 0.26
+        atm.Haze = 1.0
+        atm.Glare = 0.28
+        atm.Color = Color3.fromRGB(195, 215, 245)
+        atm.Decay = Color3.fromRGB(130, 150, 195)
+    end)
+end
+
+function VisualUp.applyDynamicTod()
+    if not State.dynamicTod then
+        VisualUp.destroyObj("KatoShader_TodCC")
+        return
+    end
+    local ct = Lighting.ClockTime or 12
+    local tint, sat, con, top, outA
+    if ct >= 5 and ct < 8 then
+        -- Bình minh ấm cam hồng
+        tint = Color3.fromRGB(255, 228, 204); sat = 0.18; con = 0.14
+        top = Color3.fromRGB(255, 198, 150); outA = Color3.fromRGB(168, 134, 128)
+    elseif ct >= 8 and ct < 16.5 then
+        -- Trưa trong xanh tươi sáng
+        tint = Color3.fromRGB(246, 252, 255); sat = 0.20; con = 0.16
+        top = Color3.fromRGB(235, 246, 255); outA = Color3.fromRGB(148, 168, 198)
+    elseif ct >= 16.5 and ct < 19.5 then
+        -- Hoàng hôn rực rỡ tím vàng
+        tint = Color3.fromRGB(255, 214, 178); sat = 0.24; con = 0.20
+        top = Color3.fromRGB(255, 162, 108); outA = Color3.fromRGB(185, 118, 108)
+    else
+        -- Đêm xanh sâu dịu mắt (không tối đen)
+        tint = Color3.fromRGB(205, 220, 255); sat = 0.10; con = 0.18
+        top = Color3.fromRGB(120, 148, 220); outA = Color3.fromRGB(78, 96, 142)
+    end
+    pcall(function()
+        local cc = VisualUp.ensureObj("KatoShader_TodCC", "ColorCorrectionEffect")
+        cc.Enabled = true
+        cc.TintColor = tint
+        cc.Saturation = sat
+        cc.Contrast = con
+        Lighting.ColorShift_Top = top
+        Lighting.OutdoorAmbient = outA
+    end)
+end
+
+function VisualUp.applySmartWater(on)
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if not terrain then return end
+    if not on then
+        if VisualUp.origWater then
+            for p, v in pairs(VisualUp.origWater) do
+                pcall(function() terrain[p] = v end)
+            end
+            VisualUp.origWater = nil
+        end
+        return
+    end
+    if not VisualUp.origWater then
+        VisualUp.origWater = {
+            WaterColor = terrain.WaterColor,
+            WaterReflectance = terrain.WaterReflectance,
+            WaterTransparency = terrain.WaterTransparency,
+            WaterWaveSize = terrain.WaterWaveSize,
+            WaterWaveSpeed = terrain.WaterWaveSpeed,
+        }
+    end
+    local oa = Lighting.OutdoorAmbient or Color3.fromRGB(80, 140, 190)
+    local cam = workspace.CurrentCamera
+    local under = cam and (cam.CFrame.Position.Y < -2)
+    pcall(function()
+        terrain.WaterColor = Color3.new(
+            math.clamp(oa.R * 0.45 + 0.08, 0.08, 0.42),
+            math.clamp(oa.G * 0.55 + 0.22, 0.24, 0.68),
+            math.clamp(oa.B * 0.65 + 0.30, 0.36, 0.85)
+        )
+        terrain.WaterReflectance = under and 0.15 or 0.45
+        terrain.WaterTransparency = under and 0.65 or 0.35
+        terrain.WaterWaveSize = under and 0.02 or 0.09
+        terrain.WaterWaveSpeed = under and 4 or 8
+    end)
+end
+
+function VisualUp.applyExposureGuard()
+    if not State.exposureGuard then return end
+    pcall(function()
+        if Lighting.ExposureCompensation > 0.32 then
+            Lighting.ExposureCompensation = Lighting.ExposureCompensation * 0.82
+        end
+        if Lighting.Brightness > 3.2 then
+            Lighting.Brightness = 3.2
+        end
+        for _, ch in ipairs(Lighting:GetChildren()) do
+            if ch:IsA("BloomEffect") and ch.Enabled and ch.Intensity > 0.55 then
+                ch.Intensity = 0.55
+            end
+        end
+    end)
+end
+
+function VisualUp.step()
+    if not State.enabled then return end
+    local now = os.clock()
+    if State.dynamicTod and (now - VisualUp.lastTod >= 0.8) then
+        VisualUp.lastTod = now
+        VisualUp.applyDynamicTod()
+    end
+    if State.smartWater and (now - VisualUp.lastWater >= 1.0) then
+        VisualUp.lastWater = now
+        VisualUp.applySmartWater(true)
+    end
+    if State.exposureGuard and (now - VisualUp.lastGuard >= 0.4) then
+        VisualUp.lastGuard = now
+        VisualUp.applyExposureGuard()
+    end
+end
+
+function VisualUp.cleanup()
+    VisualUp.destroyObj("KatoShader_RimDof")
+    VisualUp.destroyObj("KatoShader_RimAtm")
+    VisualUp.destroyObj("KatoShader_TodCC")
+    VisualUp.destroyObj("KatoShader_MoodCC")
+    VisualUp.destroyObj("KatoShader_MoodBloom")
+    VisualUp.destroyObj("KatoShader_MoodAtm")
+    VisualUp.applySmartWater(false)
+    VisualUp.restoreOrigEnv()
+end
 
 Fx.UI.cardCtrl = makeCard(scroll, 1, 286)
 makeCardHeader(Fx.UI.cardCtrl, "ĐIỀU KHIỂN NHANH", C.onStroke)
@@ -6692,6 +7000,58 @@ Fx.UI.btnHideCtrl = makeActionButton(Fx.UI.cardCtrl, "Ẩn bảng (" .. CONFIG.K
 Fx.UI.btnAutoLoad = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Server", 10, 210, 192, 32, actAutoLoad, 11)
 Fx.UI.btnAutoLoadGame = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Game", 212, 210, 192, 32, Fx.UI.actAutoLoadGame, 11)
 Fx.UI.btnSafeSky = makeSwitchRow(Fx.UI.cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
+
+Fx.UI.cardVisualUp = makeCard(scroll, 2, 224)
+makeCardHeader(Fx.UI.cardVisualUp, "NÂNG CẤP ĐỒ HỌA PRO • 5 CHẾ ĐỘ", C.gold)
+Fx.UI.btnDynTod = makeSwitchRow(Fx.UI.cardVisualUp, "Ánh sáng giờ động", 10, 38, 192, 34, function()
+    State.dynamicTod = not State.dynamicTod
+    VisualUp.applyDynamicTod()
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnRimDof = makeSwitchRow(Fx.UI.cardVisualUp, "Khí quyển & DoF nhẹ", 212, 38, 192, 34, function()
+    State.rimDof = not State.rimDof
+    VisualUp.applyRimDof(State.rimDof)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnSmartWater = makeSwitchRow(Fx.UI.cardVisualUp, "Nước thông minh", 10, 78, 192, 34, function()
+    State.smartWater = not State.smartWater
+    VisualUp.applySmartWater(State.smartWater)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnExpGuard = makeSwitchRow(Fx.UI.cardVisualUp, "Chống chói skill", 212, 78, 192, 34, function()
+    State.exposureGuard = not State.exposureGuard
+    if State.exposureGuard then VisualUp.applyExposureGuard() end
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 118),
+    Size = UDim2.fromOffset(390, 18),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 11,
+    TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "MOOD PACKS NHANH (BẤM LẠI ĐỂ TẮT)",
+}, Fx.UI.cardVisualUp)
+for idx, mp in ipairs(VisualUp.moodOrder) do
+    local id = mp.id
+    local x, y, w
+    if idx <= 3 then
+        x = 10 + (idx - 1) * 134
+        y = 140
+        w = 126
+    else
+        x = 10 + (idx - 4) * 202
+        y = 180
+        w = 192
+    end
+    VisualUp.moodBtns[id] = makeActionButton(Fx.UI.cardVisualUp, mp.label, x, y, w, 34, C.btn, function()
+        local nextId = (State.moodPack == id) and "" or id
+        VisualUp.applyMoodPack(nextId)
+        if refreshUI then pcall(refreshUI) end
+    end, 12)
+end
+
 
 Fx.UI.combatStepDefs = {
     { field = "bright", name = "Độ sáng Combat", step = 0.05, lo = -2, hi = 2, dec = 2, fmt = "%+.2f" },
@@ -6725,7 +7085,7 @@ Fx.UI.sceneryStepDefs = {
 }
 
 do
-    local cardDlss5 = makeCard(scroll, 4, 444)
+    local cardDlss5 = makeCard(scroll, 5, 444)
     Fx.cardDlss5Ref = cardDlss5
     makeCardHeader(cardDlss5, "CÂN MÀU & ÁNH SÁNG TỰ ĐỘNG", Color3.fromRGB(96, 165, 250))
 
@@ -6791,7 +7151,7 @@ do
 end
 
 Fx.UI = Fx.UI or {}
-Fx.UI.cardAdjust = makeCard(scroll, 5, 520)
+Fx.UI.cardAdjust = makeCard(scroll, 6, 520)
 makeCardHeader(Fx.UI.cardAdjust, "TINH CHỈNH THÔNG SỐ  (★ = MỤC MỚI RIÊNG)", Color3.fromRGB(125, 211, 252))
 
 -- Mode status bar right inside Tinh chỉnh: displays active mode + inline Scenery 1/2/3 or quick Combat switch!
@@ -6812,9 +7172,9 @@ for idx, def in ipairs(Fx.UI.sceneryStepDefs) do
     buildNumberRow(Fx.UI.cardAdjust, "Scenery", def, 80 + (idx - 1) * 38)
 end
 
-Fx.UI.cardFx = makeCard(scroll, 3, 700)
+Fx.UI.cardFx = makeCard(scroll, 4, 700)
 
-Fx.UI.cardAutoScan = makeCard(scroll, 2, 188)
+Fx.UI.cardAutoScan = makeCard(scroll, 3, 188)
 do
     local s = Fx.UI.cardAutoScan:FindFirstChildOfClass("UIStroke")
     if s then s.Color = C.selStroke; s.Transparency = 0.55 end
@@ -7166,13 +7526,11 @@ Fx.UI.btnWater3D = makeSwitchRow(Fx.UI.cardFx, "Nước biển trong xanh", 212,
 end, 11)
 Fx.UI.btnShowSun = makeSwitchRow(Fx.UI.cardFx, "Hiện mặt trời", 10, 580, 192, 32, function()
     State.showSun = (State.showSun == false)
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
 Fx.UI.btnShowMoon = makeSwitchRow(Fx.UI.cardFx, "Hiện mặt trăng", 212, 580, 192, 32, function()
     State.showMoon = (State.showMoon == false)
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
@@ -7180,13 +7538,11 @@ Fx.UI.btnFxAutumn = makeSwitchRow(Fx.UI.cardFx, "Thu vàng ấm", 10, 618, 192, 
 Fx.UI.btnFxOcean = makeSwitchRow(Fx.UI.cardFx, "Xanh mát biển", 212, 618, 192, 32, function() Fx.UI.actSharedFx("fxOceanBlue") end, 11)
 Fx.UI.btnSharpBoost = makeSwitchRow(Fx.UI.cardFx, "Làm nét cảnh xa", 10, 656, 192, 32, function()
     State.sharpBoost = not State.sharpBoost
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
 Fx.UI.btnNightBright = makeSwitchRow(Fx.UI.cardFx, "Tăng sáng ban đêm", 212, 656, 192, 32, function()
     State.nightBright = not State.nightBright
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
 end, 11)
@@ -7295,9 +7651,8 @@ new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(1
 Fx.UI.mainSizeLbl = nil
 
 Fx.UI.adjustShaderScale = function(delta)
-    State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 1.4)
+    State.uiScaleMain = math.clamp(math.floor((State.uiScaleMain + delta) * 100 + 0.5) / 100, 0.5, 2.0)
     if fit then pcall(fit) end
-    if saveGraphicsSettings then pcall(saveGraphicsSettings) end
     if refreshUI then pcall(refreshUI) end
 end
 new("TextLabel", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(66, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Tỷ lệ:" }, Fx.UI.cardUiSize)
@@ -7592,7 +7947,7 @@ Fx.UI.pasteCfgBox = new("TextBox", { Position = UDim2.fromOffset(10, 122), Size 
 new("UICorner", { CornerRadius = UDim.new(0, 5) }, Fx.UI.pasteCfgBox)
 Fx.UI.quickStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 145), Size = UDim2.fromOffset(190, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "Sẵn sàng" }, Fx.UI.cardQuickTools)
 
-Fx.UI.cardNotes = makeCard(scroll, 7, 0)
+Fx.UI.cardNotes = makeCard(scroll, 8, 0)
 Fx.cardNotesRef = Fx.UI.cardNotes
 Fx.UI.cardNotes.Visible = false
 Fx.UI.cardNotes.AutomaticSize = Enum.AutomaticSize.Y
@@ -7819,7 +8174,7 @@ fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
     local baseMain = math.clamp(math.min((screen.X - 24) / MAIN_W, (screen.Y - 24) / MAIN_H), 0.42, 1)
-    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
+    mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1.1), 0.3, 2.0)
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
     place(Fx.UI.mini, Fx.UI.mini.Position.X.Offset, Fx.UI.mini.Position.Y.Offset)
 end
@@ -8110,7 +8465,8 @@ refreshStats = function()
 end
 refreshUI = function()
     if not alive then return end
-    pcall(refreshStats)
+    if VisualUp then pcall(VisualUp.step) end
+            pcall(refreshStats)
     if State.hidden then return end
     local combat = State.mode == "Combat"
     local savedFlash = tick() < State.saveStatusUntil
@@ -8329,7 +8685,16 @@ refreshUI = function()
     Fx.UI.btnGfxMode.Text = "Graphics Mode: " .. (State.robloxGfxAuto and "Automatic" or "Manual")
     Fx.UI.btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
     Fx.UI.gfxLevelLbl.Text = State.robloxGfxAuto and "Auto" or (tostring(State.robloxGfxLevel) .. " / 10")
-    if Fx.UI.mainSizeLbl then Fx.UI.mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1) * 100 + 0.5)) end
+    if Fx.UI.mainSizeLbl then Fx.UI.mainSizeLbl.Text = ("%d%%"):format(math.floor((State.uiScaleMain or 1.1) * 100 + 0.5)) end
+    if Fx.UI.btnDynTod then setSwitchVisual(Fx.UI.btnDynTod, State.dynamicTod, C.onSolid) end
+    if Fx.UI.btnRimDof then setSwitchVisual(Fx.UI.btnRimDof, State.rimDof, C.onSolid) end
+    if Fx.UI.btnSmartWater then setSwitchVisual(Fx.UI.btnSmartWater, State.smartWater, C.onSolid) end
+    if Fx.UI.btnExpGuard then setSwitchVisual(Fx.UI.btnExpGuard, State.exposureGuard, C.onSolid) end
+    if VisualUp and VisualUp.moodBtns then
+        for id, b in pairs(VisualUp.moodBtns) do
+            b.BackgroundColor3 = (State.moodPack == id) and C.sel or C.btn
+        end
+    end
     -- Sync action button border accents (switches are styled by setSwitchVisual)
     local accentButtons = {
         Fx.UI.btnPower, Fx.UI.btnMode, Fx.UI.btnReset, Fx.UI.btnSaveGfx, Fx.UI.btnAutoScanRun, Fx.UI.btnAutoScanRevert,
@@ -8386,9 +8751,18 @@ startMainLoop = function()
 end
 startMainLoop()
 ENV.Kato_Shader = { Destroy = destroy, State = State }
+ENV._KatoAutoLoadJob = tostring(game.JobId)
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
 if fit then pcall(fit) end
+task.delay(0.35, function() if alive and fit then pcall(fit) end end)
+if VisualUp then
+    if State.dynamicTod then pcall(VisualUp.applyDynamicTod) end
+    if State.rimDof then pcall(VisualUp.applyRimDof, true) end
+    if State.smartWater then pcall(VisualUp.applySmartWater, true) end
+    if State.exposureGuard then pcall(VisualUp.applyExposureGuard) end
+    if State.moodPack and #State.moodPack > 0 then pcall(VisualUp.applyMoodPack, State.moodPack) end
+end
 if Fx.UI and Fx.UI.loadPlaceProfile then pcall(Fx.UI.loadPlaceProfile) end
 if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
 if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
