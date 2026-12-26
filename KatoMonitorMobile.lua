@@ -5586,6 +5586,282 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         scanLine = "Khuyến khích: " .. col(LowGfx.GRAY, "Chưa quét")
     end
 
+    if not LowGfx.noticeCard and info and info.Parent then
+        if not info.Parent:FindFirstChildOfClass("UIListLayout") then
+            local lay = Instance.new("UIListLayout")
+            lay.SortOrder = Enum.SortOrder.LayoutOrder
+            lay.Padding = UDim.new(0, 6)
+            lay.Parent = info.Parent
+            info.LayoutOrder = 1
+        end
+        local restoreCode = table.concat({
+            "local rs = settings().Rendering",
+            "rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased",
+            "rs.QualityLevel = Enum.QualityLevel.Automatic",
+            "UserSettings():GetService(\"UserGameSettings\").SavedQualityLevel = Enum.SavedQualitySetting.Automatic",
+        }, "\n")
+
+        local card = Instance.new("Frame")
+        card.Name = "SpecialNoticeCard"
+        card.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
+        card.BorderSizePixel = 0
+        card.Size = UDim2.new(1, -8, 0, 0)
+        card.AutomaticSize = Enum.AutomaticSize.Y
+        card.LayoutOrder = 2
+        local cCorner = Instance.new("UICorner")
+        cCorner.CornerRadius = UDim.new(0, 8)
+        cCorner.Parent = card
+        local cStroke = Instance.new("UIStroke")
+        cStroke.Color = Color3.fromRGB(245, 180, 60)
+        cStroke.Thickness = 1
+        cStroke.Transparency = 0.35
+        cStroke.Parent = card
+        local cPad = Instance.new("UIPadding")
+        cPad.PaddingTop = UDim.new(0, 8)
+        cPad.PaddingBottom = UDim.new(0, 8)
+        cPad.PaddingLeft = UDim.new(0, 8)
+        cPad.PaddingRight = UDim.new(0, 8)
+        cPad.Parent = card
+        local cLay = Instance.new("UIListLayout")
+        cLay.SortOrder = Enum.SortOrder.LayoutOrder
+        cLay.Padding = UDim.new(0, 6)
+        cLay.Parent = card
+
+        -- Header row: warning triangle with "!" + "Lưu Ý:"
+        local hdr = Instance.new("Frame")
+        hdr.Name = "WarnHeader"
+        hdr.BackgroundTransparency = 1
+        hdr.Size = UDim2.new(1, 0, 0, 20)
+        hdr.LayoutOrder = 1
+        hdr.Parent = card
+
+        local triWrap = Instance.new("Frame")
+        triWrap.Name = "WarnIcon"
+        triWrap.BackgroundTransparency = 1
+        triWrap.Size = UDim2.fromOffset(20, 18)
+        triWrap.Position = UDim2.fromOffset(0, 1)
+        triWrap.Parent = hdr
+
+        local tri = Instance.new("TextLabel")
+        tri.BackgroundTransparency = 1
+        tri.Size = UDim2.fromScale(1, 1)
+        tri.Font = Enum.Font.GothamBlack
+        tri.TextSize = 19
+        tri.TextColor3 = Color3.fromRGB(255, 196, 54)
+        tri.Text = "▲"
+        tri.TextXAlignment = Enum.TextXAlignment.Center
+        tri.TextYAlignment = Enum.TextYAlignment.Center
+        tri.Parent = triWrap
+
+        local excl = Instance.new("TextLabel")
+        excl.BackgroundTransparency = 1
+        excl.Size = UDim2.fromScale(1, 1)
+        excl.Position = UDim2.fromOffset(0, 2)
+        excl.Font = Enum.Font.GothamBlack
+        excl.TextSize = 10
+        excl.TextColor3 = Color3.fromRGB(22, 18, 10)
+        excl.Text = "!"
+        excl.TextXAlignment = Enum.TextXAlignment.Center
+        excl.TextYAlignment = Enum.TextYAlignment.Center
+        excl.Parent = triWrap
+
+        local hdrTxt = Instance.new("TextLabel")
+        hdrTxt.BackgroundTransparency = 1
+        hdrTxt.Position = UDim2.fromOffset(24, 0)
+        hdrTxt.Size = UDim2.new(1, -24, 1, 0)
+        hdrTxt.Font = Enum.Font.GothamBold
+        hdrTxt.TextSize = 12
+        hdrTxt.TextColor3 = Color3.fromRGB(255, 206, 84)
+        hdrTxt.TextXAlignment = Enum.TextXAlignment.Left
+        hdrTxt.TextYAlignment = Enum.TextYAlignment.Center
+        hdrTxt.Text = "Lưu Ý:"
+        hdrTxt.Parent = hdr
+
+        -- Notice description
+        local desc = Instance.new("TextLabel")
+        desc.BackgroundTransparency = 1
+        desc.Size = UDim2.new(1, 0, 0, 0)
+        desc.AutomaticSize = Enum.AutomaticSize.Y
+        desc.Font = info.Font
+        desc.TextSize = math.max(10, info.TextSize)
+        desc.TextColor3 = Color3.fromRGB(235, 232, 224)
+        desc.TextXAlignment = Enum.TextXAlignment.Left
+        desc.TextYAlignment = Enum.TextYAlignment.Top
+        desc.TextWrapped = true
+        desc.RichText = true
+        desc.LayoutOrder = 2
+        desc.Text = "Nếu bạn vô tình làm lỗi đồ họa của map đây là đoạn " .. col(LowGfx.YELLOW, "EXECUTOR") .. " gỡ ép " .. col(LowGfx.YELLOW, "ĐỒ HỌA") .. " của " .. col(LowGfx.YELLOW, "SCRIPT") .. " ép vào map trả lại " .. col(LowGfx.GREEN, "ĐỒ HỌA gốc") .. " của Roblox (yêu cầu bấm " .. col("#ff6b6b", "OFF HỆ THỐNG") .. " của SCRIPT để tránh bị lỗi):"
+        desc.Parent = card
+
+        -- Framed script box
+        local codeBox = Instance.new("Frame")
+        codeBox.Name = "RestoreCodeBox"
+        codeBox.BackgroundColor3 = Color3.fromRGB(13, 15, 22)
+        codeBox.BorderSizePixel = 0
+        codeBox.Size = UDim2.new(1, 0, 0, 0)
+        codeBox.AutomaticSize = Enum.AutomaticSize.Y
+        codeBox.LayoutOrder = 3
+        local cbCorner = Instance.new("UICorner")
+        cbCorner.CornerRadius = UDim.new(0, 6)
+        cbCorner.Parent = codeBox
+        local cbStroke = Instance.new("UIStroke")
+        cbStroke.Color = Color3.fromRGB(78, 108, 158)
+        cbStroke.Thickness = 1
+        cbStroke.Transparency = 0.25
+        cbStroke.Parent = codeBox
+        local cbPad = Instance.new("UIPadding")
+        cbPad.PaddingTop = UDim.new(0, 6)
+        cbPad.PaddingBottom = UDim.new(0, 6)
+        cbPad.PaddingLeft = UDim.new(0, 7)
+        cbPad.PaddingRight = UDim.new(0, 7)
+        cbPad.Parent = codeBox
+        local codeLbl = Instance.new("TextBox")
+        codeLbl.BackgroundTransparency = 1
+        codeLbl.Size = UDim2.new(1, 0, 0, 0)
+        codeLbl.AutomaticSize = Enum.AutomaticSize.Y
+        codeLbl.Font = Enum.Font.Code
+        codeLbl.TextSize = 10
+        codeLbl.TextColor3 = Color3.fromRGB(186, 226, 255)
+        codeLbl.TextXAlignment = Enum.TextXAlignment.Left
+        codeLbl.TextYAlignment = Enum.TextYAlignment.Top
+        codeLbl.TextWrapped = true
+        codeLbl.MultiLine = true
+        codeLbl.TextEditable = false
+        codeLbl.ClearTextOnFocus = false
+        codeLbl.Active = true
+        codeLbl.Selectable = true
+        codeLbl.Text = restoreCode
+        codeLbl.Parent = codeBox
+        codeBox.Parent = card
+
+        -- Framed 1-click Copy button (copies ONLY restoreCode)
+        local copyBtn = Instance.new("TextButton")
+        copyBtn.Name = "CopyRestoreScriptBtn"
+        copyBtn.BackgroundColor3 = Color3.fromRGB(36, 54, 84)
+        copyBtn.BorderSizePixel = 0
+        copyBtn.Size = UDim2.new(1, 0, 0, 28)
+        copyBtn.Font = Enum.Font.GothamBold
+        copyBtn.TextSize = 11
+        copyBtn.TextColor3 = Color3.fromRGB(232, 244, 255)
+        copyBtn.Text = "Copy đoạn script khôi phục"
+        copyBtn.AutoButtonColor = true
+        copyBtn.LayoutOrder = 4
+        local cpCorner = Instance.new("UICorner")
+        cpCorner.CornerRadius = UDim.new(0, 6)
+        cpCorner.Parent = copyBtn
+        local cpStroke = Instance.new("UIStroke")
+        cpStroke.Color = Color3.fromRGB(108, 162, 245)
+        cpStroke.Thickness = 1
+        cpStroke.Transparency = 0.2
+        cpStroke.Parent = copyBtn
+        copyBtn.Parent = card
+
+        local function tryCopyClipboard(txt)
+            local function callFn(fn)
+                if type(fn) == "function" then
+                    local ok = pcall(fn, txt)
+                    if ok then return true end
+                end
+                return false
+            end
+            local envTbl = (type(getgenv) == "function" and getgenv()) or ENV or _G
+            if callFn(setclipboard) then return true end
+            if callFn(toclipboard) then return true end
+            if callFn(set_clipboard) then return true end
+            if callFn(setrbxclipboard) then return true end
+            if callFn(copyToClipboard) then return true end
+            if callFn(write_clipboard) then return true end
+            if type(envTbl) == "table" then
+                if callFn(envTbl.setclipboard) then return true end
+                if callFn(envTbl.toclipboard) then return true end
+                if callFn(envTbl.set_clipboard) then return true end
+                if callFn(envTbl.setrbxclipboard) then return true end
+                if callFn(envTbl.copyToClipboard) then return true end
+                if callFn(envTbl.write_clipboard) then return true end
+                if type(envTbl.Clipboard) == "table" and callFn(envTbl.Clipboard.set) then return true end
+                if type(envTbl.clipboard) == "table" and callFn(envTbl.clipboard.set) then return true end
+                if type(envTbl.syn) == "table" and callFn(envTbl.syn.write_clipboard) then return true end
+            end
+            if type(Clipboard) == "table" and callFn(Clipboard.set) then return true end
+            if type(clipboard) == "table" and callFn(clipboard.set) then return true end
+            if type(syn) == "table" and callFn(syn.write_clipboard) then return true end
+            return false
+        end
+
+        copyBtn.Active = true
+        local copyToken = 0
+        copyBtn.Activated:Connect(function()
+            local okCopy = tryCopyClipboard(restoreCode)
+            copyToken = copyToken + 1
+            local myTok = copyToken
+            if okCopy then
+                copyBtn.Text = "Đã copy script ✓"
+                copyBtn.BackgroundColor3 = Color3.fromRGB(36, 118, 72)
+                cpStroke.Color = Color3.fromRGB(92, 220, 146)
+            else
+                pcall(function()
+                    codeLbl:CaptureFocus()
+                    codeLbl.SelectionStart = 1
+                    codeLbl.CursorPosition = #restoreCode + 1
+                end)
+                copyBtn.Text = "Đã bôi đen — nhấn giữ → Sao chép"
+                copyBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
+                cpStroke.Color = Color3.fromRGB(245, 196, 72)
+            end
+            task.delay(2.0, function()
+                if alive and copyBtn and copyBtn.Parent and copyToken == myTok then
+                    copyBtn.Text = "Copy đoạn script khôi phục"
+                    copyBtn.BackgroundColor3 = Color3.fromRGB(36, 54, 84)
+                    cpStroke.Color = Color3.fromRGB(108, 162, 245)
+                end
+            end)
+        end)
+
+        -- Second notice block: Contact info
+        local contactBox = Instance.new("Frame")
+        contactBox.Name = "SupportContactBox"
+        contactBox.BackgroundColor3 = Color3.fromRGB(20, 28, 40)
+        contactBox.BorderSizePixel = 0
+        contactBox.Size = UDim2.new(1, 0, 0, 0)
+        contactBox.AutomaticSize = Enum.AutomaticSize.Y
+        contactBox.LayoutOrder = 5
+        local ctCorner = Instance.new("UICorner")
+        ctCorner.CornerRadius = UDim.new(0, 6)
+        ctCorner.Parent = contactBox
+        local ctStroke = Instance.new("UIStroke")
+        ctStroke.Color = Color3.fromRGB(82, 140, 206)
+        ctStroke.Thickness = 1
+        ctStroke.Transparency = 0.4
+        ctStroke.Parent = contactBox
+        local ctPad = Instance.new("UIPadding")
+        ctPad.PaddingTop = UDim.new(0, 6)
+        ctPad.PaddingBottom = UDim.new(0, 6)
+        ctPad.PaddingLeft = UDim.new(0, 7)
+        ctPad.PaddingRight = UDim.new(0, 7)
+        ctPad.Parent = contactBox
+        local ctLbl = Instance.new("TextLabel")
+        ctLbl.BackgroundTransparency = 1
+        ctLbl.Size = UDim2.new(1, 0, 0, 0)
+        ctLbl.AutomaticSize = Enum.AutomaticSize.Y
+        ctLbl.Font = info.Font
+        ctLbl.TextSize = math.max(10, info.TextSize)
+        ctLbl.TextColor3 = Color3.fromRGB(224, 232, 244)
+        ctLbl.TextXAlignment = Enum.TextXAlignment.Left
+        ctLbl.TextYAlignment = Enum.TextYAlignment.Top
+        ctLbl.TextWrapped = true
+        ctLbl.RichText = true
+        ctLbl.Text = table.concat({
+            col(LowGfx.YELLOW, "Mọi vấn đề về Fixlag vui lòng liên hệ dưới đây:"),
+            col(LowGfx.BLUE, "Discord:") .. " ka2le5",
+            col(LowGfx.BLUE, "FB:") .. " Nguyễn Phạm Hòa An",
+            col(LowGfx.GREEN, "Zalo:") .. " 0852714346",
+        }, "\n")
+        ctLbl.Parent = contactBox
+        contactBox.Parent = card
+
+        card.Parent = info.Parent
+        LowGfx.noticeCard = card
+    end
     if not LowGfx.guideLbl and info and info.Parent then
         if not info.Parent:FindFirstChildOfClass("UIListLayout") then
             local lay = Instance.new("UIListLayout")
@@ -5606,7 +5882,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.TextYAlignment = Enum.TextYAlignment.Top
         gl.TextWrapped = true
         gl.RichText = true
-        gl.LayoutOrder = 2
+        gl.LayoutOrder = 3
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
             col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Lưu cấu hình riêng từng tài khoản (UserId), sửa tự load lại khi đổi game/server liên tục, thêm chế độ ALL Game (Universal) cho mọi game Roblox, tối ưu mặt nước/mây/đảo mới và mở rộng từ khóa hiệu ứng; giữ nguyên cơ chế Render 3D và nút bật/tắt hết.",
