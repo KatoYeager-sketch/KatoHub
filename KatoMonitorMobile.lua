@@ -2920,7 +2920,8 @@ function LowGfx.treatAllGamePart(inst)
     end
 end
 
-LowGfx.HideMapSaved = {}
+LowGfx.HideMapSaved = setmetatable({}, { __mode = "k" })
+LowGfx.HideMapParents = {}
 LowGfx.hideMapConn = nil
 
 function LowGfx.isPlayerOnlyDesc(inst)
@@ -3006,7 +3007,10 @@ local function hideMapApplyOne(inst)
     elseif inst:IsA("Decal") or inst:IsA("Texture") then
         if inst.Transparency < 1 then hideMapSave(inst, "Transparency", 1) end
     elseif inst:IsA("SurfaceAppearance") then
-        if inst.Parent then hideMapSave(inst, "Parent", nil) end
+        if inst.Parent then
+            LowGfx.HideMapParents[inst] = inst.Parent
+            pcall(function() inst.Parent = nil end)
+        end
     elseif inst:IsA("FileMesh") then
         if inst.TextureId ~= "" then hideMapSave(inst, "TextureId", "") end
     elseif inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Highlight") or inst:IsA("Sparkles") or inst:IsA("SurfaceGui") then
@@ -3043,9 +3047,17 @@ function LowGfx.setHideMap(on)
         end)
     else
         local saved = LowGfx.HideMapSaved
-        LowGfx.HideMapSaved = {}
+        local savedParents = LowGfx.HideMapParents or {}
+        LowGfx.HideMapSaved = setmetatable({}, { __mode = "k" })
+        LowGfx.HideMapParents = {}
         task.spawn(function()
             local n = 0
+            for obj, par in pairs(savedParents) do
+                if not alive or State.hideMap or myTok ~= LowGfx.hideMapToken then break end
+                if obj and par then pcall(function() obj.Parent = par end) end
+                n = n + 1
+                if n % 300 == 0 then task.wait() end
+            end
             for obj, props in pairs(saved) do
                 if not alive or State.hideMap or myTok ~= LowGfx.hideMapToken then break end
                 if obj and type(props) == "table" then
@@ -3179,7 +3191,7 @@ local function processQueue()
     if camMoving and nowClk >= (LowGfx.loadDeadline or 0) then
         return
     end
-    budgetTime = math.clamp(targetDt * 0.035, 0.0005, 0.0010)
+    budgetTime = math.clamp(targetDt * 0.045, 0.0006, 0.0015)
     if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.35) then
         itemBudget = 24
         sweepBudget = 10
