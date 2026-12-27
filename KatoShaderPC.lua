@@ -6811,7 +6811,7 @@ local VisualUp = {
             pbrDiff = 0.85, pbrSpec = 0.90, shadowSoft = 0.22,
         },
         AnimeCrisp = {
-            bright = 2.65, exp = 0.14, amb = Color3.fromRGB(122, 142, 178), outAmb = Color3.fromRGB(160, 188, 232),
+            bright = 2.25, exp = 0.02, amb = Color3.fromRGB(122, 142, 178), outAmb = Color3.fromRGB(160, 188, 232),
             top = Color3.fromRGB(210, 238, 255), bot = Color3.fromRGB(96, 132, 188),
             ccTint = Color3.fromRGB(244, 252, 255), ccContrast = 0.22, ccSat = 0.38, ccBright = 0.05,
             bloomInt = 0.42, bloomSize = 22, bloomThr = 1.12,
@@ -6827,7 +6827,7 @@ local VisualUp = {
             pbrDiff = 0.88, pbrSpec = 0.95, shadowSoft = 0.16,
         },
         WarmSunset = {
-            bright = 2.30, exp = 0.08, amb = Color3.fromRGB(148, 92, 68), outAmb = Color3.fromRGB(212, 128, 78),
+            bright = 2.05, exp = -0.02, amb = Color3.fromRGB(148, 92, 68), outAmb = Color3.fromRGB(212, 128, 78),
             top = Color3.fromRGB(255, 170, 102), bot = Color3.fromRGB(128, 62, 82),
             ccTint = Color3.fromRGB(255, 218, 176), ccContrast = 0.25, ccSat = 0.30, ccBright = 0.02,
             bloomInt = 0.56, bloomSize = 28, bloomThr = 0.96,
@@ -6835,7 +6835,7 @@ local VisualUp = {
             pbrDiff = 0.86, pbrSpec = 0.88, shadowSoft = 0.28,
         },
         CrystalClear = {
-            bright = 2.48, exp = 0.10, amb = Color3.fromRGB(132, 140, 152), outAmb = Color3.fromRGB(174, 186, 204),
+            bright = 2.15, exp = 0.0, amb = Color3.fromRGB(132, 140, 152), outAmb = Color3.fromRGB(174, 186, 204),
             top = Color3.fromRGB(252, 254, 255), bot = Color3.fromRGB(120, 136, 158),
             ccTint = Color3.fromRGB(255, 255, 255), ccContrast = 0.22, ccSat = 0.16, ccBright = 0.04,
             bloomInt = 0.28, bloomSize = 14, bloomThr = 1.32,
@@ -6969,6 +6969,7 @@ function VisualUp.applyMoodPack(id)
         atm.Glare = 0.28
     end)
     if State.pbrPolish then VisualUp.applyPbrPolish(true) end
+    if State.exposureGuard then VisualUp.applyExposureGuard() end
 end
 
 function VisualUp.applyRimDof(on)
@@ -7179,17 +7180,19 @@ end
 function VisualUp.applyExposureGuard()
     if not State.exposureGuard then return end
     pcall(function()
-        if Lighting.ExposureCompensation > 0.34 then
-            Lighting.ExposureCompensation = Lighting.ExposureCompensation * 0.80
+        if Lighting.ExposureCompensation > 0.12 then
+            Lighting.ExposureCompensation = 0.12
         end
-        if Lighting.Brightness > 3.25 then
-            Lighting.Brightness = 3.25
+        if Lighting.Brightness > 2.45 then
+            Lighting.Brightness = 2.45
         end
         for _, ch in ipairs(Lighting:GetChildren()) do
-            if ch:IsA("BloomEffect") and ch.Enabled and ch.Intensity > 0.60 then
-                ch.Intensity = 0.60
-            elseif ch:IsA("SunRaysEffect") and ch.Enabled and ch.Intensity > 0.40 then
-                ch.Intensity = 0.40
+            if ch:IsA("BloomEffect") and ch.Enabled and ch.Intensity > 0.42 then
+                ch.Intensity = 0.42
+            elseif ch:IsA("SunRaysEffect") and ch.Enabled and ch.Intensity > 0.24 then
+                ch.Intensity = 0.24
+            elseif ch:IsA("Atmosphere") and ch.Glare > 0.30 then
+                ch.Glare = 0.30
             end
         end
     end)
@@ -7535,6 +7538,20 @@ function VisualUp.exitPhotoMode()
         pcall(function() VisualUp.photoExitGui:Destroy() end)
         VisualUp.photoExitGui = nil
     end
+    if VisualUp.savedPlayerGuis then
+        for sgObj, wasOn in pairs(VisualUp.savedPlayerGuis) do
+            pcall(function()
+                if sgObj and sgObj.Parent then sgObj.Enabled = wasOn end
+            end)
+        end
+        VisualUp.savedPlayerGuis = nil
+    end
+    pcall(function()
+        game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+    end)
+    if VisualUp.savedCoreGui then
+        VisualUp.savedCoreGui = nil
+    end
     State.hidden = false
     main.Visible = true
     if fpsHud then fpsHud.Visible = false end
@@ -7545,6 +7562,28 @@ function VisualUp.enterPhotoMode()
     State.hidden = true
     main.Visible = false
     if fpsHud then fpsHud.Visible = false end
+    VisualUp.savedPlayerGuis = {}
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            local keep = {
+                KatoShader_PhotoExit = true,
+                KatoShader_Letterbox = true,
+                KatoShader_Vignette = true,
+                KatoShader_FilmGrain = true,
+                KatoShader_Chroma = true,
+            }
+            for _, ch in ipairs(pg:GetChildren()) do
+                if ch:IsA("ScreenGui") and not keep[ch.Name] then
+                    VisualUp.savedPlayerGuis[ch] = ch.Enabled
+                    ch.Enabled = false
+                end
+            end
+        end
+    end)
+    pcall(function()
+        game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
+    end)
     pcall(function()
         local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
         if not pg then return end
@@ -7559,7 +7598,7 @@ function VisualUp.enterPhotoMode()
         btn.Position = UDim2.new(1, -134, 1, -46)
         btn.Size = UDim2.fromOffset(120, 32)
         btn.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-        btn.BackgroundTransparency = 0.25
+        btn.BackgroundTransparency = 0.22
         btn.BorderSizePixel = 0
         btn.Font = FONT_BOLD
         btn.TextSize = 12
@@ -7849,9 +7888,9 @@ end
 function VisualUp.applyHideCoreGui(on)
     pcall(function()
         local sg = game:GetService("StarterGui")
+        -- Never toggle Backpack here so games with custom hotbars (like Blox Fruits) never break layout
         sg:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not on)
         sg:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, not on)
-        sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, not on)
     end)
 end
 
@@ -8770,7 +8809,7 @@ Fx.UI.proSearchBox = new("TextBox", {
     Font = FONT_REG,
     TextSize = 11,
     TextColor3 = C.text,
-    PlaceholderText = "Tìm nhanh nút (vd: mưa, fov, tím, mây, freecam...)",
+    PlaceholderText = "Tìm nhanh (mưa, fov, tím, mây...)",
     PlaceholderColor3 = C.dim,
     Text = "",
 }, Fx.UI.cardProSubBar)
@@ -8785,18 +8824,19 @@ makeActionButton(Fx.UI.cardProSubBar, "Xóa", 328, 72, 76, 28, C.btnMuted, funct
 end, 10)
 
 -- One-Click Combo + Before/After + Per-Game Preset Card (Order 2.5 -> 3, cardVisualUp moves to 4)
-Fx.UI.cardProCombo = makeCard(scroll, 3, 288)
+Fx.UI.cardProCombo = makeCard(scroll, 3, 294)
 makeCardHeader(Fx.UI.cardProCombo, "COMBO 1 CHẠM • LƯU THEO GAME", C.gold)
 new("TextLabel", {
-    Position = UDim2.fromOffset(12, 34),
-    Size = UDim2.fromOffset(390, 26),
+    Position = UDim2.fromOffset(12, 32),
+    Size = UDim2.fromOffset(390, 32),
     BackgroundTransparency = 1,
     Font = FONT_REG,
     TextSize = 10,
     TextWrapped = true,
+    TextYAlignment = Enum.TextYAlignment.Top,
     TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "Gợi ý: Chọn 1 Combo bên dưới để lên màu ngay → chỉnh thêm ở Màu/Cam → bấm \"So sánh: Gốc\" để kiểm tra hoặc \"Tắt hết Pro\" để về mặc định.",
+    Text = "Chọn 1 Combo để lên màu ngay • Chỉnh thêm ở Màu/Cam • Bấm So sánh: Gốc để kiểm tra hoặc Tắt hết Pro để về gốc.",
 }, Fx.UI.cardProCombo)
 for idx, cb in ipairs({
     { id = "PVP",    label = "PVP Rõ Nét",        col = Color3.fromRGB(48, 112, 168) },
@@ -8905,7 +8945,7 @@ Fx.UI.btnCleanPlayers = makeSwitchRow(Fx.UI.cardReShade, "Ẩn tên/máu NV", 10
     VisualUp.applyCleanPlayers(State.cleanPlayers)
     if refreshUI then pcall(refreshUI) end
 end, 11)
-Fx.UI.btnHideCoreGui = makeSwitchRow(Fx.UI.cardReShade, "Ẩn CoreGui (Chat/BXH)", 212, 312, 192, 30, function()
+Fx.UI.btnHideCoreGui = makeSwitchRow(Fx.UI.cardReShade, "Ẩn Chat & BXH", 212, 312, 192, 30, function()
     State.hideCoreGui = not State.hideCoreGui
     VisualUp.applyHideCoreGui(State.hideCoreGui)
     if refreshUI then pcall(refreshUI) end
@@ -9177,14 +9217,15 @@ Fx.UI.tabApplyFn = nil
             applyTab(td.id)
         end, 12)
         b.TextXAlignment = Enum.TextXAlignment.Left
-        new("UIPadding", { PaddingLeft = UDim.new(0, 14) }, b)
+        new("UIPadding", { PaddingLeft = UDim.new(0, 16) }, b)
         local indicator = new("Frame", {
-            Position = UDim2.fromOffset(0, 8),
+            Position = UDim2.fromOffset(4, y + 9),
             Size = UDim2.fromOffset(3, 18),
             BackgroundColor3 = td.accent,
             BorderSizePixel = 0,
+            ZIndex = 10,
             Visible = false,
-        }, b)
+        }, tabBar)
         new("UICorner", { CornerRadius = UDim.new(0, 2) }, indicator)
         tabBtns[td.id] = b
         tabDots[td.id] = indicator
