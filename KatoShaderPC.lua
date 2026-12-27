@@ -3215,43 +3215,43 @@ task.spawn(function()
 end)
 
 local C = {
-    bg = Color3.fromRGB(9, 12, 20),
-    surface = Color3.fromRGB(13, 17, 28),
-    card = Color3.fromRGB(16, 21, 34),
-    cardTop = Color3.fromRGB(23, 30, 48),
-    row = Color3.fromRGB(13, 17, 27),
-    bar = Color3.fromRGB(11, 15, 24),
-    btn = Color3.fromRGB(26, 33, 49),
-    btnHover = Color3.fromRGB(36, 46, 68),
-    btnMuted = Color3.fromRGB(21, 26, 39),
-    input = Color3.fromRGB(9, 13, 22),
-    on = Color3.fromRGB(18, 72, 58),
+    bg = Color3.fromRGB(11, 12, 15),
+    surface = Color3.fromRGB(16, 17, 22),
+    card = Color3.fromRGB(20, 22, 28),
+    cardTop = Color3.fromRGB(25, 28, 36),
+    row = Color3.fromRGB(15, 16, 21),
+    bar = Color3.fromRGB(13, 14, 18),
+    btn = Color3.fromRGB(28, 31, 40),
+    btnHover = Color3.fromRGB(38, 42, 54),
+    btnMuted = Color3.fromRGB(22, 24, 31),
+    input = Color3.fromRGB(12, 13, 17),
+    on = Color3.fromRGB(16, 62, 50),
     onSolid = Color3.fromRGB(16, 185, 129),
     onStroke = Color3.fromRGB(52, 211, 153),
-    onSoft = Color3.fromRGB(15, 56, 46),
-    onText = Color3.fromRGB(218, 252, 236),
-    off = Color3.fromRGB(62, 26, 38),
+    onSoft = Color3.fromRGB(15, 48, 39),
+    onText = Color3.fromRGB(214, 252, 236),
+    off = Color3.fromRGB(58, 24, 34),
     offStroke = Color3.fromRGB(244, 102, 122),
-    offSoft = Color3.fromRGB(48, 22, 32),
-    offText = Color3.fromRGB(255, 212, 218),
-    sel = Color3.fromRGB(26, 56, 108),
-    selStroke = Color3.fromRGB(96, 165, 250),
-    selText = Color3.fromRGB(224, 238, 255),
-    gold = Color3.fromRGB(242, 206, 124),
-    goldSoft = Color3.fromRGB(44, 36, 22),
-    reset = Color3.fromRGB(68, 44, 20),
+    offSoft = Color3.fromRGB(46, 20, 29),
+    offText = Color3.fromRGB(255, 214, 220),
+    sel = Color3.fromRGB(24, 48, 86),
+    selStroke = Color3.fromRGB(56, 189, 248),
+    selText = Color3.fromRGB(224, 242, 254),
+    gold = Color3.fromRGB(251, 191, 36),
+    goldSoft = Color3.fromRGB(44, 35, 18),
+    reset = Color3.fromRGB(64, 42, 18),
     resetStroke = Color3.fromRGB(251, 176, 36),
-    save = Color3.fromRGB(20, 58, 80),
+    save = Color3.fromRGB(18, 52, 72),
     saveStroke = Color3.fromRGB(56, 189, 248),
-    stroke = Color3.fromRGB(52, 65, 92),
-    strokeLight = Color3.fromRGB(102, 126, 172),
-    text = Color3.fromRGB(246, 248, 252),
-    sub = Color3.fromRGB(160, 174, 202),
-    dim = Color3.fromRGB(108, 122, 152),
+    stroke = Color3.fromRGB(42, 46, 58),
+    strokeLight = Color3.fromRGB(72, 79, 98),
+    text = Color3.fromRGB(244, 246, 250),
+    sub = Color3.fromRGB(156, 163, 180),
+    dim = Color3.fromRGB(104, 112, 130),
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 618, 616
+local MAIN_W, MAIN_H = 632, 592
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -3436,23 +3436,13 @@ local main = new("Frame", {
     ClipsDescendants = true,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
-local _mainStroke = new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1.0, Transparency = 0.58 }, main)
+local _mainStroke = new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.35 }, main)
 new("UIGradient", {
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 211, 153)),
-        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(96, 165, 250)),
-        ColorSequenceKeypoint.new(0.7, Color3.fromRGB(242, 206, 124)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(68, 84, 118)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 20, 26)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 12, 16)),
     }),
-    Rotation = 25,
-}, _mainStroke)
-new("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 24, 38)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(11, 15, 24)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 10, 16)),
-    }),
-    Rotation = 135,
+    Rotation = 90,
 }, main)
 local mainScale = new("UIScale", { Scale = 1 }, main)
 Fx.UI = Fx.UI or {}
@@ -3482,7 +3472,7 @@ local titleBar = new("Frame", {
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 12) }, titleBar)
 new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.56 }, titleBar)
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(24, 32, 48), Color3.fromRGB(13, 18, 29)), Rotation = 90 }, titleBar)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(24, 26, 33), Color3.fromRGB(17, 19, 25)), Rotation = 90 }, titleBar)
 
 local _titleHalo = new("Frame", { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BackgroundTransparency = 0.78, BorderSizePixel = 0 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, _titleHalo)
@@ -3506,7 +3496,7 @@ local studioBadge = new("TextLabel", {
     Font = FONT_BOLD,
     TextSize = 10,
     TextColor3 = C.gold,
-    Text = "MAP+",
+    Text = "PRO",
 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, studioBadge)
 new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.55 }, studioBadge)
@@ -3514,6 +3504,7 @@ new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.55 }, studioBa
 local aiChip = new("TextLabel", {
     Position = UDim2.fromOffset(202, 12),
     Size = UDim2.fromOffset(30, 20),
+    Visible = false,
     BackgroundColor3 = C.sel,
     BorderSizePixel = 0,
     Font = FONT_BOLD,
@@ -3576,7 +3567,7 @@ local sidebar = new("Frame", {
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 12) }, sidebar)
 new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.52 }, sidebar)
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(19, 25, 40), Color3.fromRGB(11, 15, 24)), Rotation = 90 }, sidebar)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(18, 20, 26), Color3.fromRGB(13, 14, 19)), Rotation = 90 }, sidebar)
 
 new("TextLabel", {
     Position = UDim2.fromOffset(14, 14),
@@ -3592,71 +3583,72 @@ new("TextLabel", {
 local tabBar = new("Frame", {
     Name = "TabBar",
     Position = UDim2.fromOffset(10, 34),
-    Size = UDim2.fromOffset(136, 360),
+    Size = UDim2.fromOffset(136, 308),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
 }, sidebar)
 
--- Compact Status Card filling the sidebar void nicely
+-- Clean modern Quick Summary card
 local sideQuickCard = new("Frame", {
-    Position = UDim2.new(0, 10, 1, -172),
-    Size = UDim2.new(1, -20, 0, 82),
-    BackgroundColor3 = C.row,
+    Position = UDim2.new(0, 8, 1, -152),
+    Size = UDim2.new(1, -16, 0, 74),
+    BackgroundColor3 = C.card,
     BorderSizePixel = 0,
 }, sidebar)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, sideQuickCard)
-new("UIStroke", { Color = Color3.fromRGB(38, 46, 66), Thickness = 1 }, sideQuickCard)
-new("TextLabel", { Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 14), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 9, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "TÓM TẮT NHANH" }, sideQuickCard)
-local sideDlssLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 26), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(96, 165, 250), TextXAlignment = Enum.TextXAlignment.Left, Text = "DLSS 5: ON" }, sideQuickCard)
-local sideAiLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 44), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "AI Quét: Chờ" }, sideQuickCard)
-local sideFpsLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 61), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = Color3.fromRGB(134, 239, 172), TextXAlignment = Enum.TextXAlignment.Left, Text = "FPS: Theo game" }, sideQuickCard)
+new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.25 }, sideQuickCard)
+new("TextLabel", { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 12), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 9, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "TÓM TẮT" }, sideQuickCard)
+local sideDlssLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 21), Size = UDim2.new(1, -20, 0, 15), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.selStroke, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "DLSS: BẬT" }, sideQuickCard)
+local sideAiLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 38), Size = UDim2.new(1, -20, 0, 15), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "AI: Sẵn sàng" }, sideQuickCard)
+local sideFpsLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 54), Size = UDim2.new(1, -20, 0, 15), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.onStroke, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "FPS: Mặc định" }, sideQuickCard)
 
+-- Clean modern Game Status card (shows real game name + live shader state, never "Ugc")
 local sideFooter = new("Frame", {
-    Position = UDim2.new(0, 10, 1, -80),
-    Size = UDim2.new(1, -20, 0, 70),
-    BackgroundColor3 = C.row,
+    Position = UDim2.new(0, 8, 1, -70),
+    Size = UDim2.new(1, -16, 0, 62),
+    BackgroundColor3 = C.card,
     BorderSizePixel = 0,
 }, sidebar)
 new("UICorner", { CornerRadius = UDim.new(0, 10) }, sideFooter)
-new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, sideFooter)
+new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.25 }, sideFooter)
 new("TextLabel", {
-    Position = UDim2.fromOffset(10, 9),
+    Position = UDim2.fromOffset(10, 7),
     Size = UDim2.new(1, -20, 0, 12),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
     TextSize = 9,
     TextColor3 = C.gold,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "TRẠNG THÁI GAME",
+    Text = "TRẠNG THÁI",
 }, sideFooter)
 local sideModeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(10, 25),
-    Size = UDim2.new(1, -20, 0, 18),
+    Position = UDim2.fromOffset(10, 22),
+    Size = UDim2.new(1, -20, 0, 16),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
-    TextSize = 12,
+    TextSize = 11,
     TextColor3 = C.text,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextTruncate = Enum.TextTruncate.AtEnd,
-    Text = "Combat",
+    Text = "Combat • Bật",
 }, sideFooter)
 local sideGameLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(10, 45),
-    Size = UDim2.new(1, -20, 0, 16),
+    Position = UDim2.fromOffset(10, 40),
+    Size = UDim2.new(1, -20, 0, 15),
     BackgroundTransparency = 1,
     Font = FONT,
     TextSize = 10,
     TextColor3 = C.sub,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextTruncate = Enum.TextTruncate.AtEnd,
-    Text = "Roblox",
+    Text = "Đang tải...",
 }, sideFooter)
 
 -- Center Content Scroll: width 422 - PaddingRight 8 = exact 414px card width (10px left + 394px content + 10px right!)
 local scroll = new("ScrollingFrame", {
     Name = "ContentScroll",
     Position = UDim2.fromOffset(176, 62),
-    Size = UDim2.fromOffset(430, MAIN_H - 72),
+    Size = UDim2.fromOffset(446, MAIN_H - 72),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 2,
@@ -9458,7 +9450,7 @@ Fx.UI.tabApplyFn = nil
         scroll.CanvasPosition = Vector2.new(0, 0)
         for id, b in pairs(tabBtns) do
             local on = (id == activeTab)
-            b.BackgroundColor3 = on and C.sel or Color3.fromRGB(15, 19, 28)
+            b.BackgroundColor3 = on and C.sel or C.surface
             b.TextColor3 = on and C.text or C.sub
             local st = b:FindFirstChildOfClass("UIStroke")
             if st then
@@ -9472,15 +9464,15 @@ Fx.UI.tabApplyFn = nil
     end
     Fx.UI.tabApplyFn = applyTab
     for idx, td in ipairs(tabDefs) do
-        local y = (idx - 1) * 42
-        local b = makeActionButton(tabBar, td.label, 0, y, 136, 36, Color3.fromRGB(15, 19, 28), function()
+        local y = (idx - 1) * 38
+        local b = makeActionButton(tabBar, td.label, 0, y, 136, 33, C.surface, function()
             applyTab(td.id)
         end, 12)
         b.TextXAlignment = Enum.TextXAlignment.Left
         new("UIPadding", { PaddingLeft = UDim.new(0, 16) }, b)
         local indicator = new("Frame", {
-            Position = UDim2.fromOffset(4, y + 9),
-            Size = UDim2.fromOffset(3, 18),
+            Position = UDim2.fromOffset(4, y + 8),
+            Size = UDim2.fromOffset(3, 17),
             BackgroundColor3 = td.accent,
             BorderSizePixel = 0,
             ZIndex = 10,
@@ -10830,20 +10822,27 @@ refreshUI = function()
         if hst then hst.Color = State.enabled and Color3.fromRGB(52, 211, 153) or Color3.fromRGB(248, 113, 113) end
     end
     if sideModeLbl then
-        sideModeLbl.Text = combat and "Combat" or ("Scenery 4K • Cấp " .. tostring(State.Scenery.scenery))
+        local _mTxt = combat and "Combat" or ("Scenery C" .. tostring(State.Scenery.scenery))
+        local _sTxt = State.enabled and "Bật" or "Tắt"
+        sideModeLbl.Text = _mTxt .. " • " .. _sTxt
+        sideModeLbl.TextColor3 = State.enabled and C.text or C.offText
     end
     if sideGameLbl then
-        sideGameLbl.Text = tostring(State.gameName or "Roblox")
+        local _gName = tostring(State.gameName or "")
+        if _gName == "" or string.lower(_gName) == "ugc" or string.lower(_gName) == "game" then
+            _gName = (Info and Info.gameName and tostring(Info.gameName) ~= "" and string.lower(tostring(Info.gameName)) ~= "ugc") and tostring(Info.gameName) or "Roblox"
+        end
+        sideGameLbl.Text = _gName
     end
     if sideDlssLbl then
-        sideDlssLbl.Text = "DLSS 5: " .. (State.dlss5 and ("ON (" .. (State.dlss5Preset or "Default") .. ")") or "OFF")
-        sideDlssLbl.TextColor3 = State.dlss5 and Color3.fromRGB(96, 165, 250) or C.dim
+        sideDlssLbl.Text = State.dlss5 and ("DLSS: " .. (State.dlss5Preset or "Balance")) or "DLSS: Tắt"
+        sideDlssLbl.TextColor3 = State.dlss5 and C.selStroke or C.dim
     end
     if sideAiLbl then
-        sideAiLbl.Text = AutoScan.applied and ("AI: " .. (AutoScan.profileName or "Đã quét")) or "AI Quét: Chưa chạy"
+        sideAiLbl.Text = AutoScan.applied and ("AI: " .. (AutoScan.profileName or "Đã tối ưu")) or "AI: Chưa quét"
     end
     if sideFpsLbl then
-        sideFpsLbl.Text = (State.fpsCustomActive and State.customFps) and ("FPS Mục tiêu: " .. tostring(State.customFps)) or "FPS: Theo game"
+        sideFpsLbl.Text = (State.fpsCustomActive and State.customFps) and ("FPS: " .. tostring(State.customFps) .. " mục tiêu") or "FPS: Mặc định"
     end
     Fx.UI.btnGfxMode.Text = "Graphics Mode: " .. (State.robloxGfxAuto and "Automatic" or "Manual")
     Fx.UI.btnGfxMode.BackgroundColor3 = State.robloxGfxAuto and C.sel or C.on
