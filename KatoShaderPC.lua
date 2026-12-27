@@ -1297,28 +1297,28 @@ local function applyAll(fromUserAction)
             local wWave = (sceneLevel == 3 and 0.14) or (sceneLevel == 2 and 0.11) or 0.08
             local wSpeed = (sceneLevel == 3 and 10) or (sceneLevel == 2 and 8) or 7
             if State.dlss5 and (State.dlss5Lighting or State.dlss5FullReflect) then
-                wRef = State.dlss5FullReflect and 0.64 or math.max(wRef, 0.56)
-                wTrans = 0.40
-                put(terrain, "WaterColor", Color3.fromRGB(44, 138, 178))
+                wRef = State.dlss5FullReflect and 0.38 or math.min(wRef, 0.34)
+                wTrans = math.max(wTrans, 0.68)
+                put(terrain, "WaterColor", Color3.fromRGB(74, 188, 222))
             end
             if State.sightsee then
-                wRef = 0.64
-                wTrans = 0.42
-                wWave = math.max(wWave, 0.13)
+                wRef = 0.36
+                wTrans = 0.72
+                wWave = math.max(wWave, 0.11)
                 wSpeed = math.max(wSpeed, 9)
-                put(terrain, "WaterColor", Color3.fromRGB(42, 134, 172))
+                put(terrain, "WaterColor", Color3.fromRGB(78, 196, 228))
             end
             if State.waterEnhance then
-                wRef = math.max(wRef, 0.58)
-                wTrans = math.min(wTrans, 0.36)
-                wWave = math.max(wWave, 0.10)
+                wRef = math.clamp(wRef, 0.24, 0.38)
+                wTrans = math.max(wTrans, 0.70)
+                wWave = math.max(wWave, 0.09)
                 wSpeed = math.max(wSpeed, 8)
-                put(terrain, "WaterColor", Color3.fromRGB(38, 148, 196))
+                put(terrain, "WaterColor", Color3.fromRGB(68, 186, 218))
             end
             if sWaterRef then wRef = sWaterRef end
             if State.ultraFuture then
-                wRef = 0.80
-                wTrans = math.max(wTrans, 0.68)
+                wRef = 0.42
+                wTrans = math.max(wTrans, 0.74)
                 wWave = math.max(wWave, 0.18)
                 wSpeed = math.max(wSpeed, 12)
             end
@@ -1328,10 +1328,10 @@ local function applyAll(fromUserAction)
             put(terrain, "WaterWaveSpeed", wSpeed)
             Fx.terrainModified = true
         elseif combat and State.waterEnhance then
-            put(terrain, "WaterColor", Color3.fromRGB(38, 148, 196))
-            put(terrain, "WaterReflectance", 0.56)
-            put(terrain, "WaterTransparency", 0.34)
-            put(terrain, "WaterWaveSize", 0.10)
+            put(terrain, "WaterColor", Color3.fromRGB(68, 186, 218))
+            put(terrain, "WaterReflectance", 0.28)
+            put(terrain, "WaterTransparency", 0.72)
+            put(terrain, "WaterWaveSize", 0.08)
             put(terrain, "WaterWaveSpeed", 8)
             Fx.terrainModified = true
         elseif Fx.terrainModified then
@@ -2356,7 +2356,9 @@ function Fx.restoreDlss5Materials(sync)
 end
 
 function Fx.isDlss5Candidate(inst, skipModels)
-    if not inst:IsA("BasePart") or inst:IsA("Terrain") then return false end
+    if not inst:IsA("BasePart") or inst:IsA("Terrain") or inst.Material == Enum.Material.Water then return false end
+    local _wn = string.lower(inst.Name)
+    if _wn:find("water") or _wn:find("ocean") or _wn:find("sea") or _wn:find("liquid") or _wn:find("pool") or _wn:find("pond") or _wn:find("river") or _wn:find("lagoon") then return false end
     if inst.Transparency >= 0.65 then return false end
     local sz = inst.Size
     if sz.X < 1.2 and sz.Y < 1.2 and sz.Z < 1.2 then return false end
@@ -2524,7 +2526,8 @@ local function maybeEnablePartShadow(inst)
     local sz = inst.Size
     if sz.X < 0.25 and sz.Y < 0.25 and sz.Z < 0.25 then return end
     local nm = string.lower(inst.Name)
-    if nm:find("hitbox") or nm:find("aura") or nm:find("vfx") or nm:find("slash") or nm:find("effect") or nm:find("wing") then return end
+    if nm:find("hitbox") or nm:find("aura") or nm:find("vfx") or nm:find("slash") or nm:find("effect") or nm:find("wing") or nm:find("water") or nm:find("ocean") or nm:find("sea") or nm:find("liquid") or nm:find("pool") or nm:find("pond") or nm:find("river") or nm:find("lagoon") then return end
+    if sz.Y <= 2.5 and math.max(sz.X, sz.Z) >= 120 then return end
     local acc = inst:FindFirstAncestorOfClass("Accessory") or inst:FindFirstAncestorOfClass("Tool")
     if acc then return end
     local ch = LocalPlayer and LocalPlayer.Character
@@ -3248,7 +3251,7 @@ local C = {
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 860, 616
+local MAIN_W, MAIN_H = 616, 616
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -3682,6 +3685,7 @@ local rightPanel = new("ScrollingFrame", {
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
     ScrollingDirection = Enum.ScrollingDirection.Y,
     ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+    Visible = false,
 }, main)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, rightPanel)
 new("UIPadding", { PaddingTop = UDim.new(0, 1), PaddingLeft = UDim.new(0, 0), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 16) }, rightPanel)
@@ -6826,7 +6830,7 @@ local function actRevertAutoScan()
     if refreshUI then pcall(refreshUI) end
 end
 
-Fx.UI.cardInfo = makeCard(scroll, 7, 134)
+Fx.UI.cardInfo = makeCard(scroll, 0, 134)
 makeCardHeader(Fx.UI.cardInfo, "GAME & TÀI KHOẢN", C.gold)
 Fx.UI.lblInfo = makeRichLabel(Fx.UI.cardInfo, 14, 38, 386, 88, 13)
 
@@ -7148,14 +7152,14 @@ function VisualUp.applySmartWater(on)
     local under = cam and (cam.CFrame.Position.Y < -2)
     pcall(function()
         terrain.WaterColor = Color3.new(
-            math.clamp(oa.R * 0.42 + 0.06, 0.06, 0.38),
-            math.clamp(oa.G * 0.56 + 0.24, 0.26, 0.72),
-            math.clamp(oa.B * 0.68 + 0.32, 0.40, 0.90)
+            math.clamp(oa.R * 0.24 + 0.22, 0.24, 0.48),
+            math.clamp(oa.G * 0.28 + 0.58, 0.58, 0.84),
+            math.clamp(oa.B * 0.26 + 0.68, 0.70, 0.94)
         )
-        terrain.WaterReflectance = under and 0.14 or 0.68
-        terrain.WaterTransparency = under and 0.62 or 0.28
-        terrain.WaterWaveSize = under and 0.02 or 0.14
-        terrain.WaterWaveSpeed = under and 4 or 10
+        terrain.WaterReflectance = under and 0.10 or 0.34
+        terrain.WaterTransparency = under and 0.78 or 0.72
+        terrain.WaterWaveSize = under and 0.03 or 0.10
+        terrain.WaterWaveSpeed = under and 5 or 9
     end)
 end
 
@@ -9441,8 +9445,13 @@ Fx.UI.tabApplyFn = nil
         activeTab = tabId
         Fx.UI.activeMainTab = tabId
         if Fx.UI.cardStats then Fx.UI.cardStats.Visible = (tabId == "Home" or tabId == "All") end
+        if Fx.UI.cardMouseUnlock then Fx.UI.cardMouseUnlock.Visible = (tabId == "Home" or tabId == "All") end
+        if Fx.UI.cardRobloxGfx then Fx.UI.cardRobloxGfx.Visible = (tabId == "Home" or tabId == "All") end
+        if Fx.UI.cardUiSize then Fx.UI.cardUiSize.Visible = (tabId == "Home" or tabId == "All") end
+        if Fx.UI.cardHotkeys then Fx.UI.cardHotkeys.Visible = (tabId == "Home" or tabId == "All") end
+        if Fx.UI.cardQuickTools then Fx.UI.cardQuickTools.Visible = (tabId == "Home" or tabId == "All") end
         Fx.UI.cardInfo.Visible = (tabId == "Home" or tabId == "All")
-        Fx.UI.cardAutoScan.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
+        Fx.UI.cardAutoScan.Visible = (tabId == "Ctrl" or tabId == "All")
         Fx.UI.cardCtrl.Visible = (tabId == "Ctrl" or tabId == "All")
         if Fx.UI.applyProSubTab then Fx.UI.applyProSubTab(Fx.UI.proSubTab or "Combo") end
         if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "DLSS5" or tabId == "All") end
@@ -9779,31 +9788,31 @@ for idx, val in ipairs(CONFIG.FPS_PRESETS) do
     Fx.UI.fpsPresetButtons[idx] = b
 end
 
-Fx.UI.cardRobloxGfx = makeCard(rightPanel, 3, 104)
+Fx.UI.cardRobloxGfx = makeCard(scroll, 3, 104)
 new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = Color3.fromRGB(96, 165, 250), BorderSizePixel = 0 }, Fx.UI.cardRobloxGfx)
-new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐỒ HỌA ROBLOX" }, Fx.UI.cardRobloxGfx)
+new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(370, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = Color3.fromRGB(147, 197, 253), TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐỒ HỌA ROBLOX" }, Fx.UI.cardRobloxGfx)
 
-Fx.UI.btnGfxMode = makeActionButton(Fx.UI.cardRobloxGfx, "", 10, 34, 190, 28, C.sel, function()
+Fx.UI.btnGfxMode = makeActionButton(Fx.UI.cardRobloxGfx, "", 10, 34, 394, 28, C.sel, function()
     applyRobloxGraphics(not State.robloxGfxAuto, State.robloxGfxLevel)
     if refreshUI then pcall(refreshUI) end
-end, 11)
-new("TextLabel", { Position = UDim2.fromOffset(10, 66), Size = UDim2.fromOffset(66, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Mức:" }, Fx.UI.cardRobloxGfx)
-makeActionButton(Fx.UI.cardRobloxGfx, "-", 78, 66, 32, 28, C.btn, function()
+end, 12)
+new("TextLabel", { Position = UDim2.fromOffset(10, 66), Size = UDim2.fromOffset(160, 28), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Mức đồ họa:" }, Fx.UI.cardRobloxGfx)
+makeActionButton(Fx.UI.cardRobloxGfx, "-", 210, 66, 44, 28, C.btn, function()
     local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.max(1, State.robloxGfxLevel - 1)
     applyRobloxGraphics(false, nextLv)
     if refreshUI then pcall(refreshUI) end
 end, 15)
-Fx.UI.gfxLevelLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 66), Size = UDim2.fromOffset(52, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "5 / 10" }, Fx.UI.cardRobloxGfx)
+Fx.UI.gfxLevelLbl = new("TextLabel", { Position = UDim2.fromOffset(260, 66), Size = UDim2.fromOffset(94, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "5 / 10" }, Fx.UI.cardRobloxGfx)
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, Fx.UI.gfxLevelLbl)
-makeActionButton(Fx.UI.cardRobloxGfx, "+", 168, 66, 32, 28, C.btn, function()
+makeActionButton(Fx.UI.cardRobloxGfx, "+", 360, 66, 44, 28, C.btn, function()
     local nextLv = State.robloxGfxAuto and State.robloxGfxLevel or math.min(10, State.robloxGfxLevel + 1)
     applyRobloxGraphics(false, nextLv)
     if refreshUI then pcall(refreshUI) end
 end, 15)
 
-Fx.UI.cardUiSize = makeCard(rightPanel, 4, 72)
+Fx.UI.cardUiSize = makeCard(scroll, 4, 72)
 new("Frame", { Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(3, 13), BackgroundColor3 = C.gold, BorderSizePixel = 0 }, Fx.UI.cardUiSize)
-new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(186, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, Text = "KÍCH THƯỚC GIAO DIỆN" }, Fx.UI.cardUiSize)
+new("TextLabel", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(370, 18), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Left, Text = "KÍCH THƯỚC GIAO DIỆN" }, Fx.UI.cardUiSize)
 
 Fx.UI.mainSizeLbl = nil
 
@@ -9812,11 +9821,11 @@ Fx.UI.adjustShaderScale = function(delta)
     if fit then pcall(fit) end
     if refreshUI then pcall(refreshUI) end
 end
-new("TextLabel", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(66, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Tỷ lệ:" }, Fx.UI.cardUiSize)
-makeActionButton(Fx.UI.cardUiSize, "-", 78, 34, 32, 26, C.btn, function() Fx.UI.adjustShaderScale(-0.05) end, 15)
-Fx.UI.mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(114, 34), Size = UDim2.fromOffset(52, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "100%" }, Fx.UI.cardUiSize)
+new("TextLabel", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(160, 26), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Tỷ lệ giao diện:" }, Fx.UI.cardUiSize)
+makeActionButton(Fx.UI.cardUiSize, "-", 210, 34, 44, 26, C.btn, function() Fx.UI.adjustShaderScale(-0.05) end, 15)
+Fx.UI.mainSizeLbl = new("TextLabel", { Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(94, 26), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, Text = "100%" }, Fx.UI.cardUiSize)
 new("UICorner", { CornerRadius = UDim.new(0, 7) }, Fx.UI.mainSizeLbl)
-makeActionButton(Fx.UI.cardUiSize, "+", 168, 34, 32, 26, C.btn, function() Fx.UI.adjustShaderScale(0.05) end, 15)
+makeActionButton(Fx.UI.cardUiSize, "+", 360, 34, 44, 26, C.btn, function() Fx.UI.adjustShaderScale(0.05) end, 15)
 
 Fx.UI.DEFAULT_KEYS = {
     Toggle  = Enum.KeyCode.LeftControl,
@@ -9844,18 +9853,18 @@ end
 
 Fx.UI.rebindingKey = nil
 Fx.UI.hkBtns = {}
-Fx.UI.cardMouseUnlock = makeCard(rightPanel, 2, 78)
-Fx.UI.cardMouseUnlock.Visible = true
+Fx.UI.cardMouseUnlock = makeCard(scroll, 2, 78)
+Fx.UI.cardMouseUnlock.Visible = (Fx.UI.activeMainTab == "Home" or Fx.UI.activeMainTab == "All" or Fx.UI.activeMainTab == nil)
 makeCardHeader(Fx.UI.cardMouseUnlock, "ĐIỀU KHIỂN CHUỘT", C.selStroke)
 Fx.UI.actToggleMouseUnlock = function()
     State.unlockMouse = not (State.unlockMouse == true)
     if Fx.UI.syncShiftLockPassthrough then pcall(Fx.UI.syncShiftLockPassthrough) end
     if refreshUI then pcall(refreshUI) end
 end
-Fx.UI.btnMouseUnlock = makeSwitchRow(Fx.UI.cardMouseUnlock, "Mở khóa chuột (" .. Fx.UI.shortKeyName(CONFIG.KEYS.UnlockMouse) .. ")", 10, 36, 190, 32, Fx.UI.actToggleMouseUnlock, 11)
+Fx.UI.btnMouseUnlock = makeSwitchRow(Fx.UI.cardMouseUnlock, "Mở khóa chuột (" .. Fx.UI.shortKeyName(CONFIG.KEYS.UnlockMouse) .. ")", 10, 36, 394, 32, Fx.UI.actToggleMouseUnlock, 12)
 Fx.UI.btnMouseUnlock.Visible = true
 
-Fx.UI.cardHotkeys = makeCard(rightPanel, 5, 232)
+Fx.UI.cardHotkeys = makeCard(scroll, 5, 232)
 makeCardHeader(Fx.UI.cardHotkeys, "ĐỔI PHÍM TẮT", Color3.fromRGB(167, 139, 250))
 Fx.UI.hkDefs = {
     { key = "Toggle", label = "Bật / Tắt" },
@@ -9869,8 +9878,8 @@ Fx.UI.hkDefs = {
 }
 for idx, hk in ipairs(Fx.UI.hkDefs) do
     local hy = 34 + (idx - 1) * 20
-    new("TextLabel", { Position = UDim2.fromOffset(10, hy), Size = UDim2.fromOffset(102, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Text = hk.label }, Fx.UI.cardHotkeys)
-    local b = new("TextButton", { Position = UDim2.fromOffset(118, hy), Size = UDim2.fromOffset(82, 18), BackgroundColor3 = C.row, BorderSizePixel = 0, AutoButtonColor = true, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.gold, Text = Fx.UI.shortKeyName(CONFIG.KEYS[hk.key]) }, Fx.UI.cardHotkeys)
+    new("TextLabel", { Position = UDim2.fromOffset(10, hy), Size = UDim2.fromOffset(220, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Text = hk.label }, Fx.UI.cardHotkeys)
+    local b = new("TextButton", { Position = UDim2.fromOffset(244, hy), Size = UDim2.fromOffset(160, 18), BackgroundColor3 = C.row, BorderSizePixel = 0, AutoButtonColor = true, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.gold, Text = Fx.UI.shortKeyName(CONFIG.KEYS[hk.key]) }, Fx.UI.cardHotkeys)
     new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
     new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.5 }, b)
     track(b.MouseButton1Click:Connect(function()
@@ -9931,7 +9940,7 @@ Fx.UI.loadKeybinds = function()
     end
 end
 
-makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 198, 190, 24, C.btnMuted, function()
+makeActionButton(Fx.UI.cardHotkeys, "Đặt lại mặc định", 10, 198, 394, 24, C.btnMuted, function()
     Fx.UI.rebindingKey = nil
     for k, v in pairs(Fx.UI.DEFAULT_KEYS) do CONFIG.KEYS[k] = v end
     pcall(Fx.UI.saveKeybinds)
@@ -9940,7 +9949,7 @@ end, 10)
 
 -- Chuyển card Ghi chú sang khu vực nội dung chính (tab Ghi chú) để cột phải cực gọn
 
-Fx.UI.cardQuickTools = makeCard(rightPanel, 6, 168)
+Fx.UI.cardQuickTools = makeCard(scroll, 6, 168)
 makeCardHeader(Fx.UI.cardQuickTools, "TIỆN ÍCH NHANH", Color3.fromRGB(56, 189, 248))
 Fx.UI.compareOrigOn = false
 Fx.UI.slotSaveMode = false
@@ -10055,10 +10064,10 @@ Fx.UI.actCopyCfg = function()
 end
 Fx.UI.btnCompareOrig = makeActionButton(Fx.UI.cardQuickTools, "Xem gốc", 10, 34, 92, 26, C.btn, Fx.UI.actCompareOrig, 10)
 makeActionButton(Fx.UI.cardQuickTools, "Chụp ảnh 5s", 108, 34, 92, 26, C.btn, Fx.UI.actCleanShot, 10)
-makeActionButton(Fx.UI.cardQuickTools, "S1", 10, 66, 44, 24, C.row, function() Fx.UI.applySlot(1) end, 10)
-makeActionButton(Fx.UI.cardQuickTools, "S2", 58, 66, 44, 24, C.row, function() Fx.UI.applySlot(2) end, 10)
-makeActionButton(Fx.UI.cardQuickTools, "S3", 106, 66, 44, 24, C.row, function() Fx.UI.applySlot(3) end, 10)
-Fx.UI.btnSlotSave = makeActionButton(Fx.UI.cardQuickTools, "Lưu", 154, 66, 46, 24, C.sel, function()
+makeActionButton(Fx.UI.cardQuickTools, "S1", 10, 66, 96, 24, C.row, function() Fx.UI.applySlot(1) end, 10)
+makeActionButton(Fx.UI.cardQuickTools, "S2", 112, 66, 96, 24, C.row, function() Fx.UI.applySlot(2) end, 10)
+makeActionButton(Fx.UI.cardQuickTools, "S3", 214, 66, 96, 24, C.row, function() Fx.UI.applySlot(3) end, 10)
+Fx.UI.btnSlotSave = makeActionButton(Fx.UI.cardQuickTools, "Lưu", 316, 66, 88, 24, C.sel, function()
     Fx.UI.slotSaveMode = not Fx.UI.slotSaveMode
     Fx.UI.btnSlotSave.Text = Fx.UI.slotSaveMode and "Chọn..." or "Lưu"
     if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = Fx.UI.slotSaveMode and "Bấm S1/S2/S3 để lưu" or "Đã hủy chế độ lưu" end
@@ -10098,11 +10107,11 @@ Fx.UI.actPasteCfg = function()
     if State.enabled then task.defer(function() if alive and State.enabled then pcall(applyAll, true) end end) end
     if Fx.UI.quickStatusLbl then Fx.UI.quickStatusLbl.Text = "Đã nhập JSON thành công" end
 end
-makeActionButton(Fx.UI.cardQuickTools, "Copy JSON", 10, 96, 92, 22, C.btnMuted, Fx.UI.actCopyCfg, 10)
-makeActionButton(Fx.UI.cardQuickTools, "Dán JSON", 108, 96, 92, 22, C.btnMuted, Fx.UI.actPasteCfg, 10)
-Fx.UI.pasteCfgBox = new("TextBox", { Position = UDim2.fromOffset(10, 122), Size = UDim2.fromOffset(190, 20), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT, TextSize = 9, TextColor3 = C.text, PlaceholderText = "Dán JSON (hoặc để trống đọc clipboard)", ClearTextOnFocus = false, Text = "" }, Fx.UI.cardQuickTools)
+makeActionButton(Fx.UI.cardQuickTools, "Copy JSON", 10, 96, 192, 22, C.btnMuted, Fx.UI.actCopyCfg, 11)
+makeActionButton(Fx.UI.cardQuickTools, "Dán JSON", 212, 96, 192, 22, C.btnMuted, Fx.UI.actPasteCfg, 11)
+Fx.UI.pasteCfgBox = new("TextBox", { Position = UDim2.fromOffset(10, 122), Size = UDim2.fromOffset(394, 20), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT, TextSize = 9, TextColor3 = C.text, PlaceholderText = "Dán JSON (hoặc để trống đọc clipboard)", ClearTextOnFocus = false, Text = "" }, Fx.UI.cardQuickTools)
 new("UICorner", { CornerRadius = UDim.new(0, 5) }, Fx.UI.pasteCfgBox)
-Fx.UI.quickStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 145), Size = UDim2.fromOffset(190, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "Sẵn sàng" }, Fx.UI.cardQuickTools)
+Fx.UI.quickStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(10, 145), Size = UDim2.fromOffset(394, 18), BackgroundTransparency = 1, Font = FONT, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "Sẵn sàng" }, Fx.UI.cardQuickTools)
 
 Fx.UI.cardNotes = makeCard(scroll, 8, 0)
 Fx.cardNotesRef = Fx.UI.cardNotes
@@ -10751,7 +10760,7 @@ refreshUI = function()
     setSwitchVisual(Fx.UI.btnWarmSunFixed, curF.warmSunFixed, C.resetStroke)
     setSwitchVisual(Fx.UI.btnBlueMoonFixed, curF.blueMoonFixed, C.selStroke)
     if Fx.UI.btnMouseUnlock then
-        Fx.UI.cardMouseUnlock.Visible = true
+        Fx.UI.cardMouseUnlock.Visible = (Fx.UI.activeMainTab == "Home" or Fx.UI.activeMainTab == "All" or Fx.UI.activeMainTab == nil)
         Fx.UI.btnMouseUnlock.Visible = true
         local ml = Fx.UI.btnMouseUnlock:FindFirstChild("SwitchLabel")
         if ml then ml.Text = "Mở khóa chuột (" .. Fx.UI.shortKeyName(CONFIG.KEYS.UnlockMouse) .. ")" end
