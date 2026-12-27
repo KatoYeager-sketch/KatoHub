@@ -3251,7 +3251,7 @@ local C = {
 }
 local FONT = Enum.Font.GothamMedium
 local FONT_BOLD = Enum.Font.GothamBold
-local MAIN_W, MAIN_H = 616, 616
+local MAIN_W, MAIN_H = 618, 616
 
 local function new(class, props, parent)
     local o = Instance.new(class)
@@ -3435,7 +3435,7 @@ local main = new("Frame", {
     Active = true,
     ClipsDescendants = true,
 }, gui)
-new("UICorner", { CornerRadius = UDim.new(0, 16) }, main)
+new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
 local _mainStroke = new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1.0, Transparency = 0.58 }, main)
 new("UIGradient", {
     Color = ColorSequence.new({
@@ -3461,7 +3461,8 @@ Fx.UI.twQuick = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.
 Fx.UI.twSwitch = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 -- Luminous Studio aurora accent bar
-local topGlow = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.24, BorderSizePixel = 0, ZIndex = 4 }, main)
+local topGlow = new("Frame", { Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -48, 0, 2), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.22, BorderSizePixel = 0, ZIndex = 4 }, main)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, topGlow)
 new("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 211, 153)),
@@ -3472,28 +3473,24 @@ new("UIGradient", {
 
 local titleBar = new("Frame", {
     Name = "TitleBar",
-    Size = UDim2.new(1, 0, 0, 50),
+    Position = UDim2.fromOffset(10, 10),
+    Size = UDim2.new(1, -20, 0, 44),
     BackgroundColor3 = Color3.fromRGB(255, 255, 255),
     BackgroundTransparency = 0.06,
     BorderSizePixel = 0,
     ZIndex = 3,
 }, main)
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(22, 29, 44), Color3.fromRGB(11, 15, 24)), Rotation = 90 }, titleBar)
-new("Frame", {
-    Size = UDim2.new(1, 0, 0, 1),
-    Position = UDim2.new(0, 0, 1, -1),
-    BackgroundColor3 = Color3.fromRGB(72, 90, 126),
-    BackgroundTransparency = 0.42,
-    BorderSizePixel = 0,
-}, titleBar)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, titleBar)
+new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.56 }, titleBar)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(24, 32, 48), Color3.fromRGB(13, 18, 29)), Rotation = 90 }, titleBar)
 
-local _titleHalo = new("Frame", { Position = UDim2.fromOffset(14, 17), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BackgroundTransparency = 0.78, BorderSizePixel = 0 }, titleBar)
+local _titleHalo = new("Frame", { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BackgroundTransparency = 0.78, BorderSizePixel = 0 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, _titleHalo)
-local titleDot = new("Frame", { Position = UDim2.fromOffset(18, 21), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, titleBar)
+local titleDot = new("Frame", { Position = UDim2.fromOffset(16, 18), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = Color3.fromRGB(52, 211, 153), BorderSizePixel = 0 }, titleBar)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
 new("TextLabel", {
-    Position = UDim2.fromOffset(34, 0),
-    Size = UDim2.fromOffset(118, 50),
+    Position = UDim2.fromOffset(32, 0),
+    Size = UDim2.fromOffset(118, 44),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
     TextSize = 15,
@@ -3502,8 +3499,8 @@ new("TextLabel", {
     Text = "KATO VISUAL",
 }, titleBar)
 local studioBadge = new("TextLabel", {
-    Position = UDim2.fromOffset(156, 15),
-    Size = UDim2.fromOffset(58, 20),
+    Position = UDim2.fromOffset(148, 12),
+    Size = UDim2.fromOffset(48, 20),
     BackgroundColor3 = C.goldSoft,
     BorderSizePixel = 0,
     Font = FONT_BOLD,
@@ -3515,8 +3512,8 @@ new("UICorner", { CornerRadius = UDim.new(0, 6) }, studioBadge)
 new("UIStroke", { Color = C.gold, Thickness = 1, Transparency = 0.55 }, studioBadge)
 
 local aiChip = new("TextLabel", {
-    Position = UDim2.fromOffset(220, 15),
-    Size = UDim2.fromOffset(34, 20),
+    Position = UDim2.fromOffset(202, 12),
+    Size = UDim2.fromOffset(30, 20),
     BackgroundColor3 = C.sel,
     BorderSizePixel = 0,
     Font = FONT_BOLD,
@@ -3528,8 +3525,8 @@ new("UICorner", { CornerRadius = UDim.new(0, 6) }, aiChip)
 new("UIStroke", { Color = C.selStroke, Thickness = 1, Transparency = 0.50 }, aiChip)
 
 local headerStatusPill = new("Frame", {
-    Position = UDim2.new(1, -264, 0, 13),
-    Size = UDim2.fromOffset(96, 24),
+    Position = UDim2.new(1, -250, 0, 10),
+    Size = UDim2.fromOffset(94, 24),
     BackgroundColor3 = C.onSoft,
     BorderSizePixel = 0,
 }, titleBar)
@@ -3540,8 +3537,8 @@ new("UICorner", { CornerRadius = UDim.new(1, 0) }, headerStatusDot)
 local headerStatusLbl = new("TextLabel", { Position = UDim2.fromOffset(23, 0), Size = UDim2.new(1, -26, 1, 0), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.onText, TextXAlignment = Enum.TextXAlignment.Left, Text = "ĐANG BẬT" }, headerStatusPill)
 
 local dragPill = new("TextLabel", {
-    Position = UDim2.new(1, -158, 0, 13),
-    Size = UDim2.fromOffset(84, 24),
+    Position = UDim2.new(1, -148, 0, 10),
+    Size = UDim2.fromOffset(82, 24),
     BackgroundColor3 = Color3.fromRGB(18, 22, 33),
     BorderSizePixel = 0,
     Font = FONT,
@@ -3554,8 +3551,8 @@ new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, dragPi
 
 local actHide
 local btnHeaderHide = new("TextButton", {
-    Position = UDim2.new(1, -64, 0, 12),
-    Size = UDim2.fromOffset(50, 26),
+    Position = UDim2.new(1, -58, 0, 9),
+    Size = UDim2.fromOffset(48, 26),
     BackgroundColor3 = C.btn,
     BorderSizePixel = 0,
     Font = FONT_BOLD,
@@ -3571,13 +3568,13 @@ new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.55 }, b
 -- Left Sidebar Navigation (exact 156px width)
 local sidebar = new("Frame", {
     Name = "Sidebar",
-    Position = UDim2.fromOffset(12, 62),
-    Size = UDim2.fromOffset(156, MAIN_H - 74),
+    Position = UDim2.fromOffset(10, 62),
+    Size = UDim2.fromOffset(156, MAIN_H - 72),
     BackgroundColor3 = Color3.fromRGB(255, 255, 255),
     BackgroundTransparency = 0.08,
     BorderSizePixel = 0,
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 16) }, sidebar)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, sidebar)
 new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.52 }, sidebar)
 new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(19, 25, 40), Color3.fromRGB(11, 15, 24)), Rotation = 90 }, sidebar)
 
@@ -3589,7 +3586,7 @@ new("TextLabel", {
     TextSize = 10,
     TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Text = "ĐIỀU HƯỚNG",
+    Text = "DANH MỤC CHẾ ĐỘ",
 }, sidebar)
 
 local tabBar = new("Frame", {
@@ -3658,8 +3655,8 @@ local sideGameLbl = new("TextLabel", {
 -- Center Content Scroll: width 422 - PaddingRight 8 = exact 414px card width (10px left + 394px content + 10px right!)
 local scroll = new("ScrollingFrame", {
     Name = "ContentScroll",
-    Position = UDim2.fromOffset(180, 62),
-    Size = UDim2.fromOffset(422, MAIN_H - 74),
+    Position = UDim2.fromOffset(176, 62),
+    Size = UDim2.fromOffset(430, MAIN_H - 72),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 2,
@@ -3699,7 +3696,7 @@ local function makeCard(parent, order, height)
         BorderSizePixel = 0,
     }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 12) }, f)
-    new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.68 }, f)
+    new("UIStroke", { Color = C.strokeLight, Thickness = 1, Transparency = 0.62 }, f)
     new("UIGradient", { Color = ColorSequence.new(C.cardTop, C.card), Rotation = 90 }, f)
     return f
 end
@@ -9430,14 +9427,14 @@ Fx.UI.tabApplyFn = nil
 ;(function()
     local activeTab = "Home"
     local tabDefs = {
-        { id = "Home", label = "Tổng quan", accent = C.gold },
-        { id = "Ctrl", label = "Điều khiển", accent = Color3.fromRGB(52, 211, 153) },
+        { id = "Home", label = "Tổng quan", accent = Color3.fromRGB(251, 191, 36) },
+        { id = "Ctrl", label = "Shader & AI", accent = Color3.fromRGB(52, 211, 153) },
         { id = "Pro", label = "Pro Studio", accent = Color3.fromRGB(56, 189, 248) },
         { id = "DLSS5", label = "DLSS 5 AI", accent = Color3.fromRGB(96, 165, 250) },
-        { id = "Adjust", label = "Tinh chỉnh", accent = Color3.fromRGB(125, 211, 252) },
-        { id = "Fx", label = "Hiệu ứng", accent = Color3.fromRGB(167, 139, 250) },
-        { id = "All", label = "Tất cả", accent = Color3.fromRGB(148, 163, 184) },
-        { id = "Notes", label = "Ghi chú", accent = Color3.fromRGB(251, 191, 36) },
+        { id = "Adjust", label = "Màu & Sáng", accent = Color3.fromRGB(125, 211, 252) },
+        { id = "Fx", label = "Bộ lọc FX", accent = Color3.fromRGB(167, 139, 250) },
+        { id = "All", label = "Xem tất cả", accent = Color3.fromRGB(148, 163, 184) },
+        { id = "Notes", label = "Ghi chú", accent = Color3.fromRGB(244, 114, 182) },
     }
     local tabBtns = {}
     local tabDots = {}
