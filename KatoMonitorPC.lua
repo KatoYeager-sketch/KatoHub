@@ -3262,16 +3262,17 @@ local function processQueue()
     local tgtFpsVal = targetFps()
     local targetDt = (type(tgtFpsVal) == "number" and tgtFpsVal > 0) and (1 / tgtFpsVal) or (1 / 60)
     local isCamTrickle = camMoving and nowClk >= (LowGfx.loadDeadline or 0)
-    budgetTime = math.clamp(targetDt * 0.055, 0.0008, 0.0018)
+    budgetTime = math.clamp(targetDt * 0.045, 0.00065, 0.00135)
     if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.35) then
-        itemBudget = 32
-        sweepBudget = 16
+        budgetTime = math.min(budgetTime, 0.0007)
+        itemBudget = 18
+        sweepBudget = 10
     elseif curFps >= 90 then
-        itemBudget = 100
-        sweepBudget = 52
+        itemBudget = 72
+        sweepBudget = 40
     else
-        itemBudget = 68
-        sweepBudget = 34
+        itemBudget = 44
+        sweepBudget = 22
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
         budgetTime = 0.006
@@ -3279,9 +3280,9 @@ local function processQueue()
         sweepBudget = 150
     else
         if isCamTrickle then
-            budgetTime = 0.0004
-            itemBudget = 12
-            sweepBudget = 8
+            budgetTime = 0.0003
+            itemBudget = 8
+            sweepBudget = 6
         end
         if nowClk < (LowGfx.settleUntil or 0) then
             budgetTime = budgetTime * 0.5
@@ -3375,11 +3376,19 @@ local function onAdded(inst)
     if not LowGfx.active then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
-    if LowGfx.cacheReady and LowGfx.cachedSet and not LowGfx.cachedSet[inst] then
+    if LowGfx.cacheReady and LowGfx.cachedSet and not CONFIG.EFFECT[cls] and not LowGfx.cachedSet[inst] and #LowGfx.cachedTargets < 6500 then
         LowGfx.cachedSet[inst] = true
         LowGfx.cachedTargets[#LowGfx.cachedTargets + 1] = inst
     end
-    pcall(applyLowBoostObj, inst)
+    local nowBoost = os.clock()
+    if nowBoost - (LowGfx.boostBurstFrame or 0) > 0.016 then
+        LowGfx.boostBurstFrame = nowBoost
+        LowGfx.boostBurstCount = 0
+    end
+    LowGfx.boostBurstCount = (LowGfx.boostBurstCount or 0) + 1
+    if LowGfx.boostBurstCount <= 40 then
+        pcall(applyLowBoostObj, inst)
+    end
     local wasPooled = Done[inst] or Counted[inst]
     if wasPooled then
         Done[inst] = nil
@@ -3583,7 +3592,7 @@ local function startClean(ram)
     State.lastClean[key] = os.date("%H:%M:%S")
     pcall(pruneMods)
     if type(collectgarbage) == "function" then
-        pcall(collectgarbage, "step", 40)
+        pcall(collectgarbage, "step", 10)
     end
     if not LowGfx.sweeping and LowGfx.head > LowGfx.tail and not (DeepScan and DeepScan.done) then
         sweep()
@@ -4184,7 +4193,20 @@ do
                 end
             end
         end
-        if hasWork then pcall(processQueue) elseif LowGfx.restoring then pcall(processRestoreQueue) end
+        if hasWork then
+            local targetNow = targetFps()
+            local targetDtNow = (type(targetNow) == "number" and targetNow > 0) and (1 / targetNow) or (1 / 60)
+            local processEvery = 2
+            if (State.fps > 0 and State.fps < 35) or (LowGfx.dtEma and LowGfx.dtEma > targetDtNow * 1.45) then
+                processEvery = 4
+            elseif (State.fps > 0 and State.fps < 50) or nowClk < (LowGfx.camMovingUntil or 0) then
+                processEvery = 3
+            end
+            if nowClk < (LowGfx.loadDeadline or 0) then processEvery = 1 end
+            if frames % processEvery == 0 then pcall(processQueue) end
+        elseif LowGfx.restoring and frames % 2 == 0 then
+            pcall(processRestoreQueue)
+        end
     end))
 end
 
@@ -4599,33 +4621,6 @@ LowGfx.ramAlertLbl = new("TextLabel", {
 }, LowGfx.ramAlertHud)
 LowGfx.lastRamToast = 0
 LowGfx.ramToastHideAt = 0
-task.spawn(function()
-    while alive do
-        task.wait(1.0)
-        if not alive then break end
-        if LowGfx.ramAlertHud then
-            local nowT = os.clock()
-            local r = currentRam()
-            local key = State.level
-            local th = State.levels[key] or 0
-            if State.enabled and State.ramNotify and th > 0 and r >= th then
-                if LowGfx.lastRamToast == 0 or (nowT - LowGfx.lastRamToast) >= 15 then
-                    LowGfx.lastRamToast = nowT
-                    LowGfx.ramToastHideAt = nowT + 4.5
-                    if LowGfx.ramAlertLbl then
-                        LowGfx.ramAlertLbl.Text = ("⚠ CẢNH BÁO RAM (%s)\n%.0f / %d MB — Đã vượt ngưỡng\nĐANG TỰ ĐỘNG DỌN RAM..."):format(key, r, th)
-                    end
-                    LowGfx.ramAlertHud.Visible = true
-                end
-            else
-                if r < th then LowGfx.lastRamToast = 0 end
-            end
-            if LowGfx.ramAlertHud.Visible and (not State.enabled or not State.ramNotify or nowT >= (LowGfx.ramToastHideAt or 0)) then
-                LowGfx.ramAlertHud.Visible = false
-            end
-        end
-    end
-end)
 
 function LowGfx.setHidden(v)
     State.uiHidden = v and true or false
@@ -4745,9 +4740,9 @@ function LowGfx.applyDeepScanResults()
         local tStart = os.clock()
         pcall(applyLowEnv)
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
-            local deadline = os.clock() + 0.008
+            local deadline = os.clock() + 0.0020
             local stepN = 0
-            while i <= n and stepN < 400 do
+            while i <= n and stepN < 96 do
                 if stepN % 16 == 0 and os.clock() >= deadline then break end
                 stepN = stepN + 1
                 local inst = targets[i]
@@ -5024,7 +5019,7 @@ function LowGfx.toggleGfxDropdown()
     if not LowGfx.gfxDropdown then return end
     local nextState = not LowGfx.gfxDropdown.Visible
     if nextState then
-        local yPos = math.clamp(108 - left.CanvasPosition.Y, 68, PANEL_H - 220)
+        local yPos = math.clamp(176 - left.CanvasPosition.Y, 68, PANEL_H - 220)
         LowGfx.gfxDropdown.Position = UDim2.fromOffset(154, yPos)
     end
     LowGfx.gfxDropdown.Visible = nextState
@@ -5153,6 +5148,7 @@ function LowGfx.actReset()
     setAllBoost(false)
     pcall(setNoSound, false)
     pcall(setStopFarAnim, false)
+    if LowGfx.applyBoostFFlags then pcall(LowGfx.applyBoostFFlags, false) end
     State.render3dTheme = "BLACK"
     setMouseUnlock(false)
     pcall(updateOverlay3DTheme)
@@ -5176,35 +5172,150 @@ function LowGfx.actReset()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-LowGfx.btnToggle = makeSwitch("Hệ thống", 0, 0, 142, 38, LowGfx.actToggle)
-LowGfx.btnGfxLevel = makeButton("", 146, 0, 142, 38, LowGfx.toggleGfxDropdown)
-LowGfx.btnRender = makeSwitch("Render 3D", 0, 42, 112, 38, LowGfx.actRender)
-LowGfx.btnRenderDropArrow = makeButton("▼", 114, 42, 28, 38, function()
+LowGfx.boostFFlagsActive = false
+LowGfx.appliedFFlags = {}
+LowGfx.fflagOkCount = 0
+LowGfx.fflagTotalCount = 5
+LowGfx.fflagPostFxOk = false
+LowGfx.fflagStatusText = ""
+
+function LowGfx.applyBoostFFlags(on)
+    local nextOn = on and true or false
+    if LowGfx.boostFFlagsActive == nextOn then
+        return LowGfx.fflagOkCount or 0
+    end
+    LowGfx.boostFFlagsActive = nextOn
+    LowGfx.fflagOkCount = 0
+    LowGfx.fflagPostFxOk = false
+    if typeof(setfflag) ~= "function" then
+        LowGfx.fflagStatusText = nextOn and "Executor không có setfflag → chạy Lua" or ""
+        return 0
+    end
+    if nextOn then
+        local targets = {
+            { "FFlagDisablePostFx", "True", "False" },
+            { "FIntRenderShadowIntensity", "0", "1" },
+            { "FIntFRMMinGrassDistance", "0", "100" },
+            { "FIntFRMMaxGrassDistance", "0", "290" },
+            { "FIntRenderGrassDetailStrands", "0", "1" },
+        }
+        local hasGet = (typeof(getfflag) == "function")
+        local okCount = 0
+        LowGfx.appliedFFlags = {}
+        for i = 1, #targets do
+            local t = targets[i]
+            local ok = pcall(setfflag, t[1], t[2])
+            if ok then
+                local verified = true
+                if hasGet then
+                    local gvOk, gv = pcall(getfflag, t[1])
+                    if gvOk and gv ~= nil then
+                        local s = string.lower(tostring(gv))
+                        local exp = string.lower(t[2])
+                        verified = (s == exp)
+                    end
+                end
+                if verified then
+                    okCount = okCount + 1
+                    LowGfx.appliedFFlags[#LowGfx.appliedFFlags + 1] = { t[1], t[3] }
+                    if t[1] == "FFlagDisablePostFx" then
+                        LowGfx.fflagPostFxOk = true
+                    end
+                end
+            end
+        end
+        LowGfx.fflagOkCount = okCount
+        if okCount > 0 then
+            LowGfx.fflagStatusText = ("FFlag OK (%d/%d) + Lua nhẹ"):format(okCount, #targets)
+        else
+            LowGfx.fflagStatusText = "FFlag bị bỏ qua → dùng Fix Lag Lua"
+        end
+        return okCount
+    else
+        local applied = LowGfx.appliedFFlags
+        if applied then
+            for i = 1, #applied do
+                local t = applied[i]
+                pcall(setfflag, t[1], t[2])
+            end
+        end
+        LowGfx.appliedFFlags = {}
+        LowGfx.fflagStatusText = ""
+        return 0
+    end
+end
+
+LowGfx.boostToggleToken = 0
+LowGfx.btnBoostToggleAll = makeButton("Bật hết: Fix Lag + FFlag (TẮT)", 0, 0, 288, 38, function()
+    local allOn = State.enabled and State.lowGfx and State.graySky and State.plasticSkills and State.fullBright and State.noFog
+    local nextOn = not allOn
+    LowGfx.boostToggleToken = (LowGfx.boostToggleToken or 0) + 1
+    local tok = LowGfx.boostToggleToken
+    if nextOn then
+        if not State.enabled and applyEnabled then pcall(applyEnabled, true) end
+        pcall(LowGfx.applyBoostFFlags, true)
+        if setGraySky then pcall(setGraySky, true) end
+        if setFullBright then pcall(setFullBright, true) end
+        if setNoFog then pcall(setNoFog, true) end
+        task.delay(0.5, function()
+            if alive and State.enabled and LowGfx.boostToggleToken == tok and LowGfx.setLowGfx then
+                pcall(LowGfx.setLowGfx, true)
+                if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+            end
+        end)
+        task.delay(1.2, function()
+            if alive and State.enabled and LowGfx.boostToggleToken == tok then
+                State.plasticSkills = true
+                if LowGfx.startDeepApply then pcall(LowGfx.startDeepApply) end
+                if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+            end
+        end)
+    else
+        pcall(LowGfx.applyBoostFFlags, false)
+        if setGraySky then pcall(setGraySky, false) end
+        State.plasticSkills = false
+        if setAllBoost then setAllBoost(false) end
+    end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
+LowGfx.boostDescLbl = new("TextLabel", {
+    Position = UDim2.fromOffset(2, 40), Size = UDim2.fromOffset(284, 24),
+    BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 11,
+    TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left,
+    TextWrapped = true,
+    Text = "Gồm: Hệ thống, FFlag ĐH (fallback Lua), Trời xám, Full Bright, Xóa sương, Giảm ĐH & MAP/SKILL (trừ Xóa Map, 3D).",
+}, left)
+
+LowGfx.btnToggle = makeSwitch("Hệ thống", 0, 68, 142, 38, LowGfx.actToggle)
+LowGfx.btnGfxLevel = makeButton("", 146, 68, 142, 38, LowGfx.toggleGfxDropdown)
+LowGfx.btnRender = makeSwitch("Render 3D", 0, 110, 112, 38, LowGfx.actRender)
+LowGfx.btnRenderDropArrow = makeButton("▼", 114, 110, 28, 38, function()
     if LowGfx.renderThemeDrop then
         LowGfx.renderThemeDrop.Visible = not LowGfx.renderThemeDrop.Visible
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnLow = makeSwitch("Giảm ĐH", 146, 42, 142, 38, LowGfx.actLow)
-LowGfx.btnGraySky = makeSwitch("Bầu trời", 0, 84, 142, 38, LowGfx.actGraySky)
-LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 84, 142, 38, saveSettings)
+LowGfx.btnLow = makeSwitch("Giảm ĐH", 146, 110, 142, 38, LowGfx.actLow)
+LowGfx.btnGraySky = makeSwitch("Bầu trời", 0, 152, 142, 38, LowGfx.actGraySky)
+LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 152, 142, 38, saveSettings)
 LowGfx.btnSave.BackgroundColor3 = C.save
-LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 126, 288, 38, LowGfx.actAutoLoad)
-LowGfx.btnModeCombat = makeButton("Combat", 0, 168, 93, 36, function()
+LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 194, 288, 38, LowGfx.actAutoLoad)
+LowGfx.btnModeCombat = makeButton("Combat", 0, 236, 93, 36, function()
     LowGfx.switchMode("Combat")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnModeScenery = makeButton("Scenery", 97, 168, 93, 36, function()
+LowGfx.btnModeScenery = makeButton("Scenery", 97, 236, 93, 36, function()
     LowGfx.switchMode("Scenery")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnModeUniversal = makeButton("ALL Game", 194, 168, 94, 36, function()
+LowGfx.btnModeUniversal = makeButton("ALL Game", 194, 236, 94, 36, function()
     LowGfx.switchMode("Universal")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 LowGfx.btnMode = LowGfx.btnModeCombat
-LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 0, 250, 288, 36, LowGfx.startModeScan)
-LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 210, 288, 36, function()
+LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 0, 318, 288, 36, LowGfx.startModeScan)
+LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 278, 288, 36, function()
     if not State.enabled then return end
     State.plasticSkills = not State.plasticSkills
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
@@ -5262,49 +5373,32 @@ LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 210, 288, 36, fu
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-label(292, 20, "TỐI ƯU NÂNG CAO (TẦM NHÌN & FPS)", C.dim)
-LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 316, 142, 36, function()
+label(360, 20, "TỐI ƯU NÂNG CAO (TẦM NHÌN & FPS)", C.dim)
+LowGfx.btnFullBright = makeSwitch("Full Bright", 0, 384, 142, 36, function()
     if not State.enabled then return end
     setFullBright(not State.fullBright)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 316, 142, 36, function()
+LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 384, 142, 36, function()
     if not State.enabled then return end
     setNoFog(not State.noFog)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnHideMap = makeSwitch("Xóa Map (Kể cả NPC)", 0, 356, 288, 34, LowGfx.actHideMap)
-LowGfx.btnNoSound = makeSwitch("Tắt âm FX", 0, 394, 142, 34, function()
+LowGfx.btnHideMap = makeSwitch("Xóa Map (Kể cả NPC)", 0, 424, 288, 34, LowGfx.actHideMap)
+LowGfx.btnNoSound = makeSwitch("Tắt âm FX", 0, 462, 142, 34, function()
     if not State.enabled then return end
     setNoSound(not State.noSound)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnStopFarAnim = makeSwitch("Dừng Anim xa", 146, 394, 142, 34, function()
+LowGfx.btnStopFarAnim = makeSwitch("Dừng Anim xa", 146, 462, 142, 34, function()
     if not State.enabled then return end
     setStopFarAnim(not State.stopFarAnim)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnBoostToggleAll = makeButton("Bật hết (Đang TẮT)", 0, 432, 288, 36, function()
-    local allOn = State.enabled and State.lowGfx and State.graySky and State.plasticSkills and State.fullBright and State.noFog
-    local nextOn = not allOn
-    if nextOn then
-        if not State.enabled and applyEnabled then pcall(applyEnabled, true) end
-        if setGraySky then pcall(setGraySky, true) end
-        State.plasticSkills = true
-        if setAllBoost then setAllBoost(true) end
-        if LowGfx.startDeepApply then task.defer(function() if alive and State.enabled and State.plasticSkills then pcall(LowGfx.startDeepApply) end end) end
-    else
-        if setGraySky then pcall(setGraySky, false) end
-        State.plasticSkills = false
-        if setAllBoost then setAllBoost(false) end
-    end
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
-LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
 
-LowGfx.btnHide = makeButton("Ẩn UI", 0, 474, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
+LowGfx.btnHide = makeButton("Ẩn UI", 0, 504, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
 
-label(518, 20, "CHẾ ĐỘ FPS", C.dim)
+label(548, 20, "CHẾ ĐỘ FPS", C.dim)
 
 LowGfx.fpsButtons = {}
 for i, item in ipairs({
@@ -5314,13 +5408,13 @@ for i, item in ipairs({
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 540 + math.floor((i - 1) / 2) * 42, 142, 38,
+    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 570 + math.floor((i - 1) / 2) * 42, 142, 38,
         function() setFpsMode(mode) end)
 end
 
-label(628, 34, "FPS tùy chỉnh (gõ số):", C.dim)
+label(658, 34, "FPS tùy chỉnh (gõ số):", C.dim)
 LowGfx.fpsBox = new("TextBox", {
-    Position = UDim2.fromOffset(198, 628), Size = UDim2.fromOffset(90, 34),
+    Position = UDim2.fromOffset(198, 658), Size = UDim2.fromOffset(90, 34),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 16,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
@@ -5337,19 +5431,19 @@ track(LowGfx.fpsBox.FocusLost:Connect(function(enterPressed)
     LowGfx.fpsBox.Text = tostring(State.customFps)
 end))
 
-label(668, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
+label(698, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
 
 LowGfx.levelButtons = {}
 for i, key in ipairs({ "L1", "L2", "L3" }) do
     local x = (i - 1) * 97
-    LowGfx.levelButtons[key] = makeButton(key, x, 690, 94, 38, function()
+    LowGfx.levelButtons[key] = makeButton(key, x, 720, 94, 38, function()
         if State.level == key then return end
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
     end)
     local box = new("TextBox", {
-        Position = UDim2.fromOffset(x, 732), Size = UDim2.fromOffset(94, 34),
+        Position = UDim2.fromOffset(x, 762), Size = UDim2.fromOffset(94, 34),
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 16,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
@@ -5366,13 +5460,13 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     LowGfx.levelBoxes[key] = box
 end
 
-label(770, 20, "chọn ngưỡng cảnh báo", C.dim)
-LowGfx.btnRamNotify = makeSwitch("Thông báo RAM", 0, 794, 288, 34, function()
+label(800, 20, "chọn ngưỡng cảnh báo", C.dim)
+LowGfx.btnRamNotify = makeSwitch("Thông báo RAM", 0, 824, 288, 34, function()
     State.ramNotify = not State.ramNotify
     if not State.ramNotify and LowGfx.ramAlertHud then LowGfx.ramAlertHud.Visible = false end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 834, 288, 38, LowGfx.actReset)
+LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 864, 288, 38, LowGfx.actReset)
 LowGfx.btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -5385,21 +5479,21 @@ function LowGfx.adjustUiScale(which, delta)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-label(878, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
+label(908, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 902), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 932), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
-makeButton("-", 122, 902, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
+makeButton("-", 122, 932, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
 LowGfx.mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 902), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 932), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, Text = "120%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.mainSizeLbl)
-makeButton("+", 242, 902, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
+makeButton("+", 242, 932, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
 
 
 local KEYBIND_SAVE_FILE = "KatoMonitorPC_Keybinds.json"
@@ -5485,7 +5579,7 @@ loadKeybinds()
 
 LowGfx.renderThemeDrop = new("Frame", {
     Name = "RenderThemeDrop",
-    Position = UDim2.fromOffset(0, 82),
+    Position = UDim2.fromOffset(0, 150),
     Size = UDim2.fromOffset(142, 68),
     BackgroundColor3 = Color3.fromRGB(22, 26, 38),
     BorderSizePixel = 0,
@@ -7363,13 +7457,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     if LowGfx.btnPlasticize then
         LowGfx.btnPlasticize.Visible = showPlastic
         if showPlastic then
-            LowGfx.btnPlasticize.Position = UDim2.fromOffset(0, 210)
+            LowGfx.btnPlasticize.Position = UDim2.fromOffset(0, 278)
             LowGfx.btnPlasticize.Size = UDim2.fromOffset(288, 36)
             setSwitch(LowGfx.btnPlasticize, State.plasticSkills, "Thay đổi MAP + SKILL")
         end
     end
     if LowGfx.btnScanMode then
-        LowGfx.btnScanMode.Position = showPlastic and UDim2.fromOffset(0, 250) or UDim2.fromOffset(0, 210)
+        LowGfx.btnScanMode.Position = showPlastic and UDim2.fromOffset(0, 318) or UDim2.fromOffset(0, 278)
         LowGfx.btnScanMode.Size = UDim2.fromOffset(288, 36)
     end
     if LowGfx._lastShowPlastic ~= showPlastic and left then
@@ -7441,7 +7535,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
     if LowGfx.btnBoostToggleAll then
         local allOn = State.enabled and State.lowGfx and State.graySky and State.plasticSkills and State.fullBright and State.noFog
-        setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết (Đang BẬT)" or "Bật hết (Đang TẮT)")
+        setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết: Fix Lag + FFlag (BẬT)" or "Bật hết: Fix Lag + FFlag (TẮT)")
+        if LowGfx.boostDescLbl then
+            local baseDesc = "Gồm: Hệ thống, FFlag ĐH (fallback Lua), Trời xám, Full Bright, Xóa sương, Giảm ĐH & MAP/SKILL (trừ Xóa Map, 3D)."
+            local st = (LowGfx.fflagStatusText and LowGfx.fflagStatusText ~= "") and (LowGfx.fflagStatusText .. " • " .. baseDesc) or baseDesc
+            setTxt(LowGfx.boostDescLbl, st)
+        end
         setBg(LowGfx.btnBoostToggleAll, allOn and C.off or C.on)
     end
     for mode, b in pairs(LowGfx.fpsButtons) do
@@ -7468,7 +7567,6 @@ if State.unlockMouse then setMouseUnlock(true) end
 syncOverlay3D()
 if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
 if State.gfxLevel ~= "AUTO" then task.delay(0.25, function() if alive and State.gfxLevel ~= "AUTO" then pcall(applyRobloxGfxLevel, State.gfxLevel) end end) end
-task.delay(3.5, function() if alive then LowGfx.startModeScan() end end)
 task.delay(2.5, function() if alive then pcall(LowGfx.loadDeepScanCache) end end)
 setRender3D(State.render3d)
 setGraySky(State.graySky)
@@ -7534,6 +7632,26 @@ function LowGfx.startMainLoop()
                 State.overSince = nil
                 Clean.autoHudBase = nil
                 Clean.autoHudFreed = 0
+            end
+
+            if LowGfx.ramAlertHud then
+                local nowRamT = os.clock()
+                local thRam = threshold or (State.levels[State.level] or 0)
+                if State.enabled and State.ramNotify and thRam > 0 and ram >= thRam then
+                    if LowGfx.lastRamToast == 0 or (nowRamT - LowGfx.lastRamToast) >= 15 then
+                        LowGfx.lastRamToast = nowRamT
+                        LowGfx.ramToastHideAt = nowRamT + 4.5
+                        if LowGfx.ramAlertLbl then
+                            LowGfx.ramAlertLbl.Text = ("⚠ CẢNH BÁO RAM (%s)\n%.0f / %d MB — Đã vượt ngưỡng\nĐANG TỰ ĐỘNG DỌN RAM..."):format(State.level, ram, thRam)
+                        end
+                        LowGfx.ramAlertHud.Visible = true
+                    end
+                elseif ram < thRam then
+                    LowGfx.lastRamToast = 0
+                end
+                if LowGfx.ramAlertHud.Visible and (not State.enabled or not State.ramNotify or nowRamT >= (LowGfx.ramToastHideAt or 0)) then
+                    LowGfx.ramAlertHud.Visible = false
+                end
             end
 
             if not State.uiHidden then
