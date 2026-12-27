@@ -28,28 +28,30 @@ local CONFIG = {
     AUTO_STOP = false,
     ANTI_AFK = true,
     VISUAL_TUNING = {
-        COMBAT_HAZE_BASE = 0.22,
-        COMBAT_HAZE_MULT = 0.85,
+        COMBAT_HAZE_BASE = 0.14,
+        COMBAT_HAZE_MULT = 0.65,
+        COMBAT_BRIGHT_CAP = 1.75,
+        COMBAT_EXP_CAP = -0.06,
         SCENERY_HAZE_CAP = 1.65,
-        BLOOM_THR_FLOOR = 1.35,
-        BLOOM_INT_CAP = 0.34,
+        BLOOM_THR_FLOOR = 1.65,
+        BLOOM_INT_CAP = 0.24,
         CC_TINT_STRENGTH = 0.72,
         DLSS5_CC_TINT_SCALE = 0.35,
-        EXPOSURE_CAP_GUARD = 0.08,
-        BRIGHTNESS_CAP_GUARD = 2.25,
-        MASTER_ATM_HAZE_CAP = 1.45,
+        EXPOSURE_CAP_GUARD = 0.02,
+        BRIGHTNESS_CAP_GUARD = 1.95,
+        MASTER_ATM_HAZE_CAP = 1.30,
     },
 }
 
 local PRESETS = {
     Combat = {
-        bright = 1.64, exposure = -0.08, sat = 0.20, contrast = 0.15,
-        bloom = 0.14, bloomSize = 14, bloomThr = 1.62, rays = 0.09, raysSpread = 0.76,
-        tint = Color3.fromRGB(255, 252, 246), warm = Color3.fromRGB(255, 228, 192), warmMix = 0.24,
-        sunGold = Color3.fromRGB(255, 206, 122), sunMix = 0.24, glare = 0.07,
-        ambient = Color3.fromRGB(96, 108, 132), ambMix = 0.22,
-        atmDensity = 0.06, atmOffset = 0.06, atmHaze = 0.32, shadowSoft = 0.14,
-        envDiff = 0.44, envSpec = 0.32, dof = false, autoFog = false,
+        bright = 1.42, exposure = -0.18, sat = 0.16, contrast = 0.14,
+        bloom = 0.07, bloomSize = 11, bloomThr = 2.15, rays = 0.04, raysSpread = 0.70,
+        tint = Color3.fromRGB(250, 252, 255), warm = Color3.fromRGB(255, 232, 204), warmMix = 0.14,
+        sunGold = Color3.fromRGB(255, 212, 146), sunMix = 0.12, glare = 0.02,
+        ambient = Color3.fromRGB(88, 100, 124), ambMix = 0.20,
+        atmDensity = 0.04, atmOffset = 0.05, atmHaze = 0.18, shadowSoft = 0.14,
+        envDiff = 0.38, envSpec = 0.24, dof = false, autoFog = false,
     },
     [1] = {
         bright = 1.56, exposure = -0.10, sat = 0.16, contrast = 0.16,
@@ -3352,7 +3354,7 @@ local function queueAutoLoad(force)
         local targetPlaceId = tonumber(game.PlaceId) or 0
         local payload
         local modeAll = State.autoLoadGame and "true" or "false"
-        payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local PID=%d;local ALL=%s;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(0.8);local J=tostring(game.JobId);if E._KatoAutoLoadJob==J and E.Kato_Shader then return end;local H=game:GetService("HttpService");local allow=ALL or ((tonumber(game.PlaceId) or 0)==PID);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" then local okJ,d=pcall(function()return H:JSONDecode(raw)end);if okJ and type(d)=="table" then if d.autoLoadGame==true then allow=true elseif d.autoLoad==true and (tonumber(game.PlaceId) or 0)==PID then allow=true elseif d.autoLoadGame==false and d.autoLoad==false then allow=false end end end end end;if not allow then return end;if E.Kato_Shader and E._KatoAutoLoadJob~=J then E.Kato_Shader=nil end;for _i=1,6 do if E._KatoAutoLoadJob==J and E.Kato_Shader then return end;local f=loadstring(E.Kato_Shader_AutoLoadCode);if f and pcall(f) and E.Kato_Shader then E._KatoAutoLoadJob=J;return end;task.wait(1.6)end end)'):format(baseCode, targetPlaceId, modeAll, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE)
+        payload = ('local E=(getgenv and getgenv())or shared;E.Kato_Shader_AutoLoadCode=%q;local URL=%q;local PID=%d;local ALL=%s;task.spawn(function()if not game:IsLoaded()then game.Loaded:Wait()end;local P=game:GetService("Players");while not P.LocalPlayer do task.wait(0.2)end;task.wait(1.0);local J=tostring(game.PlaceId or 0)..":"..tostring(game.JobId or "");if E._KatoAutoLoadJob==J and E.Kato_Shader then return end;local H=game:GetService("HttpService");local allow=ALL or ((tonumber(game.PlaceId) or 0)==PID);if type(isfile)=="function" and type(readfile)=="function" then local ok,ex=pcall(isfile,%q);if ok and ex then local okR,raw=pcall(readfile,%q);if okR and type(raw)=="string" then local okJ,d=pcall(function()return H:JSONDecode(raw)end);if okJ and type(d)=="table" then if d.autoLoadGame==true then allow=true elseif d.autoLoad==true and (tonumber(game.PlaceId) or 0)==PID then allow=true elseif d.autoLoadGame==false and d.autoLoad==false then allow=false end end end end end;if not allow then return end;if E.Kato_Shader and E._KatoAutoLoadJob~=J then pcall(function()if E.Kato_Shader.Destroy then E.Kato_Shader.Destroy()end end);E.Kato_Shader=nil end;for _i=1,8 do if E._KatoAutoLoadJob==J and E.Kato_Shader then return end;local okF,f=pcall(loadstring,E.Kato_Shader_AutoLoadCode);if okF and type(f)=="function" and pcall(f) and E.Kato_Shader then E._KatoAutoLoadJob=J;return end;if type(URL)=="string" and #URL>0 then local okH,src=pcall(function()return game:HttpGet(URL)end);if okH and type(src)=="string" and #src>100 then local okL,f2=pcall(loadstring,src);if okL and type(f2)=="function" and pcall(f2) and E.Kato_Shader then E._KatoAutoLoadJob=J;return end end end;task.wait(1.8)end end)'):format(baseCode, CONFIG.RAW_URL or "", targetPlaceId, modeAll, CONFIG.SAVE_FILE, CONFIG.SAVE_FILE)
         local okQ = pcall(qot, payload)
         if okQ then teleportQueued = true end
     end
@@ -4325,7 +4327,7 @@ task.spawn(function()
     while not P.LocalPlayer do task.wait(0.2) end
     task.wait(1.5)
     local E = (getgenv and getgenv()) or shared
-    local J = tostring(game.JobId)
+    local J = tostring(game.PlaceId or 0) .. ":" .. tostring(game.JobId or "")
     if E.Kato_Shader and E._KatoAutoLoadJob == J then return end
     if type(isfile) == "function" and type(readfile) == "function" then
         local ok, ex = pcall(isfile, %q)
@@ -4340,20 +4342,34 @@ task.spawn(function()
             end
         end
     end
-    if E.Kato_Shader and E._KatoAutoLoadJob ~= J then E.Kato_Shader = nil end
+    if E.Kato_Shader and E._KatoAutoLoadJob ~= J then
+        pcall(function() if E.Kato_Shader.Destroy then E.Kato_Shader.Destroy() end end)
+        E.Kato_Shader = nil
+    end
     local code = %q
+    local url = %q
     E.Kato_Shader_AutoLoadCode = code
-    for i = 1, 6 do
+    for i = 1, 8 do
         if E.Kato_Shader and E._KatoAutoLoadJob == J then return end
-        local f = loadstring(code)
-        if f and pcall(f) and E.Kato_Shader then
+        local okF, f = pcall(loadstring, code)
+        if okF and type(f) == "function" and pcall(f) and E.Kato_Shader then
             E._KatoAutoLoadJob = J
             return
+        end
+        if type(url) == "string" and #url > 0 then
+            local okH, src = pcall(function() return game:HttpGet(url) end)
+            if okH and type(src) == "string" and #src > 100 then
+                local okL, f2 = pcall(loadstring, src)
+                if okL and type(f2) == "function" and pcall(f2) and E.Kato_Shader then
+                    E._KatoAutoLoadJob = J
+                    return
+                end
+            end
         end
         task.wait(1.8)
     end
 end)
-]]):format(CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, baseCode)
+]]):format(CONFIG.SAVE_FILE, CONFIG.SAVE_FILE, baseCode, CONFIG.RAW_URL or "")
     local wroteAny = false
     if type(writefile) == "function" then
         if type(isfolder) == "function" and type(makefolder) == "function" then
@@ -8598,8 +8614,9 @@ function VisualUp.composeLighting(force)
     if anyEnv or flashB > 0 then
         VisualUp.saveOrigEnv()
         local _vt = CONFIG.VISUAL_TUNING
-        local capB = State.exposureGuard and (_vt and _vt.BRIGHTNESS_CAP_GUARD or 2.25) or 2.75
-        local capE = State.exposureGuard and (_vt and _vt.EXPOSURE_CAP_GUARD or 0.08) or 0.24
+        local _isPvp = (State.mode == "Combat")
+        local capB = _isPvp and (_vt and _vt.COMBAT_BRIGHT_CAP or 1.75) or (State.exposureGuard and (_vt and _vt.BRIGHTNESS_CAP_GUARD or 1.95) or 2.55)
+        local capE = _isPvp and (_vt and _vt.COMBAT_EXP_CAP or -0.06) or (State.exposureGuard and (_vt and _vt.EXPOSURE_CAP_GUARD or 0.02) or 0.20)
         pcall(function()
             Lighting.Brightness = math.clamp(bright, 0.5, capB) + flashB
             Lighting.ExposureCompensation = math.clamp(exp, -0.8, capE) + flashE
@@ -10965,7 +10982,7 @@ task.spawn(function()
     end
 end)
 ENV.Kato_Shader = { Destroy = destroy, State = State }
-ENV._KatoAutoLoadJob = tostring(game.JobId)
+ENV._KatoAutoLoadJob = tostring(game.PlaceId or 0) .. ":" .. tostring(game.JobId or "")
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
 if fit then pcall(fit) end
