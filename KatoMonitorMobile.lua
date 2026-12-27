@@ -3022,18 +3022,11 @@ function LowGfx.setHideMap(on)
             for i = 1, #list do
                 if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return false end
                 hideMapApplyOne(list[i])
-                if i % 400 == 0 then task.wait() end
+                if i % 250 == 0 then task.wait() end
             end
             return true
         end
-        task.spawn(function()
-            if not sweepHideMap() then return end
-            while alive and State.hideMap and State.enabled and myTok == LowGfx.hideMapToken do
-                task.wait(15.0)
-                if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then break end
-                if not sweepHideMap() then break end
-            end
-        end)
+        task.spawn(sweepHideMap)
         LowGfx.hideMapConn = workspace.DescendantAdded:Connect(function(inst)
             if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return end
             hideMapApplyOne(inst)
@@ -3058,13 +3051,7 @@ function LowGfx.setHideMap(on)
                 n = n + 1
                 if n % 600 == 0 then task.wait() end
             end
-            if alive and not State.hideMap and myTok == LowGfx.hideMapToken then
-                for _, inst in ipairs(workspace:GetDescendants()) do
-                    if inst:IsA("BasePart") and inst.LocalTransparencyModifier > 0 and not LowGfx.isPlayerOnlyDesc(inst) then
-                        pcall(function() inst.LocalTransparencyModifier = 0 end)
-                    end
-                end
-            end
+
         end)
     end
 end
@@ -3182,7 +3169,7 @@ local function processQueue()
     if camMoving and nowClk >= (LowGfx.loadDeadline or 0) then
         return
     end
-    budgetTime = math.clamp(targetDt * 0.045, 0.0006, 0.0014)
+    budgetTime = math.clamp(targetDt * 0.035, 0.0005, 0.0010)
     if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.35) then
         itemBudget = 24
         sweepBudget = 10
@@ -3818,10 +3805,15 @@ track(workspace.DescendantAdded:Connect(function(inst)
     if LowGfx.active and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
         onAdded(inst)
         if State.mode == "Scenery" then
-            suppressSceneryDelayedFx(inst)
-            task.delay(0.15, function() suppressSceneryDelayedFx(inst) end)
-            task.delay(0.55, function() suppressSceneryDelayedFx(inst) end)
-            task.delay(1.60, function() suppressSceneryDelayedFx(inst) end)
+            local cls = inst.ClassName
+            if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" or cls == "Model" or inst:IsA("BasePart") then
+                suppressSceneryDelayedFx(inst)
+                task.delay(0.35, function()
+                    if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent then
+                        suppressSceneryDelayedFx(inst)
+                    end
+                end)
+            end
         end
     end
 end))
