@@ -223,6 +223,37 @@ local State = {
     rimDof = false,
     smartWater = false,
     exposureGuard = false,
+    smartSunRays = false,
+    pbrPolish = false,
+    aerialMist = false,
+    cinematicVignette = false,
+    lockClockTime = false,
+    proClockTime = 14.0,
+    proGradeOn = false,
+    proFovOn = false,
+    proFov = 70,
+    proBright = 2.0,
+    proExp = 0.0,
+    proContrast = 0.0,
+    proSat = 0.0,
+    proBloom = 0.35,
+    weatherType = "",
+    lookLut = "",
+    filmGrain = false,
+    letterboxOn = false,
+    motionBlurOn = false,
+    volClouds = false,
+    stormLightning = false,
+    autumnLeaves = false,
+    warmLantern = false,
+    splitTone = "",
+    proClarity = 0.0,
+    chromaticOn = false,
+    camRoll = 0,
+    freecamOn = false,
+    cleanPlayers = false,
+    hideCoreGui = false,
+    autoRealTimeCombo = false,
     moodPack = "",
     robloxGfxAuto = true,
     robloxGfxLevel = 5,
@@ -3925,6 +3956,36 @@ saveGraphicsSettings = function()
         rimDof = State.rimDof,
         smartWater = State.smartWater,
         exposureGuard = State.exposureGuard,
+        smartSunRays = State.smartSunRays,
+        pbrPolish = State.pbrPolish,
+        aerialMist = State.aerialMist,
+        cinematicVignette = State.cinematicVignette,
+        lockClockTime = State.lockClockTime,
+        proClockTime = State.proClockTime,
+        proGradeOn = State.proGradeOn,
+        proFovOn = State.proFovOn,
+        proFov = State.proFov,
+        proBright = State.proBright,
+        proExp = State.proExp,
+        proContrast = State.proContrast,
+        proSat = State.proSat,
+        proBloom = State.proBloom,
+        weatherType = State.weatherType,
+        lookLut = State.lookLut,
+        filmGrain = State.filmGrain,
+        letterboxOn = State.letterboxOn,
+        motionBlurOn = State.motionBlurOn,
+        volClouds = State.volClouds,
+        stormLightning = State.stormLightning,
+        autumnLeaves = State.autumnLeaves,
+        warmLantern = State.warmLantern,
+        splitTone = State.splitTone,
+        proClarity = State.proClarity,
+        chromaticOn = State.chromaticOn,
+        camRoll = State.camRoll,
+        cleanPlayers = State.cleanPlayers,
+        hideCoreGui = State.hideCoreGui,
+        autoRealTimeCombo = State.autoRealTimeCombo,
         moodPack = State.moodPack,
         showSun = State.showSun ~= false,
         showMoon = State.showMoon ~= false,
@@ -3992,6 +4053,36 @@ local function loadGraphicsSettings()
     if type(data.rimDof) == "boolean" then State.rimDof = data.rimDof end
     if type(data.smartWater) == "boolean" then State.smartWater = data.smartWater end
     if type(data.exposureGuard) == "boolean" then State.exposureGuard = data.exposureGuard end
+    if type(data.smartSunRays) == "boolean" then State.smartSunRays = data.smartSunRays end
+    if type(data.pbrPolish) == "boolean" then State.pbrPolish = data.pbrPolish end
+    if type(data.aerialMist) == "boolean" then State.aerialMist = data.aerialMist end
+    if type(data.cinematicVignette) == "boolean" then State.cinematicVignette = data.cinematicVignette end
+    if type(data.lockClockTime) == "boolean" then State.lockClockTime = data.lockClockTime end
+    if type(data.proClockTime) == "number" then State.proClockTime = math.clamp(data.proClockTime, 0, 24) end
+    if type(data.proGradeOn) == "boolean" then State.proGradeOn = data.proGradeOn end
+    if type(data.proFovOn) == "boolean" then State.proFovOn = data.proFovOn end
+    if type(data.proFov) == "number" then State.proFov = math.clamp(data.proFov, 50, 100) end
+    if type(data.proBright) == "number" then State.proBright = math.clamp(data.proBright, 0.5, 4.0) end
+    if type(data.proExp) == "number" then State.proExp = math.clamp(data.proExp, -1.0, 1.0) end
+    if type(data.proContrast) == "number" then State.proContrast = math.clamp(data.proContrast, -0.5, 0.8) end
+    if type(data.proSat) == "number" then State.proSat = math.clamp(data.proSat, -0.8, 0.8) end
+    if type(data.proBloom) == "number" then State.proBloom = math.clamp(data.proBloom, 0, 1.2) end
+    if type(data.weatherType) == "string" then State.weatherType = data.weatherType end
+    if type(data.lookLut) == "string" then State.lookLut = data.lookLut end
+    if type(data.filmGrain) == "boolean" then State.filmGrain = data.filmGrain end
+    if type(data.letterboxOn) == "boolean" then State.letterboxOn = data.letterboxOn end
+    if type(data.motionBlurOn) == "boolean" then State.motionBlurOn = data.motionBlurOn end
+    if type(data.volClouds) == "boolean" then State.volClouds = data.volClouds end
+    if type(data.stormLightning) == "boolean" then State.stormLightning = data.stormLightning end
+    if type(data.autumnLeaves) == "boolean" then State.autumnLeaves = data.autumnLeaves end
+    if type(data.warmLantern) == "boolean" then State.warmLantern = data.warmLantern end
+    if type(data.splitTone) == "string" then State.splitTone = data.splitTone end
+    if type(data.proClarity) == "number" then State.proClarity = math.clamp(data.proClarity, 0, 1.0) end
+    if type(data.chromaticOn) == "boolean" then State.chromaticOn = data.chromaticOn end
+    if type(data.camRoll) == "number" then State.camRoll = math.clamp(data.camRoll, -25, 25) end
+    if type(data.cleanPlayers) == "boolean" then State.cleanPlayers = data.cleanPlayers end
+    if type(data.hideCoreGui) == "boolean" then State.hideCoreGui = data.hideCoreGui end
+    if type(data.autoRealTimeCombo) == "boolean" then State.autoRealTimeCombo = data.autoRealTimeCombo end
     if type(data.moodPack) == "string" then State.moodPack = data.moodPack end
     if type(data.showSun) == "boolean" then State.showSun = data.showSun end
     if type(data.showMoon) == "boolean" then State.showMoon = data.showMoon end
@@ -6696,6 +6787,7 @@ Fx.UI.lblInfo = makeRichLabel(Fx.UI.cardInfo, 14, 38, 386, 88, 13)
 local VisualUp = {
     dofObj = nil,
     origWater = nil,
+    origPbr = nil,
     origCC = nil,
     origBloom = nil,
     origAtm = nil,
@@ -6703,44 +6795,52 @@ local VisualUp = {
     ccObj = nil,
     bloomObj = nil,
     atmObj = nil,
+    vignetteGui = nil,
     lastTod = 0,
+    lastSun = 0,
+    lastMist = 0,
     lastWater = 0,
     lastGuard = 0,
     moods = {
         Cinematic = {
-            bright = 2.0, exp = -0.10, amb = Color3.fromRGB(78, 86, 108), outAmb = Color3.fromRGB(115, 128, 152),
-            top = Color3.fromRGB(255, 224, 185), bot = Color3.fromRGB(48, 62, 92),
-            ccTint = Color3.fromRGB(255, 242, 226), ccContrast = 0.22, ccSat = 0.14, ccBright = -0.02,
-            bloomInt = 0.45, bloomSize = 24, bloomThr = 1.05,
-            atmDens = 0.28, atmHaze = 1.2, atmCol = Color3.fromRGB(185, 200, 225), atmDec = Color3.fromRGB(120, 100, 115),
+            bright = 2.05, exp = -0.14, amb = Color3.fromRGB(68, 78, 102), outAmb = Color3.fromRGB(108, 124, 152),
+            top = Color3.fromRGB(255, 218, 172), bot = Color3.fromRGB(40, 56, 88),
+            ccTint = Color3.fromRGB(255, 238, 218), ccContrast = 0.28, ccSat = 0.16, ccBright = -0.03,
+            bloomInt = 0.50, bloomSize = 26, bloomThr = 1.00,
+            atmDens = 0.32, atmHaze = 1.5, atmCol = Color3.fromRGB(182, 200, 228), atmDec = Color3.fromRGB(110, 92, 112),
+            pbrDiff = 0.85, pbrSpec = 0.90, shadowSoft = 0.22,
         },
         AnimeCrisp = {
-            bright = 2.55, exp = 0.12, amb = Color3.fromRGB(118, 136, 168), outAmb = Color3.fromRGB(152, 178, 220),
-            top = Color3.fromRGB(215, 238, 255), bot = Color3.fromRGB(98, 128, 175),
-            ccTint = Color3.fromRGB(246, 252, 255), ccContrast = 0.18, ccSat = 0.30, ccBright = 0.04,
-            bloomInt = 0.38, bloomSize = 20, bloomThr = 1.15,
-            atmDens = 0.18, atmHaze = 0.55, atmCol = Color3.fromRGB(178, 220, 255), atmDec = Color3.fromRGB(130, 175, 235),
+            bright = 2.65, exp = 0.14, amb = Color3.fromRGB(122, 142, 178), outAmb = Color3.fromRGB(160, 188, 232),
+            top = Color3.fromRGB(210, 238, 255), bot = Color3.fromRGB(96, 132, 188),
+            ccTint = Color3.fromRGB(244, 252, 255), ccContrast = 0.22, ccSat = 0.38, ccBright = 0.05,
+            bloomInt = 0.42, bloomSize = 22, bloomThr = 1.12,
+            atmDens = 0.20, atmHaze = 0.65, atmCol = Color3.fromRGB(172, 220, 255), atmDec = Color3.fromRGB(122, 174, 240),
+            pbrDiff = 0.72, pbrSpec = 0.75, shadowSoft = 0.38,
         },
         DarkFantasy = {
-            bright = 1.65, exp = -0.18, amb = Color3.fromRGB(58, 52, 86), outAmb = Color3.fromRGB(88, 76, 128),
-            top = Color3.fromRGB(175, 148, 255), bot = Color3.fromRGB(32, 28, 58),
-            ccTint = Color3.fromRGB(224, 212, 255), ccContrast = 0.28, ccSat = 0.18, ccBright = -0.04,
-            bloomInt = 0.55, bloomSize = 28, bloomThr = 0.95,
-            atmDens = 0.36, atmHaze = 1.8, atmCol = Color3.fromRGB(108, 92, 165), atmDec = Color3.fromRGB(58, 42, 95),
+            bright = 1.55, exp = -0.22, amb = Color3.fromRGB(52, 44, 82), outAmb = Color3.fromRGB(82, 68, 128),
+            top = Color3.fromRGB(172, 136, 255), bot = Color3.fromRGB(24, 20, 52),
+            ccTint = Color3.fromRGB(218, 202, 255), ccContrast = 0.34, ccSat = 0.22, ccBright = -0.05,
+            bloomInt = 0.62, bloomSize = 30, bloomThr = 0.90,
+            atmDens = 0.40, atmHaze = 2.1, atmCol = Color3.fromRGB(102, 82, 168), atmDec = Color3.fromRGB(50, 36, 92),
+            pbrDiff = 0.88, pbrSpec = 0.95, shadowSoft = 0.16,
         },
         WarmSunset = {
-            bright = 2.25, exp = 0.06, amb = Color3.fromRGB(138, 92, 74), outAmb = Color3.fromRGB(198, 128, 86),
-            top = Color3.fromRGB(255, 182, 118), bot = Color3.fromRGB(122, 68, 86),
-            ccTint = Color3.fromRGB(255, 224, 188), ccContrast = 0.20, ccSat = 0.24, ccBright = 0.02,
-            bloomInt = 0.50, bloomSize = 26, bloomThr = 1.00,
-            atmDens = 0.30, atmHaze = 1.5, atmCol = Color3.fromRGB(255, 190, 138), atmDec = Color3.fromRGB(178, 92, 88),
+            bright = 2.30, exp = 0.08, amb = Color3.fromRGB(148, 92, 68), outAmb = Color3.fromRGB(212, 128, 78),
+            top = Color3.fromRGB(255, 170, 102), bot = Color3.fromRGB(128, 62, 82),
+            ccTint = Color3.fromRGB(255, 218, 176), ccContrast = 0.25, ccSat = 0.30, ccBright = 0.02,
+            bloomInt = 0.56, bloomSize = 28, bloomThr = 0.96,
+            atmDens = 0.34, atmHaze = 1.8, atmCol = Color3.fromRGB(255, 182, 126), atmDec = Color3.fromRGB(184, 84, 80),
+            pbrDiff = 0.86, pbrSpec = 0.88, shadowSoft = 0.28,
         },
         CrystalClear = {
-            bright = 2.40, exp = 0.08, amb = Color3.fromRGB(128, 134, 146), outAmb = Color3.fromRGB(168, 178, 194),
-            top = Color3.fromRGB(250, 252, 255), bot = Color3.fromRGB(118, 132, 152),
-            ccTint = Color3.fromRGB(255, 255, 255), ccContrast = 0.16, ccSat = 0.12, ccBright = 0.03,
-            bloomInt = 0.26, bloomSize = 14, bloomThr = 1.35,
-            atmDens = 0.08, atmHaze = 0.20, atmCol = Color3.fromRGB(220, 236, 255), atmDec = Color3.fromRGB(180, 210, 240),
+            bright = 2.48, exp = 0.10, amb = Color3.fromRGB(132, 140, 152), outAmb = Color3.fromRGB(174, 186, 204),
+            top = Color3.fromRGB(252, 254, 255), bot = Color3.fromRGB(120, 136, 158),
+            ccTint = Color3.fromRGB(255, 255, 255), ccContrast = 0.22, ccSat = 0.16, ccBright = 0.04,
+            bloomInt = 0.28, bloomSize = 14, bloomThr = 1.32,
+            atmDens = 0.07, atmHaze = 0.18, atmCol = Color3.fromRGB(224, 240, 255), atmDec = Color3.fromRGB(184, 214, 246),
+            pbrDiff = 0.90, pbrSpec = 0.96, shadowSoft = 0.18,
         },
     },
     moodOrder = {
@@ -6752,6 +6852,41 @@ local VisualUp = {
     },
     moodBtns = {},
 }
+
+-- 24h smooth keyframes for Dynamic TOD (no hard color jumps)
+VisualUp.todKeys = {
+    { t = 0.0,  tint = Color3.fromRGB(196, 214, 255), sat = 0.12, con = 0.20, top = Color3.fromRGB(108, 138, 218), bot = Color3.fromRGB(28, 38, 72),  outA = Color3.fromRGB(72, 90, 138) },
+    { t = 5.0,  tint = Color3.fromRGB(224, 210, 242), sat = 0.16, con = 0.18, top = Color3.fromRGB(178, 152, 212), bot = Color3.fromRGB(58, 48, 86),  outA = Color3.fromRGB(112, 96, 132) },
+    { t = 6.5,  tint = Color3.fromRGB(255, 224, 194), sat = 0.24, con = 0.18, top = Color3.fromRGB(255, 190, 138), bot = Color3.fromRGB(98, 72, 92),  outA = Color3.fromRGB(176, 132, 120) },
+    { t = 9.0,  tint = Color3.fromRGB(248, 252, 255), sat = 0.22, con = 0.18, top = Color3.fromRGB(236, 246, 255), bot = Color3.fromRGB(110, 132, 168), outA = Color3.fromRGB(152, 174, 204) },
+    { t = 13.0, tint = Color3.fromRGB(252, 253, 255), sat = 0.24, con = 0.20, top = Color3.fromRGB(248, 250, 255), bot = Color3.fromRGB(118, 138, 170), outA = Color3.fromRGB(160, 180, 208) },
+    { t = 16.5, tint = Color3.fromRGB(255, 226, 188), sat = 0.28, con = 0.22, top = Color3.fromRGB(255, 178, 118), bot = Color3.fromRGB(108, 68, 86),  outA = Color3.fromRGB(192, 132, 108) },
+    { t = 18.5, tint = Color3.fromRGB(255, 202, 166), sat = 0.26, con = 0.24, top = Color3.fromRGB(255, 140, 96),  bot = Color3.fromRGB(78, 46, 78),   outA = Color3.fromRGB(166, 102, 104) },
+    { t = 20.5, tint = Color3.fromRGB(204, 214, 250), sat = 0.14, con = 0.20, top = Color3.fromRGB(122, 142, 214), bot = Color3.fromRGB(34, 42, 76),  outA = Color3.fromRGB(82, 98, 144) },
+    { t = 24.0, tint = Color3.fromRGB(196, 214, 255), sat = 0.12, con = 0.20, top = Color3.fromRGB(108, 138, 218), bot = Color3.fromRGB(28, 38, 72),  outA = Color3.fromRGB(72, 90, 138) },
+}
+
+function VisualUp.sampleTod(ct)
+    ct = (ct or 12) % 24
+    local keys = VisualUp.todKeys
+    local a, b = keys[1], keys[#keys]
+    for i = 1, #keys - 1 do
+        if ct >= keys[i].t and ct <= keys[i + 1].t then
+            a, b = keys[i], keys[i + 1]
+            break
+        end
+    end
+    local span = math.max(b.t - a.t, 0.001)
+    local alpha = math.clamp((ct - a.t) / span, 0, 1)
+    return {
+        tint = a.tint:Lerp(b.tint, alpha),
+        sat  = a.sat + (b.sat - a.sat) * alpha,
+        con  = a.con + (b.con - a.con) * alpha,
+        top  = a.top:Lerp(b.top, alpha),
+        bot  = a.bot:Lerp(b.bot, alpha),
+        outA = a.outA:Lerp(b.outA, alpha),
+    }
+end
 
 function VisualUp.ensureObj(name, className)
     local cur = Lighting:FindFirstChild(name)
@@ -6795,6 +6930,7 @@ function VisualUp.applyMoodPack(id)
         VisualUp.destroyObj("KatoShader_MoodBloom")
         VisualUp.destroyObj("KatoShader_MoodAtm")
         VisualUp.restoreOrigEnv()
+        if State.pbrPolish then VisualUp.applyPbrPolish(true) end
         return
     end
     local m = VisualUp.moods[id]
@@ -6830,8 +6966,9 @@ function VisualUp.applyMoodPack(id)
         atm.Haze = m.atmHaze
         atm.Color = m.atmCol
         atm.Decay = m.atmDec
-        atm.Glare = 0.22
+        atm.Glare = 0.28
     end)
+    if State.pbrPolish then VisualUp.applyPbrPolish(true) end
 end
 
 function VisualUp.applyRimDof(on)
@@ -6843,18 +6980,19 @@ function VisualUp.applyRimDof(on)
     pcall(function()
         local dof = VisualUp.ensureObj("KatoShader_RimDof", "DepthOfFieldEffect")
         dof.Enabled = true
-        dof.NearIntensity = 0
-        dof.FocusDistance = 65
-        dof.InFocusRadius = 90
-        dof.FarIntensity = 0.30
+        dof.NearIntensity = 0.08
+        dof.FocusDistance = 55
+        dof.InFocusRadius = 72
+        dof.FarIntensity = 0.42
     end)
     pcall(function()
         local atm = VisualUp.ensureObj("KatoShader_RimAtm", "Atmosphere")
-        atm.Density = 0.26
-        atm.Haze = 1.0
-        atm.Glare = 0.28
-        atm.Color = Color3.fromRGB(195, 215, 245)
-        atm.Decay = Color3.fromRGB(130, 150, 195)
+        atm.Density = 0.28
+        atm.Offset = 0.15
+        atm.Haze = 1.25
+        atm.Glare = 0.34
+        atm.Color = Color3.fromRGB(192, 214, 248)
+        atm.Decay = Color3.fromRGB(122, 146, 198)
     end)
 end
 
@@ -6863,33 +7001,141 @@ function VisualUp.applyDynamicTod()
         VisualUp.destroyObj("KatoShader_TodCC")
         return
     end
-    local ct = Lighting.ClockTime or 12
-    local tint, sat, con, top, outA
-    if ct >= 5 and ct < 8 then
-        -- Bình minh ấm cam hồng
-        tint = Color3.fromRGB(255, 228, 204); sat = 0.18; con = 0.14
-        top = Color3.fromRGB(255, 198, 150); outA = Color3.fromRGB(168, 134, 128)
-    elseif ct >= 8 and ct < 16.5 then
-        -- Trưa trong xanh tươi sáng
-        tint = Color3.fromRGB(246, 252, 255); sat = 0.20; con = 0.16
-        top = Color3.fromRGB(235, 246, 255); outA = Color3.fromRGB(148, 168, 198)
-    elseif ct >= 16.5 and ct < 19.5 then
-        -- Hoàng hôn rực rỡ tím vàng
-        tint = Color3.fromRGB(255, 214, 178); sat = 0.24; con = 0.20
-        top = Color3.fromRGB(255, 162, 108); outA = Color3.fromRGB(185, 118, 108)
-    else
-        -- Đêm xanh sâu dịu mắt (không tối đen)
-        tint = Color3.fromRGB(205, 220, 255); sat = 0.10; con = 0.18
-        top = Color3.fromRGB(120, 148, 220); outA = Color3.fromRGB(78, 96, 142)
-    end
+    local s = VisualUp.sampleTod(Lighting.ClockTime or 12)
     pcall(function()
         local cc = VisualUp.ensureObj("KatoShader_TodCC", "ColorCorrectionEffect")
         cc.Enabled = true
-        cc.TintColor = tint
-        cc.Saturation = sat
-        cc.Contrast = con
-        Lighting.ColorShift_Top = top
-        Lighting.OutdoorAmbient = outA
+        cc.TintColor = s.tint
+        cc.Saturation = s.sat
+        cc.Contrast = s.con
+        Lighting.ColorShift_Top = s.top
+        Lighting.ColorShift_Bottom = s.bot
+        Lighting.OutdoorAmbient = s.outA
+    end)
+end
+
+function VisualUp.applySmartSunRays(on)
+    if not on then
+        VisualUp.destroyObj("KatoShader_SunRays")
+        return
+    end
+    local ct = (Lighting.ClockTime or 12) % 24
+    local intensity, spread = 0, 0.55
+    if ct >= 5.0 and ct < 8.5 then
+        local peak = 1 - math.abs(ct - 6.75) / 1.75
+        intensity = 0.12 + 0.22 * math.clamp(peak, 0, 1)
+        spread = 0.72 + 0.22 * math.clamp(peak, 0, 1)
+    elseif ct >= 8.5 and ct < 15.8 then
+        intensity = 0.14
+        spread = 0.62
+    elseif ct >= 15.8 and ct < 19.8 then
+        local peak = 1 - math.abs(ct - 17.8) / 2.0
+        intensity = 0.14 + 0.24 * math.clamp(peak, 0, 1)
+        spread = 0.76 + 0.22 * math.clamp(peak, 0, 1)
+    else
+        intensity = 0.0
+        spread = 0.45
+    end
+    pcall(function()
+        local sr = VisualUp.ensureObj("KatoShader_SunRays", "SunRaysEffect")
+        sr.Enabled = (intensity > 0.01)
+        sr.Intensity = intensity
+        sr.Spread = spread
+    end)
+end
+
+function VisualUp.applyPbrPolish(on)
+    if not on then
+        if VisualUp.origPbr then
+            for k, v in pairs(VisualUp.origPbr) do
+                pcall(function() Lighting[k] = v end)
+            end
+            VisualUp.origPbr = nil
+        end
+        return
+    end
+    if not VisualUp.origPbr then
+        VisualUp.origPbr = {
+            EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+            EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+            ShadowSoftness = Lighting.ShadowSoftness,
+            GlobalShadows = Lighting.GlobalShadows,
+        }
+    end
+    local m = State.moodPack and VisualUp.moods[State.moodPack] or nil
+    pcall(function()
+        Lighting.GlobalShadows = true
+        Lighting.EnvironmentDiffuseScale = (m and m.pbrDiff) or 0.85
+        Lighting.EnvironmentSpecularScale = (m and m.pbrSpec) or 0.92
+        Lighting.ShadowSoftness = (m and m.shadowSoft) or 0.22
+    end)
+end
+
+function VisualUp.applyAerialMist(on)
+    if not on then
+        VisualUp.destroyObj("KatoShader_AerialAtm")
+        return
+    end
+    local ct = (Lighting.ClockTime or 12) % 24
+    local s = VisualUp.sampleTod(ct)
+    local isGolden = (ct >= 5.0 and ct < 8.5) or (ct >= 16.0 and ct < 19.5)
+    local isNight = (ct < 5.0 or ct >= 20.0)
+    local m = State.moodPack and VisualUp.moods[State.moodPack] or nil
+    pcall(function()
+        local atm = VisualUp.ensureObj("KatoShader_AerialAtm", "Atmosphere")
+        atm.Density = (m and math.clamp(m.atmDens + 0.06, 0.14, 0.48)) or (isNight and 0.34 or (isGolden and 0.32 or 0.24))
+        atm.Offset = isGolden and 0.22 or 0.12
+        atm.Haze = isGolden and 2.2 or (isNight and 1.8 or 1.15)
+        atm.Glare = isGolden and 0.48 or (isNight and 0.12 or 0.26)
+        atm.Color = m and m.atmCol or s.outA:Lerp(Color3.fromRGB(220, 232, 248), isNight and 0.25 or 0.50)
+        atm.Decay = m and m.atmDec or s.bot:Lerp(Color3.fromRGB(115, 130, 165), 0.35)
+    end)
+end
+
+function VisualUp.applyCinematicVignette(on)
+    if not on then
+        if VisualUp.vignetteGui then
+            pcall(function() VisualUp.vignetteGui:Destroy() end)
+            VisualUp.vignetteGui = nil
+        end
+        return
+    end
+    if VisualUp.vignetteGui and VisualUp.vignetteGui.Parent then return end
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not pg then return end
+        local old = pg:FindFirstChild("KatoShader_Vignette")
+        if old then old:Destroy() end
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "KatoShader_Vignette"
+        gui.IgnoreGuiInset = true
+        gui.ResetOnSpawn = false
+        gui.DisplayOrder = -1
+        gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        local function edge(pos, size, rot, edgeAlpha)
+            local f = Instance.new("Frame")
+            f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            f.BorderSizePixel = 0
+            f.Position = pos
+            f.Size = size
+            f.Active = false
+            f.Selectable = false
+            local g = Instance.new("UIGradient")
+            g.Rotation = rot
+            g.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, edgeAlpha),
+                NumberSequenceKeypoint.new(0.45, math.min(edgeAlpha + 0.28, 1)),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            g.Parent = f
+            f.Parent = gui
+        end
+        edge(UDim2.new(0, 0, 0, 0),    UDim2.new(1, 0, 0.20, 0), 90,  0.48)
+        edge(UDim2.new(0, 0, 0.80, 0), UDim2.new(1, 0, 0.20, 0), 270, 0.44)
+        edge(UDim2.new(0, 0, 0, 0),    UDim2.new(0.18, 0, 1, 0), 0,   0.46)
+        edge(UDim2.new(0.82, 0, 0, 0), UDim2.new(0.18, 0, 1, 0), 180, 0.46)
+        gui.Parent = pg
+        VisualUp.vignetteGui = gui
     end)
 end
 
@@ -6919,46 +7165,1288 @@ function VisualUp.applySmartWater(on)
     local under = cam and (cam.CFrame.Position.Y < -2)
     pcall(function()
         terrain.WaterColor = Color3.new(
-            math.clamp(oa.R * 0.45 + 0.08, 0.08, 0.42),
-            math.clamp(oa.G * 0.55 + 0.22, 0.24, 0.68),
-            math.clamp(oa.B * 0.65 + 0.30, 0.36, 0.85)
+            math.clamp(oa.R * 0.42 + 0.06, 0.06, 0.38),
+            math.clamp(oa.G * 0.56 + 0.24, 0.26, 0.72),
+            math.clamp(oa.B * 0.68 + 0.32, 0.40, 0.90)
         )
-        terrain.WaterReflectance = under and 0.15 or 0.45
-        terrain.WaterTransparency = under and 0.65 or 0.35
-        terrain.WaterWaveSize = under and 0.02 or 0.09
-        terrain.WaterWaveSpeed = under and 4 or 8
+        terrain.WaterReflectance = under and 0.14 or 0.68
+        terrain.WaterTransparency = under and 0.62 or 0.28
+        terrain.WaterWaveSize = under and 0.02 or 0.14
+        terrain.WaterWaveSpeed = under and 4 or 10
     end)
 end
 
 function VisualUp.applyExposureGuard()
     if not State.exposureGuard then return end
     pcall(function()
-        if Lighting.ExposureCompensation > 0.32 then
-            Lighting.ExposureCompensation = Lighting.ExposureCompensation * 0.82
+        if Lighting.ExposureCompensation > 0.34 then
+            Lighting.ExposureCompensation = Lighting.ExposureCompensation * 0.80
         end
-        if Lighting.Brightness > 3.2 then
-            Lighting.Brightness = 3.2
+        if Lighting.Brightness > 3.25 then
+            Lighting.Brightness = 3.25
         end
         for _, ch in ipairs(Lighting:GetChildren()) do
-            if ch:IsA("BloomEffect") and ch.Enabled and ch.Intensity > 0.55 then
-                ch.Intensity = 0.55
+            if ch:IsA("BloomEffect") and ch.Enabled and ch.Intensity > 0.60 then
+                ch.Intensity = 0.60
+            elseif ch:IsA("SunRaysEffect") and ch.Enabled and ch.Intensity > 0.40 then
+                ch.Intensity = 0.40
             end
         end
     end)
 end
 
+
+function VisualUp.makeSlider(parent, labelText, y, minVal, maxVal, stepVal, fmt, getVal, onSet)
+    local row = new("Frame", {
+        Position = UDim2.fromOffset(10, y),
+        Size = UDim2.fromOffset(394, 32),
+        BackgroundColor3 = C.row,
+        BorderSizePixel = 0,
+    }, parent)
+    new("UICorner", { CornerRadius = UDim.new(0, 7) }, row)
+    new("TextLabel", {
+        Position = UDim2.fromOffset(8, 2),
+        Size = UDim2.fromOffset(145, 13),
+        BackgroundTransparency = 1,
+        Font = FONT_BOLD,
+        TextSize = 10,
+        TextColor3 = C.sub,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Text = labelText,
+    }, row)
+    local valLbl = new("TextLabel", {
+        Position = UDim2.fromOffset(156, 2),
+        Size = UDim2.fromOffset(58, 13),
+        BackgroundTransparency = 1,
+        Font = FONT_BOLD,
+        TextSize = 10,
+        TextColor3 = C.gold,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        Text = string.format(fmt, getVal()),
+    }, row)
+    local track = new("TextButton", {
+        Position = UDim2.fromOffset(8, 19),
+        Size = UDim2.fromOffset(312, 8),
+        BackgroundColor3 = Color3.fromRGB(28, 34, 48),
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, row)
+    new("UICorner", { CornerRadius = UDim.new(0, 4) }, track)
+    local fill = new("Frame", {
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = C.selStroke,
+        BorderSizePixel = 0,
+    }, track)
+    new("UICorner", { CornerRadius = UDim.new(0, 4) }, fill)
+
+    local function sync()
+        local v = math.clamp(getVal(), minVal, maxVal)
+        local ratio = (v - minVal) / math.max(maxVal - minVal, 0.0001)
+        fill.Size = UDim2.new(ratio, 0, 1, 0)
+        valLbl.Text = string.format(fmt, v)
+    end
+    local function setFromX(absX)
+        local rel = math.clamp((absX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+        local raw = minVal + rel * (maxVal - minVal)
+        local snapped = math.floor(raw / stepVal + 0.5) * stepVal
+        snapped = math.clamp(snapped, minVal, maxVal)
+        onSet(snapped)
+        sync()
+    end
+    local dragging = false
+    track.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            setFromX(inp.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            setFromX(inp.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    makeActionButton(row, "-", 328, 4, 28, 24, C.btn, function()
+        onSet(math.clamp(getVal() - stepVal, minVal, maxVal))
+        sync()
+    end, 13)
+    makeActionButton(row, "+", 360, 4, 28, 24, C.btn, function()
+        onSet(math.clamp(getVal() + stepVal, minVal, maxVal))
+        sync()
+    end, 13)
+    sync()
+    return { sync = sync }
+end
+
+function VisualUp.applyProGrade()
+    if not State.proGradeOn then
+        VisualUp.destroyObj("KatoShader_ProGradeCC")
+        VisualUp.destroyObj("KatoShader_ProBloom")
+        if VisualUp.origGrade then
+            pcall(function() Lighting.Brightness = VisualUp.origGrade.Brightness end)
+            pcall(function() Lighting.ExposureCompensation = VisualUp.origGrade.ExposureCompensation end)
+            VisualUp.origGrade = nil
+        end
+        return
+    end
+    if not VisualUp.origGrade then
+        VisualUp.origGrade = {
+            Brightness = Lighting.Brightness,
+            ExposureCompensation = Lighting.ExposureCompensation,
+        }
+    end
+    pcall(function()
+        Lighting.Brightness = State.proBright
+        Lighting.ExposureCompensation = State.proExp
+    end)
+    pcall(function()
+        local cc = VisualUp.ensureObj("KatoShader_ProGradeCC", "ColorCorrectionEffect")
+        cc.Enabled = true
+        cc.Contrast = State.proContrast
+        cc.Saturation = State.proSat
+    end)
+    pcall(function()
+        local bl = VisualUp.ensureObj("KatoShader_ProBloom", "BloomEffect")
+        bl.Enabled = (State.proBloom > 0.01)
+        bl.Intensity = State.proBloom
+        bl.Size = 22
+        bl.Threshold = 1.05
+    end)
+end
+
+function VisualUp.applyProClock()
+    if State.lockClockTime then
+        pcall(function() Lighting.ClockTime = State.proClockTime end)
+    end
+end
+
+function VisualUp.applyProFov()
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    if not State.proFovOn then
+        if VisualUp.origFov then
+            pcall(function() cam.FieldOfView = VisualUp.origFov end)
+            VisualUp.origFov = nil
+        end
+        return
+    end
+    if not VisualUp.origFov then VisualUp.origFov = cam.FieldOfView end
+    pcall(function() cam.FieldOfView = State.proFov end)
+end
+
+function VisualUp.applyWeather(kind)
+    if VisualUp.weatherPart then
+        pcall(function() VisualUp.weatherPart:Destroy() end)
+        VisualUp.weatherPart = nil
+    end
+    State.weatherType = kind or ""
+    if State.weatherType == "" then return end
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local part = Instance.new("Part")
+        part.Name = "KatoShader_WeatherBox"
+        part.Size = Vector3.new(90, 2, 90)
+        part.Transparency = 1
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, 26, 0))
+        local em = Instance.new("ParticleEmitter")
+        em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        em.LightEmission = (kind == "Firefly") and 1 or 0.2
+        if kind == "Rain" then
+            em.Color = ColorSequence.new(Color3.fromRGB(185, 215, 255))
+            em.Size = NumberSequence.new(0.14)
+            em.Transparency = NumberSequence.new(0.35)
+            em.Rate = 110
+            em.Lifetime = NumberRange.new(0.7, 1.0)
+            em.Speed = NumberRange.new(58, 72)
+            em.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "Snow" then
+            em.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
+            em.Size = NumberSequence.new(0.30)
+            em.Transparency = NumberSequence.new(0.15)
+            em.Rate = 55
+            em.Lifetime = NumberRange.new(3.0, 4.5)
+            em.Speed = NumberRange.new(8, 13)
+            em.SpreadAngle = Vector2.new(18, 18)
+            em.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "Sakura" then
+            em.Color = ColorSequence.new(Color3.fromRGB(255, 182, 214), Color3.fromRGB(255, 230, 240))
+            em.Size = NumberSequence.new(0.36)
+            em.Transparency = NumberSequence.new(0.12)
+            em.Rate = 36
+            em.Lifetime = NumberRange.new(3.5, 5.2)
+            em.Speed = NumberRange.new(7, 11)
+            em.SpreadAngle = Vector2.new(35, 35)
+            em.RotSpeed = NumberRange.new(-90, 90)
+            em.EmissionDirection = Enum.NormalId.Bottom
+        elseif kind == "Firefly" then
+            part.Size = Vector3.new(70, 14, 70)
+            em.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120))
+            em.Size = NumberSequence.new(0.24)
+            em.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.3, 0.1),
+                NumberSequenceKeypoint.new(0.7, 0.2),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            em.Rate = 28
+            em.Lifetime = NumberRange.new(2.5, 4.5)
+            em.Speed = NumberRange.new(1.5, 3.5)
+            em.SpreadAngle = Vector2.new(180, 180)
+        end
+        em.Parent = part
+        part.Parent = workspace
+        VisualUp.weatherPart = part
+    end)
+end
+
+function VisualUp.updateWeatherPos()
+    if not VisualUp.weatherPart or not VisualUp.weatherPart.Parent then return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local offY = (State.weatherType == "Firefly") and 2 or 26
+    pcall(function()
+        VisualUp.weatherPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, offY, 0))
+    end)
+end
+
+function VisualUp.applyLookLut(id)
+    State.lookLut = id or ""
+    if State.lookLut == "" then
+        VisualUp.destroyObj("KatoShader_LookLutCC")
+        return
+    end
+    local lutMap = {
+        TealOrange = { tint = Color3.fromRGB(255, 232, 206), con = 0.24, sat = 0.22, br = -0.02 },
+        Sepia      = { tint = Color3.fromRGB(246, 218, 178), con = 0.14, sat = -0.42, br = -0.01 },
+        ColdSteel  = { tint = Color3.fromRGB(208, 226, 250), con = 0.26, sat = -0.28, br = -0.03 },
+    }
+    local l = lutMap[State.lookLut]
+    if not l then return end
+    pcall(function()
+        local cc = VisualUp.ensureObj("KatoShader_LookLutCC", "ColorCorrectionEffect")
+        cc.Enabled = true
+        cc.TintColor = l.tint
+        cc.Contrast = l.con
+        cc.Saturation = l.sat
+        cc.Brightness = l.br
+    end)
+end
+
+function VisualUp.applyFilmGrain(on)
+    if not on then
+        if VisualUp.grainGui then pcall(function() VisualUp.grainGui:Destroy() end); VisualUp.grainGui = nil end
+        return
+    end
+    if VisualUp.grainGui and VisualUp.grainGui.Parent then return end
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not pg then return end
+        local old = pg:FindFirstChild("KatoShader_FilmGrain")
+        if old then old:Destroy() end
+        local g = Instance.new("ScreenGui")
+        g.Name = "KatoShader_FilmGrain"
+        g.IgnoreGuiInset = true
+        g.ResetOnSpawn = false
+        g.DisplayOrder = -1
+        local img = Instance.new("ImageLabel")
+        img.BackgroundTransparency = 1
+        img.Size = UDim2.new(1, 0, 1, 0)
+        img.Image = "rbxassetid://9968344105"
+        img.ImageTransparency = 0.91
+        img.ScaleType = Enum.ScaleType.Tile
+        img.TileSize = UDim2.fromOffset(256, 256)
+        img.Active = false
+        img.Parent = g
+        g.Parent = pg
+        VisualUp.grainGui = g
+    end)
+end
+
+function VisualUp.applyLetterbox(on)
+    if not on then
+        if VisualUp.letterboxGui then pcall(function() VisualUp.letterboxGui:Destroy() end); VisualUp.letterboxGui = nil end
+        return
+    end
+    if VisualUp.letterboxGui and VisualUp.letterboxGui.Parent then return end
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not pg then return end
+        local old = pg:FindFirstChild("KatoShader_Letterbox")
+        if old then old:Destroy() end
+        local g = Instance.new("ScreenGui")
+        g.Name = "KatoShader_Letterbox"
+        g.IgnoreGuiInset = true
+        g.ResetOnSpawn = false
+        g.DisplayOrder = -2
+        local function bar(pos, sz)
+            local f = Instance.new("Frame")
+            f.BackgroundColor3 = Color3.new(0, 0, 0)
+            f.BorderSizePixel = 0
+            f.Position = pos
+            f.Size = sz
+            f.Active = false
+            f.Parent = g
+        end
+        bar(UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0.105, 0))
+        bar(UDim2.new(0, 0, 0.895, 0), UDim2.new(1, 0, 0.105, 0))
+        g.Parent = pg
+        VisualUp.letterboxGui = g
+    end)
+end
+
+function VisualUp.updateMotionBlur()
+    if not State.motionBlurOn then
+        VisualUp.destroyObj("KatoShader_MotionBlur")
+        VisualUp.lastLook = nil
+        return
+    end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local look = cam.CFrame.LookVector
+    local target = 0
+    if VisualUp.lastLook then
+        local dot = math.clamp(VisualUp.lastLook:Dot(look), -1, 1)
+        local ang = math.acos(dot)
+        target = math.clamp(ang * 95, 0, 10)
+    end
+    VisualUp.lastLook = look
+    VisualUp.curBlur = (VisualUp.curBlur or 0) * 0.65 + target * 0.35
+    if VisualUp.curBlur < 0.3 then VisualUp.curBlur = 0 end
+    pcall(function()
+        local bl = VisualUp.ensureObj("KatoShader_MotionBlur", "BlurEffect")
+        bl.Enabled = (VisualUp.curBlur > 0.25)
+        bl.Size = VisualUp.curBlur
+    end)
+end
+
+function VisualUp.exitPhotoMode()
+    if VisualUp.photoExitGui then
+        pcall(function() VisualUp.photoExitGui:Destroy() end)
+        VisualUp.photoExitGui = nil
+    end
+    State.hidden = false
+    main.Visible = true
+    if fpsHud then fpsHud.Visible = false end
+    if refreshUI then pcall(refreshUI) end
+end
+
+function VisualUp.enterPhotoMode()
+    State.hidden = true
+    main.Visible = false
+    if fpsHud then fpsHud.Visible = false end
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not pg then return end
+        local old = pg:FindFirstChild("KatoShader_PhotoExit")
+        if old then old:Destroy() end
+        local g = Instance.new("ScreenGui")
+        g.Name = "KatoShader_PhotoExit"
+        g.IgnoreGuiInset = true
+        g.ResetOnSpawn = false
+        g.DisplayOrder = 9999
+        local btn = Instance.new("TextButton")
+        btn.Position = UDim2.new(1, -134, 1, -46)
+        btn.Size = UDim2.fromOffset(120, 32)
+        btn.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+        btn.BackgroundTransparency = 0.25
+        btn.BorderSizePixel = 0
+        btn.Font = FONT_BOLD
+        btn.TextSize = 12
+        btn.TextColor3 = Color3.fromRGB(240, 246, 255)
+        btn.Text = "Thoát chụp"
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 16)
+        local st = Instance.new("UIStroke", btn)
+        st.Color = Color3.fromRGB(251, 191, 36)
+        st.Thickness = 1
+        st.Transparency = 0.35
+        btn.MouseButton1Click:Connect(VisualUp.exitPhotoMode)
+        btn.Parent = g
+        g.Parent = pg
+        VisualUp.photoExitGui = g
+    end)
+end
+
+
+function VisualUp.applyVolClouds(on)
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if not terrain then return end
+    if not on then
+        for _, ch in ipairs(terrain:GetChildren()) do
+            if ch.Name == "KatoShader_Clouds" then pcall(function() ch:Destroy() end) end
+        end
+        return
+    end
+    pcall(function()
+        local cl = terrain:FindFirstChild("KatoShader_Clouds")
+        if not cl then
+            cl = Instance.new("Clouds")
+            cl.Name = "KatoShader_Clouds"
+            cl.Parent = terrain
+        end
+        cl.Enabled = true
+        cl.Cover = 0.62
+        cl.Density = 0.72
+        cl.Color = Color3.fromRGB(242, 246, 255)
+    end)
+end
+
+function VisualUp.updateVolClouds()
+    if not State.volClouds then return end
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    local cl = terrain and terrain:FindFirstChild("KatoShader_Clouds")
+    if not cl then return end
+    local ct = (Lighting.ClockTime or 12) % 24
+    local s = VisualUp.sampleTod(ct)
+    pcall(function()
+        cl.Color = s.tint:Lerp(Color3.fromRGB(255, 255, 255), 0.45)
+        cl.Cover = (State.weatherType == "Rain") and 0.85 or 0.60
+    end)
+end
+
+function VisualUp.updateStormLightning()
+    if not State.stormLightning then return end
+    local now = os.clock()
+    if now < (VisualUp.nextBolt or 0) then return end
+    VisualUp.nextBolt = now + math.random(4, 9)
+    task.spawn(function()
+        local origB = Lighting.Brightness
+        local origE = Lighting.ExposureCompensation
+        pcall(function()
+            Lighting.Brightness = origB + 2.4
+            Lighting.ExposureCompensation = origE + 0.55
+        end)
+        task.wait(0.06)
+        pcall(function()
+            Lighting.Brightness = origB
+            Lighting.ExposureCompensation = origE
+        end)
+        task.wait(0.08)
+        pcall(function()
+            Lighting.Brightness = origB + 1.5
+            Lighting.ExposureCompensation = origE + 0.35
+        end)
+        task.wait(0.07)
+        pcall(function()
+            Lighting.Brightness = origB
+            Lighting.ExposureCompensation = origE
+        end)
+    end)
+end
+
+function VisualUp.applyAutumnLeaves(on)
+    if VisualUp.leavesPart then
+        pcall(function() VisualUp.leavesPart:Destroy() end)
+        VisualUp.leavesPart = nil
+    end
+    if not on then return end
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local part = Instance.new("Part")
+        part.Name = "KatoShader_AutumnLeaves"
+        part.Size = Vector3.new(80, 2, 80)
+        part.Transparency = 1
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, 24, 0))
+        local em = Instance.new("ParticleEmitter")
+        em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        em.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(245, 165, 66)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(218, 92, 52)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 208, 96)),
+        })
+        em.Size = NumberSequence.new(0.42)
+        em.Transparency = NumberSequence.new(0.10)
+        em.Rate = 32
+        em.Lifetime = NumberRange.new(3.8, 5.5)
+        em.Speed = NumberRange.new(6, 10)
+        em.SpreadAngle = Vector2.new(38, 38)
+        em.RotSpeed = NumberRange.new(-120, 120)
+        em.EmissionDirection = Enum.NormalId.Bottom
+        em.Parent = part
+        part.Parent = workspace
+        VisualUp.leavesPart = part
+    end)
+end
+
+function VisualUp.updateAutumnPos()
+    if not VisualUp.leavesPart or not VisualUp.leavesPart.Parent then return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    pcall(function()
+        VisualUp.leavesPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, 24, 0))
+    end)
+end
+
+function VisualUp.applyWarmLantern(on)
+    if VisualUp.lanternPart then
+        pcall(function() VisualUp.lanternPart:Destroy() end)
+        VisualUp.lanternPart = nil
+    end
+    if not on then return end
+    pcall(function()
+        local ch = LocalPlayer and LocalPlayer.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local pos = root and root.Position or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position or Vector3.new())
+        local part = Instance.new("Part")
+        part.Name = "KatoShader_Lantern"
+        part.Size = Vector3.new(0.5, 0.5, 0.5)
+        part.Transparency = 1
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+        local pl = Instance.new("PointLight")
+        pl.Color = Color3.fromRGB(255, 200, 128)
+        pl.Brightness = 2.6
+        pl.Range = 36
+        pl.Shadows = false
+        pl.Parent = part
+        part.Parent = workspace
+        VisualUp.lanternPart = part
+    end)
+end
+
+function VisualUp.updateLanternPos()
+    if not VisualUp.lanternPart or not VisualUp.lanternPart.Parent then return end
+    local ch = LocalPlayer and LocalPlayer.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if root then
+        pcall(function()
+            VisualUp.lanternPart.CFrame = CFrame.new(root.Position + Vector3.new(0, 3.5, 0))
+        end)
+    end
+end
+
+function VisualUp.applySplitTone(id)
+    State.splitTone = id or ""
+    if State.splitTone == "" then
+        VisualUp.restoreOrigEnv()
+        return
+    end
+    VisualUp.saveOrigEnv()
+    local tones = {
+        WarmCool   = { top = Color3.fromRGB(255, 214, 162), bot = Color3.fromRGB(48, 86, 138),  amb = Color3.fromRGB(64, 82, 112), outA = Color3.fromRGB(168, 148, 134) },
+        GoldViolet = { top = Color3.fromRGB(255, 208, 116), bot = Color3.fromRGB(92, 52, 132),  amb = Color3.fromRGB(78, 56, 102), outA = Color3.fromRGB(186, 142, 148) },
+        MintSlate  = { top = Color3.fromRGB(158, 245, 218), bot = Color3.fromRGB(42, 56, 76),   amb = Color3.fromRGB(58, 74, 88),  outA = Color3.fromRGB(118, 152, 158) },
+    }
+    local t = tones[State.splitTone]
+    if not t then return end
+    pcall(function()
+        Lighting.ColorShift_Top = t.top
+        Lighting.ColorShift_Bottom = t.bot
+        Lighting.Ambient = t.amb
+        Lighting.OutdoorAmbient = t.outA
+    end)
+end
+
+function VisualUp.applyClarity()
+    local v = math.clamp(State.proClarity or 0, 0, 1)
+    if v <= 0.01 then
+        VisualUp.destroyObj("KatoShader_ClarityCC")
+        return
+    end
+    pcall(function()
+        local cc = VisualUp.ensureObj("KatoShader_ClarityCC", "ColorCorrectionEffect")
+        cc.Enabled = true
+        cc.Contrast = v * 0.34
+        cc.Saturation = v * 0.14
+        cc.Brightness = -v * 0.02
+    end)
+end
+
+function VisualUp.applyChromatic(on)
+    if not on then
+        if VisualUp.chromaGui then pcall(function() VisualUp.chromaGui:Destroy() end); VisualUp.chromaGui = nil end
+        return
+    end
+    if VisualUp.chromaGui and VisualUp.chromaGui.Parent then return end
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not pg then return end
+        local old = pg:FindFirstChild("KatoShader_Chroma")
+        if old then old:Destroy() end
+        local g = Instance.new("ScreenGui")
+        g.Name = "KatoShader_Chroma"
+        g.IgnoreGuiInset = true
+        g.ResetOnSpawn = false
+        g.DisplayOrder = -1
+        local function side(pos, sz, col, rot)
+            local f = Instance.new("Frame")
+            f.BackgroundColor3 = col
+            f.BorderSizePixel = 0
+            f.Position = pos
+            f.Size = sz
+            f.Active = false
+            local gr = Instance.new("UIGradient")
+            gr.Rotation = rot
+            gr.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.84),
+                NumberSequenceKeypoint.new(0.55, 0.96),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            gr.Parent = f
+            f.Parent = g
+        end
+        side(UDim2.new(0, 0, 0, 0),    UDim2.new(0.10, 0, 1, 0), Color3.fromRGB(255, 40, 80),  0)
+        side(UDim2.new(0.90, 0, 0, 0), UDim2.new(0.10, 0, 1, 0), Color3.fromRGB(40, 210, 255), 180)
+        g.Parent = pg
+        VisualUp.chromaGui = g
+    end)
+end
+
+function VisualUp.applySkyColorChip(chipId)
+    VisualUp.saveOrigEnv()
+    local map = {
+        Gold   = { top = Color3.fromRGB(255, 198, 122), atm = Color3.fromRGB(255, 206, 152) },
+        Ice    = { top = Color3.fromRGB(168, 224, 255), atm = Color3.fromRGB(184, 228, 255) },
+        Neon   = { top = Color3.fromRGB(198, 132, 255), atm = Color3.fromRGB(162, 118, 245) },
+        Pastel = { top = Color3.fromRGB(255, 192, 218), atm = Color3.fromRGB(255, 214, 232) },
+        Reset  = nil,
+    }
+    local c = map[chipId]
+    if not c then
+        VisualUp.restoreOrigEnv()
+        VisualUp.destroyObj("KatoShader_ChipAtm")
+        return
+    end
+    pcall(function()
+        Lighting.ColorShift_Top = c.top
+        local atm = VisualUp.ensureObj("KatoShader_ChipAtm", "Atmosphere")
+        atm.Color = c.atm
+        atm.Density = 0.26
+        atm.Haze = 1.2
+    end)
+end
+
+function VisualUp.applyCleanPlayers(on)
+    pcall(function()
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local ch = plr.Character
+            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum.DisplayDistanceType = on and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer
+            end
+        end
+    end)
+end
+
+function VisualUp.applyHideCoreGui(on)
+    pcall(function()
+        local sg = game:GetService("StarterGui")
+        sg:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not on)
+        sg:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, not on)
+        sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, not on)
+    end)
+end
+
+function VisualUp.applyCamRoll()
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local r = State.camRoll or 0
+    if math.abs(r) < 0.2 then return end
+    pcall(function()
+        cam.CFrame = cam.CFrame * CFrame.Angles(0, 0, math.rad(r))
+    end)
+end
+
+function VisualUp.stopFreecam()
+    State.freecamOn = false
+    if VisualUp.fcGui then pcall(function() VisualUp.fcGui:Destroy() end); VisualUp.fcGui = nil end
+    if VisualUp.fcConn then pcall(function() VisualUp.fcConn:Disconnect() end); VisualUp.fcConn = nil end
+    local cam = workspace.CurrentCamera
+    if cam and VisualUp.origCamType then
+        pcall(function() cam.CameraType = VisualUp.origCamType end)
+        VisualUp.origCamType = nil
+    end
+    if refreshUI then pcall(refreshUI) end
+end
+
+function VisualUp.toggleFreecam()
+    if State.freecamOn then VisualUp.stopFreecam(); return end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    State.freecamOn = true
+    VisualUp.origCamType = cam.CameraType
+    cam.CameraType = Enum.CameraType.Scriptable
+    VisualUp.fcPos = cam.CFrame.Position
+    local _, yaw, _ = cam.CFrame:ToEulerAnglesYXZ()
+    VisualUp.fcYaw = yaw
+    VisualUp.fcPitch = 0
+    local fcSpeed = 48
+    VisualUp.fcConn = RunService.RenderStepped:Connect(function(dt)
+        if not State.freecamOn then return end
+        if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+            local delta = UserInputService:GetMouseDelta()
+            VisualUp.fcYaw = VisualUp.fcYaw - delta.X * 0.004
+            VisualUp.fcPitch = math.clamp(VisualUp.fcPitch - delta.Y * 0.004, -1.45, 1.45)
+        end
+        local rot = CFrame.fromEulerAnglesYXZ(VisualUp.fcPitch, VisualUp.fcYaw, math.rad(State.camRoll or 0))
+        local move = Vector3.new()
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + rot.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - rot.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + rot.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - rot.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.E) then move = move + Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Q) then move = move - Vector3.new(0, 1, 0) end
+        if move.Magnitude > 0 then VisualUp.fcPos = VisualUp.fcPos + move.Unit * fcSpeed * dt end
+        cam.CFrame = CFrame.new(VisualUp.fcPos) * rot
+    end)
+    pcall(function()
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if not pg then return end
+        local g = Instance.new("ScreenGui")
+        g.Name = "KatoShader_FcExit"
+        g.IgnoreGuiInset = true
+        g.ResetOnSpawn = false
+        g.DisplayOrder = 9998
+        local b = Instance.new("TextButton")
+        b.Position = UDim2.new(0.5, -90, 1, -46)
+        b.Size = UDim2.fromOffset(180, 30)
+        b.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+        b.BackgroundTransparency = 0.22
+        b.BorderSizePixel = 0
+        b.Font = FONT_BOLD
+        b.TextSize = 11
+        b.TextColor3 = Color3.fromRGB(251, 191, 36)
+        b.Text = "Thoát Freecam (WASD+QE)"
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 15)
+        b.MouseButton1Click:Connect(VisualUp.stopFreecam)
+        b.Parent = g
+        g.Parent = pg
+        VisualUp.fcGui = g
+    end)
+    if refreshUI then pcall(refreshUI) end
+end
+
+
+VisualUp.activeComboName = ""
+VisualUp.compareBackup = nil
+
+function VisualUp.countActivePro()
+    local c = 0
+    local flags = {
+        "dynamicTod", "rimDof", "smartWater", "exposureGuard",
+        "smartSunRays", "pbrPolish", "aerialMist", "cinematicVignette",
+        "proGradeOn", "lockClockTime", "proFovOn",
+        "filmGrain", "letterboxOn", "motionBlurOn",
+        "volClouds", "stormLightning", "autumnLeaves", "warmLantern",
+        "chromaticOn", "freecamOn", "cleanPlayers", "hideCoreGui",
+    }
+    for _, k in ipairs(flags) do
+        if State[k] then c = c + 1 end
+    end
+    if State.moodPack and State.moodPack ~= "" then c = c + 1 end
+    if State.weatherType and State.weatherType ~= "" then c = c + 1 end
+    if State.lookLut and State.lookLut ~= "" then c = c + 1 end
+    if State.splitTone and State.splitTone ~= "" then c = c + 1 end
+    if (State.proClarity or 0) > 0.01 then c = c + 1 end
+    if math.abs(State.camRoll or 0) > 0.2 then c = c + 1 end
+    return c
+end
+
+function VisualUp.updateProStatusBar()
+    if not Fx.UI.lblProStatus then return end
+    local cnt = VisualUp.countActivePro()
+    if VisualUp.compareBackup then
+        Fx.UI.lblProStatus.Text = "Đang xem: GỐC (bấm lại để bật Pro)"
+        Fx.UI.lblProStatus.TextColor3 = Color3.fromRGB(251, 191, 36)
+        return
+    end
+    local tag = (VisualUp.activeComboName ~= "") and (" • " .. VisualUp.activeComboName) or ""
+    Fx.UI.lblProStatus.Text = string.format("Đang bật: %d hiệu ứng%s", cnt, tag)
+    Fx.UI.lblProStatus.TextColor3 = (cnt > 0) and Color3.fromRGB(110, 240, 164) or C.sub
+end
+
+function VisualUp.resetAllPro()
+    VisualUp.compareBackup = nil
+    VisualUp.activeComboName = ""
+    State.dynamicTod = false
+    State.rimDof = false
+    State.smartWater = false
+    State.exposureGuard = false
+    State.smartSunRays = false
+    State.pbrPolish = false
+    State.aerialMist = false
+    State.cinematicVignette = false
+    State.proGradeOn = false
+    State.lockClockTime = false
+    State.proFovOn = false
+    State.proFov = 70
+    State.proBright = 2.0
+    State.proExp = 0.0
+    State.proContrast = 0.0
+    State.proSat = 0.0
+    State.proBloom = 0.35
+    State.filmGrain = false
+    State.letterboxOn = false
+    State.motionBlurOn = false
+    State.volClouds = false
+    State.stormLightning = false
+    State.autumnLeaves = false
+    State.warmLantern = false
+    State.splitTone = ""
+    State.proClarity = 0.0
+    State.chromaticOn = false
+    State.camRoll = 0
+    State.cleanPlayers = false
+    State.hideCoreGui = false
+    State.autoRealTimeCombo = false
+    State.weatherType = ""
+    State.lookLut = ""
+    State.moodPack = ""
+    pcall(VisualUp.cleanup)
+    pcall(VisualUp.applyProFov)
+    pcall(VisualUp.applyMoodPack, "")
+    if VisualUp.proSliders then
+        for _, sl in pairs(VisualUp.proSliders) do pcall(sl.sync) end
+    end
+    if VisualUp.rsSliders then
+        for _, sl in pairs(VisualUp.rsSliders) do pcall(sl.sync) end
+    end
+    VisualUp.updateProStatusBar()
+    if refreshUI then pcall(refreshUI) end
+end
+
+function VisualUp.applyProCombo(id)
+    VisualUp.resetAllPro()
+    VisualUp.activeComboName = ""
+    if id == "PVP" then
+        VisualUp.activeComboName = "PVP Rõ Nét"
+        State.exposureGuard = true
+        State.pbrPolish = true
+        State.proClarity = 0.45
+        State.proFovOn = true
+        State.proFov = 78
+        pcall(VisualUp.applyMoodPack, "CrystalClear")
+        pcall(VisualUp.applyExposureGuard)
+        pcall(VisualUp.applyPbrPolish, true)
+        pcall(VisualUp.applyClarity)
+        pcall(VisualUp.applyProFov)
+    elseif id == "Sunset" then
+        VisualUp.activeComboName = "Hoàng Hôn Điện Ảnh"
+        State.lockClockTime = true
+        State.proClockTime = 17.6
+        State.smartSunRays = true
+        State.aerialMist = true
+        State.smartWater = true
+        State.volClouds = true
+        State.cinematicVignette = true
+        State.exposureGuard = true
+        pcall(VisualUp.applyMoodPack, "WarmSunset")
+        pcall(VisualUp.applyProClock)
+        pcall(VisualUp.applySmartSunRays, true)
+        pcall(VisualUp.applyAerialMist, true)
+        pcall(VisualUp.applySmartWater, true)
+        pcall(VisualUp.applyVolClouds, true)
+        pcall(VisualUp.applyCinematicVignette, true)
+    elseif id == "Anime" then
+        VisualUp.activeComboName = "Anime Tươi"
+        State.lockClockTime = true
+        State.proClockTime = 13.5
+        State.smartSunRays = true
+        State.rimDof = true
+        State.smartWater = true
+        State.proClarity = 0.25
+        State.exposureGuard = true
+        pcall(VisualUp.applyMoodPack, "AnimeCrisp")
+        pcall(VisualUp.applyProClock)
+        pcall(VisualUp.applySmartSunRays, true)
+        pcall(VisualUp.applyRimDof, true)
+        pcall(VisualUp.applySmartWater, true)
+        pcall(VisualUp.applyClarity)
+    elseif id == "Neon" then
+        VisualUp.activeComboName = "Đêm Neon"
+        State.lockClockTime = true
+        State.proClockTime = 22.2
+        State.aerialMist = true
+        State.warmLantern = true
+        State.weatherType = "Firefly"
+        State.chromaticOn = true
+        State.cinematicVignette = true
+        pcall(VisualUp.applyMoodPack, "DarkFantasy")
+        pcall(VisualUp.applyProClock)
+        pcall(VisualUp.applyAerialMist, true)
+        pcall(VisualUp.applyWarmLantern, true)
+        pcall(VisualUp.applyWeather, "Firefly")
+        pcall(VisualUp.applyChromatic, true)
+        pcall(VisualUp.applyCinematicVignette, true)
+    elseif id == "TikTok" then
+        VisualUp.activeComboName = "Quay TikTok 21:9"
+        State.lockClockTime = true
+        State.proClockTime = 17.2
+        State.letterboxOn = true
+        State.filmGrain = true
+        State.motionBlurOn = true
+        State.smartSunRays = true
+        State.cinematicVignette = true
+        State.lookLut = "TealOrange"
+        pcall(VisualUp.applyMoodPack, "Cinematic")
+        pcall(VisualUp.applyProClock)
+        pcall(VisualUp.applyLetterbox, true)
+        pcall(VisualUp.applyFilmGrain, true)
+        pcall(VisualUp.applySmartSunRays, true)
+        pcall(VisualUp.applyCinematicVignette, true)
+        pcall(VisualUp.applyLookLut, "TealOrange")
+    elseif id == "AFK" then
+        VisualUp.activeComboName = "AFK Nhẹ Máy"
+        State.exposureGuard = true
+        pcall(VisualUp.applyExposureGuard)
+    end
+    if VisualUp.proSliders then
+        for _, sl in pairs(VisualUp.proSliders) do pcall(sl.sync) end
+    end
+    if VisualUp.rsSliders then
+        for _, sl in pairs(VisualUp.rsSliders) do pcall(sl.sync) end
+    end
+    VisualUp.updateProStatusBar()
+    if refreshUI then pcall(refreshUI) end
+end
+
+function VisualUp.getProSnapshot()
+    return {
+        dynamicTod = State.dynamicTod, rimDof = State.rimDof, smartWater = State.smartWater,
+        exposureGuard = State.exposureGuard, smartSunRays = State.smartSunRays, pbrPolish = State.pbrPolish,
+        aerialMist = State.aerialMist, cinematicVignette = State.cinematicVignette,
+        proGradeOn = State.proGradeOn, lockClockTime = State.lockClockTime, proClockTime = State.proClockTime,
+        proFovOn = State.proFovOn, proFov = State.proFov, proBright = State.proBright, proExp = State.proExp,
+        proContrast = State.proContrast, proSat = State.proSat, proBloom = State.proBloom,
+        weatherType = State.weatherType, lookLut = State.lookLut, filmGrain = State.filmGrain,
+        letterboxOn = State.letterboxOn, motionBlurOn = State.motionBlurOn, volClouds = State.volClouds,
+        stormLightning = State.stormLightning, autumnLeaves = State.autumnLeaves, warmLantern = State.warmLantern,
+        splitTone = State.splitTone, proClarity = State.proClarity, chromaticOn = State.chromaticOn,
+        camRoll = State.camRoll, cleanPlayers = State.cleanPlayers, hideCoreGui = State.hideCoreGui,
+        moodPack = State.moodPack,
+    }
+end
+
+function VisualUp.applyProSnapshot(d)
+    if type(d) ~= "table" then return end
+    VisualUp.resetAllPro()
+    for k, v in pairs(d) do
+        if State[k] ~= nil then State[k] = v end
+    end
+    if State.moodPack and State.moodPack ~= "" then pcall(VisualUp.applyMoodPack, State.moodPack) end
+    if State.dynamicTod then pcall(VisualUp.applyDynamicTod) end
+    if State.rimDof then pcall(VisualUp.applyRimDof, true) end
+    if State.smartWater then pcall(VisualUp.applySmartWater, true) end
+    if State.exposureGuard then pcall(VisualUp.applyExposureGuard) end
+    if State.smartSunRays then pcall(VisualUp.applySmartSunRays, true) end
+    if State.pbrPolish then pcall(VisualUp.applyPbrPolish, true) end
+    if State.aerialMist then pcall(VisualUp.applyAerialMist, true) end
+    if State.cinematicVignette then pcall(VisualUp.applyCinematicVignette, true) end
+    if State.proGradeOn then pcall(VisualUp.applyProGrade) end
+    if State.lockClockTime then pcall(VisualUp.applyProClock) end
+    if State.proFovOn then pcall(VisualUp.applyProFov) end
+    if State.weatherType and State.weatherType ~= "" then pcall(VisualUp.applyWeather, State.weatherType) end
+    if State.lookLut and State.lookLut ~= "" then pcall(VisualUp.applyLookLut, State.lookLut) end
+    if State.filmGrain then pcall(VisualUp.applyFilmGrain, true) end
+    if State.letterboxOn then pcall(VisualUp.applyLetterbox, true) end
+    if State.volClouds then pcall(VisualUp.applyVolClouds, true) end
+    if State.autumnLeaves then pcall(VisualUp.applyAutumnLeaves, true) end
+    if State.warmLantern then pcall(VisualUp.applyWarmLantern, true) end
+    if State.splitTone and State.splitTone ~= "" then pcall(VisualUp.applySplitTone, State.splitTone) end
+    if (State.proClarity or 0) > 0.01 then pcall(VisualUp.applyClarity) end
+    if State.chromaticOn then pcall(VisualUp.applyChromatic, true) end
+    if State.cleanPlayers then pcall(VisualUp.applyCleanPlayers, true) end
+    if State.hideCoreGui then pcall(VisualUp.applyHideCoreGui, true) end
+    if VisualUp.proSliders then for _, sl in pairs(VisualUp.proSliders) do pcall(sl.sync) end end
+    if VisualUp.rsSliders then for _, sl in pairs(VisualUp.rsSliders) do pcall(sl.sync) end end
+    VisualUp.updateProStatusBar()
+    if refreshUI then pcall(refreshUI) end
+end
+
+function VisualUp.toggleBeforeAfter()
+    if VisualUp.compareBackup then
+        local snap = VisualUp.compareBackup
+        VisualUp.compareBackup = nil
+        VisualUp.applyProSnapshot(snap)
+        if Fx.UI.btnProCompare then Fx.UI.btnProCompare.Text = "So sánh: Gốc" end
+    else
+        local snap = VisualUp.getProSnapshot()
+        VisualUp.resetAllPro()
+        VisualUp.compareBackup = snap
+        if Fx.UI.btnProCompare then Fx.UI.btnProCompare.Text = "Bật lại Pro" end
+    end
+    VisualUp.updateProStatusBar()
+end
+
+function VisualUp.savePerGamePro()
+    local pid = tostring(game.PlaceId or 0)
+    local fname = "KatoShader_Game_" .. pid .. ".json"
+    local ok = false
+    pcall(function()
+        if writefile then
+            local enc = HttpService:JSONEncode(VisualUp.getProSnapshot())
+            writefile(fname, enc)
+            ok = true
+        end
+    end)
+    if Fx.UI.lblProStatus then
+        Fx.UI.lblProStatus.Text = ok and ("Đã lưu riêng cho map " .. pid) or "Executor không hỗ trợ ghi file"
+        Fx.UI.lblProStatus.TextColor3 = ok and Color3.fromRGB(110, 240, 164) or Color3.fromRGB(251, 191, 36)
+    end
+end
+
+function VisualUp.loadPerGamePro()
+    local pid = tostring(game.PlaceId or 0)
+    local fname = "KatoShader_Game_" .. pid .. ".json"
+    local loaded = false
+    pcall(function()
+        if isfile and readfile and isfile(fname) then
+            local raw = readfile(fname)
+            local dec = HttpService:JSONDecode(raw)
+            if type(dec) == "table" then
+                VisualUp.applyProSnapshot(dec)
+                VisualUp.activeComboName = "Map " .. pid
+                loaded = true
+            end
+        end
+    end)
+    if Fx.UI.lblProStatus then
+        Fx.UI.lblProStatus.Text = loaded and ("Đã nạp cấu hình map " .. pid) or ("Chưa có cấu hình map " .. pid)
+        Fx.UI.lblProStatus.TextColor3 = loaded and Color3.fromRGB(110, 240, 164) or Color3.fromRGB(251, 191, 36)
+    end
+end
+
+
+VisualUp.searchIndex = {
+    { k = "pvp", sub = "Combo", label = "PVP Rõ Nét" },
+    { k = "hoang hon", sub = "Combo", label = "Hoàng Hôn Điện Ảnh" },
+    { k = "hoàng hôn", sub = "Combo", label = "Hoàng Hôn Điện Ảnh" },
+    { k = "sunset", sub = "Combo", label = "Hoàng Hôn Điện Ảnh" },
+    { k = "anime", sub = "Combo", label = "Anime Tươi" },
+    { k = "neon", sub = "Combo", label = "Đêm Neon" },
+    { k = "tiktok", sub = "Combo", label = "Quay TikTok 21:9" },
+    { k = "afk", sub = "Combo", label = "AFK Nhẹ Máy" },
+    { k = "combo", sub = "Combo", label = "Combo 1 chạm" },
+    { k = "so sanh", sub = "Combo", label = "So sánh: Gốc" },
+    { k = "so sánh", sub = "Combo", label = "So sánh: Gốc" },
+    { k = "luu", sub = "Combo", label = "Lưu riêng game" },
+    { k = "lưu", sub = "Combo", label = "Lưu riêng game" },
+    { k = "random", sub = "Combo", label = "Ngẫu nhiên đẹp" },
+    { k = "ngau nhien", sub = "Combo", label = "Ngẫu nhiên đẹp" },
+    { k = "ngẫu nhiên", sub = "Combo", label = "Ngẫu nhiên đẹp" },
+    { k = "lerp", sub = "Up", label = "Giờ động mượt" },
+    { k = "dof", sub = "Up", label = "Khí quyển & DoF rõ" },
+    { k = "nuoc", sub = "Up", label = "Nước thông minh+" },
+    { k = "nước", sub = "Up", label = "Nước thông minh+" },
+    { k = "water", sub = "Up", label = "Nước thông minh+" },
+    { k = "choi", sub = "Up", label = "Chống chói skill" },
+    { k = "chói", sub = "Up", label = "Chống chói skill" },
+    { k = "sun", sub = "Up", label = "Tia nắng thể tích" },
+    { k = "nang", sub = "Up", label = "Tia nắng thể tích" },
+    { k = "nắng", sub = "Up", label = "Tia nắng thể tích" },
+    { k = "pbr", sub = "Up", label = "Độ sâu bóng & PBR" },
+    { k = "bong", sub = "Up", label = "Độ sâu bóng & PBR" },
+    { k = "bóng", sub = "Up", label = "Độ sâu bóng & PBR" },
+    { k = "suong", sub = "Up", label = "Sương chân trời" },
+    { k = "sương", sub = "Up", label = "Sương chân trời" },
+    { k = "vignette", sub = "Up", label = "Viền tối điện ảnh" },
+    { k = "vien", sub = "Up", label = "Viền tối điện ảnh" },
+    { k = "viền", sub = "Up", label = "Viền tối điện ảnh" },
+    { k = "mood", sub = "Up", label = "Mood Packs" },
+    { k = "fov", sub = "Grade", label = "Góc nhìn FOV" },
+    { k = "gio", sub = "Grade", label = "Giờ trong ngày" },
+    { k = "giờ", sub = "Grade", label = "Giờ trong ngày" },
+    { k = "clock", sub = "Grade", label = "Giờ trong ngày" },
+    { k = "sang", sub = "Grade", label = "Độ sáng" },
+    { k = "sáng", sub = "Grade", label = "Độ sáng" },
+    { k = "phoi", sub = "Grade", label = "Phơi sáng" },
+    { k = "phơi", sub = "Grade", label = "Phơi sáng" },
+    { k = "exposure", sub = "Grade", label = "Phơi sáng" },
+    { k = "tuong phan", sub = "Grade", label = "Tương phản" },
+    { k = "tương phản", sub = "Grade", label = "Tương phản" },
+    { k = "contrast", sub = "Grade", label = "Tương phản" },
+    { k = "bao hoa", sub = "Grade", label = "Bão hòa màu" },
+    { k = "bão hòa", sub = "Grade", label = "Bão hòa màu" },
+    { k = "bloom", sub = "Grade", label = "Bloom" },
+    { k = "mau", sub = "Grade", label = "Bảng màu" },
+    { k = "màu", sub = "Grade", label = "Bảng màu" },
+    { k = "mua", sub = "Sky", label = "Mưa nhẹ" },
+    { k = "mưa", sub = "Sky", label = "Mưa nhẹ" },
+    { k = "rain", sub = "Sky", label = "Mưa nhẹ" },
+    { k = "tuyet", sub = "Sky", label = "Tuyết rơi" },
+    { k = "tuyết", sub = "Sky", label = "Tuyết rơi" },
+    { k = "snow", sub = "Sky", label = "Tuyết rơi" },
+    { k = "anh dao", sub = "Sky", label = "Hoa anh đào" },
+    { k = "anh đào", sub = "Sky", label = "Hoa anh đào" },
+    { k = "sakura", sub = "Sky", label = "Hoa anh đào" },
+    { k = "dom dom", sub = "Sky", label = "Đom đóm" },
+    { k = "đom đóm", sub = "Sky", label = "Đom đóm" },
+    { k = "lut", sub = "Sky", label = "Look LUT" },
+    { k = "teal", sub = "Sky", label = "Teal & Orange" },
+    { k = "sepia", sub = "Sky", label = "Sepia" },
+    { k = "cold", sub = "Sky", label = "Cold Steel" },
+    { k = "letterbox", sub = "Sky", label = "Letterbox 21:9" },
+    { k = "21:9", sub = "Sky", label = "Letterbox 21:9" },
+    { k = "grain", sub = "Sky", label = "Film Grain" },
+    { k = "blur", sub = "Sky", label = "Motion Blur" },
+    { k = "chup", sub = "Sky", label = "Chụp ảnh (Ẩn UI)" },
+    { k = "chụp", sub = "Sky", label = "Chụp ảnh (Ẩn UI)" },
+    { k = "may", sub = "ReShade", label = "Mây khối" },
+    { k = "mây", sub = "ReShade", label = "Mây khối" },
+    { k = "cloud", sub = "ReShade", label = "Mây khối" },
+    { k = "bao", sub = "ReShade", label = "Bão sấm chớp" },
+    { k = "bão", sub = "ReShade", label = "Bão sấm chớp" },
+    { k = "sam", sub = "ReShade", label = "Bão sấm chớp" },
+    { k = "sấm", sub = "ReShade", label = "Bão sấm chớp" },
+    { k = "la roi", sub = "ReShade", label = "Lá rơi mùa thu" },
+    { k = "lá rơi", sub = "ReShade", label = "Lá rơi mùa thu" },
+    { k = "den", sub = "ReShade", label = "Đèn ấm quanh NV" },
+    { k = "đèn", sub = "ReShade", label = "Đèn ấm quanh NV" },
+    { k = "split", sub = "ReShade", label = "Tách màu Split Toning" },
+    { k = "tim", sub = "ReShade", label = "Ánh trời Tím" },
+    { k = "tím", sub = "ReShade", label = "Ánh trời Tím" },
+    { k = "chromatic", sub = "ReShade", label = "Tách sắc Chromatic" },
+    { k = "freecam", sub = "ReShade", label = "Freecam tự do" },
+    { k = "clarity", sub = "ReShade", label = "Độ nét Clarity" },
+    { k = "net", sub = "ReShade", label = "Độ nét Clarity" },
+    { k = "nét", sub = "ReShade", label = "Độ nét Clarity" },
+    { k = "roll", sub = "ReShade", label = "Camera Roll" },
+    { k = "coregui", sub = "ReShade", label = "Ẩn CoreGui" },
+    { k = "ten", sub = "ReShade", label = "Ẩn tên/máu NV" },
+    { k = "tên", sub = "ReShade", label = "Ẩn tên/máu NV" },
+}
+
+function VisualUp.runSearch(raw)
+    local q = string.lower((raw or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if q == "" then
+        VisualUp.updateProStatusBar()
+        return
+    end
+    for _, item in ipairs(VisualUp.searchIndex) do
+        if string.find(item.k, q, 1, true) or string.find(string.lower(item.label), q, 1, true) then
+            if Fx.UI.applyProSubTab then Fx.UI.applyProSubTab(item.sub) end
+            if Fx.UI.lblProStatus then
+                Fx.UI.lblProStatus.Text = "Tìm thấy: " .. item.label .. " (" .. item.sub .. ")"
+                Fx.UI.lblProStatus.TextColor3 = Color3.fromRGB(56, 189, 248)
+            end
+            return
+        end
+    end
+    if Fx.UI.lblProStatus then
+        Fx.UI.lblProStatus.Text = "Không thấy mục khớp \"" .. q .. "\""
+        Fx.UI.lblProStatus.TextColor3 = Color3.fromRGB(251, 191, 36)
+    end
+end
+
+function VisualUp.applyRandomLook()
+    local moods = { "Cinematic", "AnimeCrisp", "DarkFantasy", "WarmSunset", "CrystalClear" }
+    local times = { 6.3, 10.5, 13.5, 17.4, 18.2, 22.0 }
+    local weathers = { "", "", "Sakura", "Firefly", "Snow", "Rain" }
+    local luts = { "", "", "TealOrange", "ColdSteel", "Sepia" }
+    local pickMood = moods[math.random(1, #moods)]
+    local pickTime = times[math.random(1, #times)]
+    local pickWt = weathers[math.random(1, #weathers)]
+    local pickLut = luts[math.random(1, #luts)]
+    VisualUp.resetAllPro()
+    VisualUp.activeComboName = "Ngẫu nhiên (" .. pickMood .. ")"
+    State.exposureGuard = true
+    State.lockClockTime = true
+    State.proClockTime = pickTime
+    State.smartSunRays = (pickTime >= 5.5 and pickTime <= 19.0)
+    State.aerialMist = true
+    State.smartWater = (math.random(1, 2) == 1)
+    State.volClouds = (math.random(1, 2) == 1)
+    State.cinematicVignette = (math.random(1, 2) == 1)
+    State.proClarity = (math.random(1, 3) == 1) and 0.25 or 0
+    State.weatherType = pickWt
+    State.lookLut = pickLut
+    pcall(VisualUp.applyMoodPack, pickMood)
+    pcall(VisualUp.applyProClock)
+    if State.smartSunRays then pcall(VisualUp.applySmartSunRays, true) end
+    pcall(VisualUp.applyAerialMist, true)
+    if State.smartWater then pcall(VisualUp.applySmartWater, true) end
+    if State.volClouds then pcall(VisualUp.applyVolClouds, true) end
+    if State.cinematicVignette then pcall(VisualUp.applyCinematicVignette, true) end
+    if State.proClarity > 0.01 then pcall(VisualUp.applyClarity) end
+    if pickWt ~= "" then pcall(VisualUp.applyWeather, pickWt) end
+    if pickLut ~= "" then pcall(VisualUp.applyLookLut, pickLut) end
+    if pickTime >= 20 or pickTime < 5 then
+        State.warmLantern = true
+        pcall(VisualUp.applyWarmLantern, true)
+    end
+    pcall(VisualUp.applyExposureGuard)
+    if VisualUp.proSliders then for _, sl in pairs(VisualUp.proSliders) do pcall(sl.sync) end end
+    if VisualUp.rsSliders then for _, sl in pairs(VisualUp.rsSliders) do pcall(sl.sync) end end
+    VisualUp.updateProStatusBar()
+    if refreshUI then pcall(refreshUI) end
+end
+
+VisualUp.lastRealBucket = ""
+VisualUp.lastRealCheck = 0
+function VisualUp.checkRealTimeCombo(force)
+    if not State.autoRealTimeCombo then
+        VisualUp.lastRealBucket = ""
+        return
+    end
+    local now = os.clock()
+    if (not force) and (now - (VisualUp.lastRealCheck or 0) < 30) then return end
+    VisualUp.lastRealCheck = now
+    local hr = 12
+    pcall(function() hr = os.date("*t").hour or 12 end)
+    local bucket, comboId
+    if hr >= 5 and hr < 12 then
+        bucket, comboId = "morning", "Anime"
+    elseif hr >= 12 and hr < 16 then
+        bucket, comboId = "noon", "PVP"
+    elseif hr >= 16 and hr < 19 then
+        bucket, comboId = "sunset", "Sunset"
+    else
+        bucket, comboId = "night", "Neon"
+    end
+    if force or bucket ~= VisualUp.lastRealBucket then
+        VisualUp.lastRealBucket = bucket
+        VisualUp.applyProCombo(comboId)
+        State.autoRealTimeCombo = true
+    end
+end
+
 function VisualUp.step()
+    if State.autoRealTimeCombo then VisualUp.checkRealTimeCombo(false) end
+    if State.lockClockTime then VisualUp.applyProClock() end
+    if State.volClouds then VisualUp.updateVolClouds() end
+    if State.stormLightning then VisualUp.updateStormLightning() end
+    if State.autumnLeaves then VisualUp.updateAutumnPos() end
+    if State.warmLantern then VisualUp.updateLanternPos() end
+    if (not State.freecamOn) and math.abs(State.camRoll or 0) > 0.2 then VisualUp.applyCamRoll() end
+    if State.motionBlurOn then VisualUp.updateMotionBlur() end
+    if State.weatherType ~= "" then VisualUp.updateWeatherPos() end
     if not State.enabled then return end
     local now = os.clock()
-    if State.dynamicTod and (now - VisualUp.lastTod >= 0.8) then
+    if State.dynamicTod and (now - VisualUp.lastTod >= 0.35) then
         VisualUp.lastTod = now
         VisualUp.applyDynamicTod()
     end
-    if State.smartWater and (now - VisualUp.lastWater >= 1.0) then
+    if State.smartSunRays and (now - VisualUp.lastSun >= 0.5) then
+        VisualUp.lastSun = now
+        VisualUp.applySmartSunRays(true)
+    end
+    if State.aerialMist and (now - VisualUp.lastMist >= 0.6) then
+        VisualUp.lastMist = now
+        VisualUp.applyAerialMist(true)
+    end
+    if State.smartWater and (now - VisualUp.lastWater >= 0.8) then
         VisualUp.lastWater = now
         VisualUp.applySmartWater(true)
     end
-    if State.exposureGuard and (now - VisualUp.lastGuard >= 0.4) then
+    if State.exposureGuard and (now - VisualUp.lastGuard >= 0.35) then
         VisualUp.lastGuard = now
         VisualUp.applyExposureGuard()
     end
@@ -6968,9 +8456,30 @@ function VisualUp.cleanup()
     VisualUp.destroyObj("KatoShader_RimDof")
     VisualUp.destroyObj("KatoShader_RimAtm")
     VisualUp.destroyObj("KatoShader_TodCC")
+    VisualUp.destroyObj("KatoShader_SunRays")
+    VisualUp.destroyObj("KatoShader_AerialAtm")
     VisualUp.destroyObj("KatoShader_MoodCC")
     VisualUp.destroyObj("KatoShader_MoodBloom")
     VisualUp.destroyObj("KatoShader_MoodAtm")
+    VisualUp.applyCinematicVignette(false)
+    VisualUp.applyFilmGrain(false)
+    VisualUp.applyLetterbox(false)
+    VisualUp.applyWeather("")
+    VisualUp.applyLookLut("")
+    VisualUp.destroyObj("KatoShader_MotionBlur")
+    VisualUp.destroyObj("KatoShader_ProGradeCC")
+    VisualUp.destroyObj("KatoShader_ProBloom")
+    if VisualUp.photoExitGui then pcall(function() VisualUp.photoExitGui:Destroy() end); VisualUp.photoExitGui = nil end
+    VisualUp.destroyObj("KatoShader_ClarityCC")
+    VisualUp.destroyObj("KatoShader_ChipAtm")
+    VisualUp.applyVolClouds(false)
+    VisualUp.applyAutumnLeaves(false)
+    VisualUp.applyWarmLantern(false)
+    VisualUp.applyChromatic(false)
+    VisualUp.applyCleanPlayers(false)
+    VisualUp.applyHideCoreGui(false)
+    VisualUp.stopFreecam()
+    VisualUp.applyPbrPolish(false)
     VisualUp.applySmartWater(false)
     VisualUp.restoreOrigEnv()
 end
@@ -7001,19 +8510,19 @@ Fx.UI.btnAutoLoad = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Server", 10, 210, 1
 Fx.UI.btnAutoLoadGame = makeSwitchRow(Fx.UI.cardCtrl, "Auto Load Game", 212, 210, 192, 32, Fx.UI.actAutoLoadGame, 11)
 Fx.UI.btnSafeSky = makeSwitchRow(Fx.UI.cardCtrl, "Chế độ An Toàn • Chống nháy trời (Riêng biệt)", 10, 246, 394, 32, actSafeSky, 11)
 
-Fx.UI.cardVisualUp = makeCard(scroll, 2, 224)
-makeCardHeader(Fx.UI.cardVisualUp, "NÂNG CẤP ĐỒ HỌA PRO • 5 CHẾ ĐỘ", C.gold)
-Fx.UI.btnDynTod = makeSwitchRow(Fx.UI.cardVisualUp, "Ánh sáng giờ động", 10, 38, 192, 34, function()
+Fx.UI.cardVisualUp = makeCard(scroll, 4, 304)
+makeCardHeader(Fx.UI.cardVisualUp, "NÂNG CẤP ĐỒ HỌA PRO • 8 CHẾ ĐỘ & 5 MOOD", C.gold)
+Fx.UI.btnDynTod = makeSwitchRow(Fx.UI.cardVisualUp, "Giờ động mượt (Lerp)", 10, 38, 192, 34, function()
     State.dynamicTod = not State.dynamicTod
     VisualUp.applyDynamicTod()
     if refreshUI then pcall(refreshUI) end
 end, 11)
-Fx.UI.btnRimDof = makeSwitchRow(Fx.UI.cardVisualUp, "Khí quyển & DoF nhẹ", 212, 38, 192, 34, function()
+Fx.UI.btnRimDof = makeSwitchRow(Fx.UI.cardVisualUp, "Khí quyển & DoF rõ", 212, 38, 192, 34, function()
     State.rimDof = not State.rimDof
     VisualUp.applyRimDof(State.rimDof)
     if refreshUI then pcall(refreshUI) end
 end, 11)
-Fx.UI.btnSmartWater = makeSwitchRow(Fx.UI.cardVisualUp, "Nước thông minh", 10, 78, 192, 34, function()
+Fx.UI.btnSmartWater = makeSwitchRow(Fx.UI.cardVisualUp, "Nước thông minh+", 10, 78, 192, 34, function()
     State.smartWater = not State.smartWater
     VisualUp.applySmartWater(State.smartWater)
     if refreshUI then pcall(refreshUI) end
@@ -7023,8 +8532,28 @@ Fx.UI.btnExpGuard = makeSwitchRow(Fx.UI.cardVisualUp, "Chống chói skill", 212
     if State.exposureGuard then VisualUp.applyExposureGuard() end
     if refreshUI then pcall(refreshUI) end
 end, 11)
+Fx.UI.btnSunRays = makeSwitchRow(Fx.UI.cardVisualUp, "Tia nắng thể tích", 10, 118, 192, 34, function()
+    State.smartSunRays = not State.smartSunRays
+    VisualUp.applySmartSunRays(State.smartSunRays)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnPbrPolish = makeSwitchRow(Fx.UI.cardVisualUp, "Độ sâu bóng & PBR", 212, 118, 192, 34, function()
+    State.pbrPolish = not State.pbrPolish
+    VisualUp.applyPbrPolish(State.pbrPolish)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnAerialMist = makeSwitchRow(Fx.UI.cardVisualUp, "Sương chân trời", 10, 158, 192, 34, function()
+    State.aerialMist = not State.aerialMist
+    VisualUp.applyAerialMist(State.aerialMist)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnVignette = makeSwitchRow(Fx.UI.cardVisualUp, "Viền tối điện ảnh", 212, 158, 192, 34, function()
+    State.cinematicVignette = not State.cinematicVignette
+    VisualUp.applyCinematicVignette(State.cinematicVignette)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
 new("TextLabel", {
-    Position = UDim2.fromOffset(12, 118),
+    Position = UDim2.fromOffset(12, 198),
     Size = UDim2.fromOffset(390, 18),
     BackgroundTransparency = 1,
     Font = FONT_BOLD,
@@ -7038,11 +8567,11 @@ for idx, mp in ipairs(VisualUp.moodOrder) do
     local x, y, w
     if idx <= 3 then
         x = 10 + (idx - 1) * 134
-        y = 140
+        y = 220
         w = 126
     else
         x = 10 + (idx - 4) * 202
-        y = 180
+        y = 260
         w = 192
     end
     VisualUp.moodBtns[id] = makeActionButton(Fx.UI.cardVisualUp, mp.label, x, y, w, 34, C.btn, function()
@@ -7051,6 +8580,338 @@ for idx, mp in ipairs(VisualUp.moodOrder) do
         if refreshUI then pcall(refreshUI) end
     end, 12)
 end
+
+-- Pro Color Grading, Time & Camera Card (shown in Pro Studio & All tabs)
+Fx.UI.cardProGrade = makeCard(scroll, 9, 346)
+makeCardHeader(Fx.UI.cardProGrade, "BẢNG MÀU, GIỜ & CAMERA (PRO)", Color3.fromRGB(56, 189, 248))
+Fx.UI.btnProGradeOn = makeSwitchRow(Fx.UI.cardProGrade, "Bật chỉnh màu tay", 10, 36, 192, 28, function()
+    State.proGradeOn = not State.proGradeOn
+    VisualUp.applyProGrade()
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnLockClock = makeSwitchRow(Fx.UI.cardProGrade, "Khóa giờ trong ngày", 212, 36, 192, 28, function()
+    State.lockClockTime = not State.lockClockTime
+    VisualUp.applyProClock()
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnProFovOn = makeSwitchRow(Fx.UI.cardProGrade, "Bật chỉnh góc nhìn FOV", 10, 68, 192, 28, function()
+    State.proFovOn = not State.proFovOn
+    VisualUp.applyProFov()
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+makeActionButton(Fx.UI.cardProGrade, "Đặt lại thông số", 212, 68, 192, 28, C.btnMuted, function()
+    State.proClockTime = 14.0
+    State.proFov = 70
+    State.proBright = 2.0
+    State.proExp = 0.0
+    State.proContrast = 0.0
+    State.proSat = 0.0
+    State.proBloom = 0.35
+    if VisualUp.proSliders then
+        for _, sl in pairs(VisualUp.proSliders) do pcall(sl.sync) end
+    end
+    VisualUp.applyProGrade()
+    VisualUp.applyProClock()
+    VisualUp.applyProFov()
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+VisualUp.proSliders = {
+    clock = VisualUp.makeSlider(Fx.UI.cardProGrade, "Giờ trong ngày (ClockTime)", 102, 0, 24, 0.25, "%.2fh", function() return State.proClockTime end, function(v)
+        State.proClockTime = v
+        pcall(function() Lighting.ClockTime = v end)
+    end),
+    fov = VisualUp.makeSlider(Fx.UI.cardProGrade, "Góc nhìn (FOV)", 136, 50, 100, 1, "%.0f°", function() return State.proFov end, function(v)
+        State.proFov = v
+        if State.proFovOn then VisualUp.applyProFov() end
+    end),
+    bright = VisualUp.makeSlider(Fx.UI.cardProGrade, "Độ sáng (Brightness)", 170, 0.5, 4.0, 0.1, "%.1f", function() return State.proBright end, function(v)
+        State.proBright = v
+        if State.proGradeOn then VisualUp.applyProGrade() end
+    end),
+    exp = VisualUp.makeSlider(Fx.UI.cardProGrade, "Phơi sáng (Exposure)", 204, -1.0, 1.0, 0.05, "%.2f", function() return State.proExp end, function(v)
+        State.proExp = v
+        if State.proGradeOn then VisualUp.applyProGrade() end
+    end),
+    con = VisualUp.makeSlider(Fx.UI.cardProGrade, "Tương phản (Contrast)", 238, -0.5, 0.8, 0.05, "%.2f", function() return State.proContrast end, function(v)
+        State.proContrast = v
+        if State.proGradeOn then VisualUp.applyProGrade() end
+    end),
+    sat = VisualUp.makeSlider(Fx.UI.cardProGrade, "Bão hòa màu (Saturation)", 272, -0.8, 0.8, 0.05, "%.2f", function() return State.proSat end, function(v)
+        State.proSat = v
+        if State.proGradeOn then VisualUp.applyProGrade() end
+    end),
+    bloom = VisualUp.makeSlider(Fx.UI.cardProGrade, "Độ tỏa sáng (Bloom)", 306, 0, 1.2, 0.05, "%.2f", function() return State.proBloom end, function(v)
+        State.proBloom = v
+        if State.proGradeOn then VisualUp.applyProGrade() end
+    end),
+}
+
+-- Sky, Weather, LUT & Cinema Card (shown in Pro Studio & All tabs)
+Fx.UI.cardSkyWeather = makeCard(scroll, 10, 296)
+makeCardHeader(Fx.UI.cardSkyWeather, "BẦU TRỜI, THỜI TIẾT & ĐIỆN ẢNH", Color3.fromRGB(251, 191, 36))
+new("TextLabel", { Position = UDim2.fromOffset(12, 36), Size = UDim2.fromOffset(390, 16), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "CHUYỂN NHANH BẦU TRỜI" }, Fx.UI.cardSkyWeather)
+VisualUp.skyBtns = {}
+for idx, sk in ipairs({
+    { id = "Dawn",   label = "Bình minh", ct = 6.2 },
+    { id = "Noon",   label = "Trưa",      ct = 13.0 },
+    { id = "Sunset", label = "Hoàng hôn", ct = 17.6 },
+    { id = "Night",  label = "Đêm sao",   ct = 22.5 },
+}) do
+    VisualUp.skyBtns[sk.id] = makeActionButton(Fx.UI.cardSkyWeather, sk.label, 10 + (idx - 1) * 100, 56, 94, 30, C.btn, function()
+        State.proClockTime = sk.ct
+        pcall(function() Lighting.ClockTime = sk.ct end)
+        if VisualUp.proSliders and VisualUp.proSliders.clock then pcall(VisualUp.proSliders.clock.sync) end
+        if State.dynamicTod then pcall(VisualUp.applyDynamicTod) end
+        if State.smartSunRays then pcall(VisualUp.applySmartSunRays, true) end
+        if State.aerialMist then pcall(VisualUp.applyAerialMist, true) end
+    end, 11)
+end
+new("TextLabel", { Position = UDim2.fromOffset(12, 92), Size = UDim2.fromOffset(390, 16), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "THỜI TIẾT HẠT NHẸ (BẤM LẠI ĐỂ TẮT)" }, Fx.UI.cardSkyWeather)
+VisualUp.weatherBtns = {}
+for idx, wt in ipairs({
+    { id = "Rain",    label = "Mưa nhẹ" },
+    { id = "Snow",    label = "Tuyết rơi" },
+    { id = "Sakura",  label = "Anh đào" },
+    { id = "Firefly", label = "Đom đóm" },
+}) do
+    local wid = wt.id
+    VisualUp.weatherBtns[wid] = makeActionButton(Fx.UI.cardSkyWeather, wt.label, 10 + (idx - 1) * 100, 112, 94, 30, C.btn, function()
+        VisualUp.applyWeather((State.weatherType == wid) and "" or wid)
+        if refreshUI then pcall(refreshUI) end
+    end, 11)
+end
+new("TextLabel", { Position = UDim2.fromOffset(12, 148), Size = UDim2.fromOffset(390, 16), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "BỘ LỌC MÀU ĐIỆN ẢNH (LOOK LUT)" }, Fx.UI.cardSkyWeather)
+VisualUp.lutBtns = {}
+for idx, lt in ipairs({
+    { id = "TealOrange", label = "Teal & Org" },
+    { id = "Sepia",      label = "Sepia" },
+    { id = "ColdSteel",  label = "Cold Steel" },
+    { id = "",           label = "Tắt LUT" },
+}) do
+    local lid = lt.id
+    VisualUp.lutBtns[lid] = makeActionButton(Fx.UI.cardSkyWeather, lt.label, 10 + (idx - 1) * 100, 168, 94, 30, C.btn, function()
+        VisualUp.applyLookLut(lid)
+        if refreshUI then pcall(refreshUI) end
+    end, 10)
+end
+new("TextLabel", { Position = UDim2.fromOffset(12, 204), Size = UDim2.fromOffset(390, 16), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "KHUNG PHIM & CHỤP ẢNH" }, Fx.UI.cardSkyWeather)
+Fx.UI.btnLetterbox = makeSwitchRow(Fx.UI.cardSkyWeather, "Letterbox 21:9", 10, 224, 192, 30, function()
+    State.letterboxOn = not State.letterboxOn
+    VisualUp.applyLetterbox(State.letterboxOn)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnFilmGrain = makeSwitchRow(Fx.UI.cardSkyWeather, "Film Grain nhẹ", 212, 224, 192, 30, function()
+    State.filmGrain = not State.filmGrain
+    VisualUp.applyFilmGrain(State.filmGrain)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnMotionBlur = makeSwitchRow(Fx.UI.cardSkyWeather, "Motion Blur mượt", 10, 258, 192, 30, function()
+    State.motionBlurOn = not State.motionBlurOn
+    VisualUp.updateMotionBlur()
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+makeActionButton(Fx.UI.cardSkyWeather, "Chụp ảnh (Ẩn UI)", 212, 258, 192, 30, C.sel, function()
+    VisualUp.enterPhotoMode()
+end, 11)
+
+
+-- Sub-tab pill bar inside Pro Studio (Order 2 — 5 clean pills + live status & panic reset)
+Fx.UI.cardProSubBar = makeCard(scroll, 2, 108)
+Fx.UI.proSubTab = "Combo"
+Fx.UI.proSubBtns = {}
+function Fx.UI.applyProSubTab(sub)
+    Fx.UI.proSubTab = sub
+    local isPro = (Fx.UI.activeMainTab == "Pro")
+    local isAll = (Fx.UI.activeMainTab == "All")
+    Fx.UI.cardProSubBar.Visible = isPro
+    if Fx.UI.cardProCombo then Fx.UI.cardProCombo.Visible = (isAll or (isPro and sub == "Combo")) end
+    if Fx.UI.cardVisualUp then Fx.UI.cardVisualUp.Visible = (isAll or (isPro and sub == "Up")) end
+    if Fx.UI.cardProGrade then Fx.UI.cardProGrade.Visible = (isAll or (isPro and sub == "Grade")) end
+    if Fx.UI.cardSkyWeather then Fx.UI.cardSkyWeather.Visible = (isAll or (isPro and sub == "Sky")) end
+    if Fx.UI.cardReShade then Fx.UI.cardReShade.Visible = (isAll or (isPro and sub == "ReShade")) end
+    for id, b in pairs(Fx.UI.proSubBtns) do
+        local on = (id == sub)
+        b.BackgroundColor3 = on and C.sel or C.btn
+        b.TextColor3 = on and C.text or C.sub
+    end
+    if VisualUp.updateProStatusBar then pcall(VisualUp.updateProStatusBar) end
+end
+for idx, sd in ipairs({
+    { id = "Combo",   label = "Combo" },
+    { id = "Up",      label = "Pro 8" },
+    { id = "Grade",   label = "Màu/Cam" },
+    { id = "Sky",     label = "Trời/Mưa" },
+    { id = "ReShade", label = "ReShade+" },
+}) do
+    local sid = sd.id
+    Fx.UI.proSubBtns[sid] = makeActionButton(Fx.UI.cardProSubBar, sd.label, 10 + (idx - 1) * 80, 6, 74, 28, C.btn, function()
+        Fx.UI.applyProSubTab(sid)
+    end, 10)
+end
+Fx.UI.lblProStatus = new("TextLabel", {
+    Position = UDim2.fromOffset(12, 42),
+    Size = UDim2.fromOffset(274, 24),
+    BackgroundTransparency = 1,
+    Font = FONT_BOLD,
+    TextSize = 11,
+    TextColor3 = C.sub,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "Đang bật: 0 hiệu ứng",
+}, Fx.UI.cardProSubBar)
+makeActionButton(Fx.UI.cardProSubBar, "Tắt hết Pro", 292, 40, 112, 26, C.reset, function()
+    VisualUp.resetAllPro()
+end, 10)
+Fx.UI.proSearchBox = new("TextBox", {
+    Position = UDim2.fromOffset(10, 72),
+    Size = UDim2.fromOffset(312, 28),
+    BackgroundColor3 = C.row,
+    BorderSizePixel = 0,
+    ClearTextOnFocus = false,
+    Font = FONT_REG,
+    TextSize = 11,
+    TextColor3 = C.text,
+    PlaceholderText = "Tìm nhanh nút (vd: mưa, fov, tím, mây, freecam...)",
+    PlaceholderColor3 = C.dim,
+    Text = "",
+}, Fx.UI.cardProSubBar)
+new("UICorner", { CornerRadius = UDim.new(0, 7) }, Fx.UI.proSearchBox)
+new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, Fx.UI.proSearchBox)
+Fx.UI.proSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    if VisualUp.runSearch then VisualUp.runSearch(Fx.UI.proSearchBox.Text) end
+end)
+makeActionButton(Fx.UI.cardProSubBar, "Xóa", 328, 72, 76, 28, C.btnMuted, function()
+    Fx.UI.proSearchBox.Text = ""
+    VisualUp.updateProStatusBar()
+end, 10)
+
+-- One-Click Combo + Before/After + Per-Game Preset Card (Order 2.5 -> 3, cardVisualUp moves to 4)
+Fx.UI.cardProCombo = makeCard(scroll, 3, 288)
+makeCardHeader(Fx.UI.cardProCombo, "COMBO 1 CHẠM • LƯU THEO GAME", C.gold)
+new("TextLabel", {
+    Position = UDim2.fromOffset(12, 34),
+    Size = UDim2.fromOffset(390, 26),
+    BackgroundTransparency = 1,
+    Font = FONT_REG,
+    TextSize = 10,
+    TextWrapped = true,
+    TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "Gợi ý: Chọn 1 Combo bên dưới để lên màu ngay → chỉnh thêm ở Màu/Cam → bấm \"So sánh: Gốc\" để kiểm tra hoặc \"Tắt hết Pro\" để về mặc định.",
+}, Fx.UI.cardProCombo)
+for idx, cb in ipairs({
+    { id = "PVP",    label = "PVP Rõ Nét",        col = Color3.fromRGB(48, 112, 168) },
+    { id = "Sunset", label = "Hoàng Hôn Điện Ảnh", col = Color3.fromRGB(168, 92, 48) },
+    { id = "Anime",  label = "Anime Tươi",        col = Color3.fromRGB(64, 128, 178) },
+    { id = "Neon",   label = "Đêm Neon",          col = Color3.fromRGB(108, 62, 172) },
+    { id = "TikTok", label = "Quay TikTok 21:9",  col = Color3.fromRGB(148, 58, 108) },
+    { id = "AFK",    label = "AFK Nhẹ Máy",       col = Color3.fromRGB(52, 128, 96) },
+}) do
+    local colIdx = (idx - 1) % 2
+    local rowIdx = math.floor((idx - 1) / 2)
+    local cid = cb.id
+    makeActionButton(Fx.UI.cardProCombo, cb.label, 10 + colIdx * 202, 66 + rowIdx * 38, 192, 32, cb.col, function()
+        VisualUp.applyProCombo(cid)
+    end, 11)
+end
+Fx.UI.btnProCompare = makeActionButton(Fx.UI.cardProCombo, "So sánh: Gốc", 10, 184, 394, 28, C.btnMuted, function()
+    VisualUp.toggleBeforeAfter()
+end, 11)
+makeActionButton(Fx.UI.cardProCombo, "Lưu riêng game này", 10, 216, 192, 26, C.save, function()
+    VisualUp.savePerGamePro()
+end, 11)
+makeActionButton(Fx.UI.cardProCombo, "Nạp riêng game này", 212, 216, 192, 26, C.sel, function()
+    VisualUp.loadPerGamePro()
+end, 11)
+makeActionButton(Fx.UI.cardProCombo, "Ngẫu nhiên đẹp", 10, 248, 192, 30, Color3.fromRGB(132, 68, 168), function()
+    VisualUp.applyRandomLook()
+end, 11)
+Fx.UI.btnAutoRealTime = makeSwitchRow(Fx.UI.cardProCombo, "Tự đổi theo giờ thực", 212, 248, 192, 30, function()
+    State.autoRealTimeCombo = not State.autoRealTimeCombo
+    if State.autoRealTimeCombo then VisualUp.checkRealTimeCombo(true) end
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+
+-- ReShade, Living Environment & Filmmaking Studio Card
+Fx.UI.cardReShade = makeCard(scroll, 11, 354)
+makeCardHeader(Fx.UI.cardReShade, "RESHADE, MÔI TRƯỜNG & QUAY PHIM", Color3.fromRGB(244, 114, 182))
+new("TextLabel", { Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(390, 15), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "MÔI TRƯỜNG SỐNG ĐỘNG" }, Fx.UI.cardReShade)
+Fx.UI.btnVolClouds = makeSwitchRow(Fx.UI.cardReShade, "Mây khối chuyển động", 10, 52, 192, 28, function()
+    State.volClouds = not State.volClouds
+    VisualUp.applyVolClouds(State.volClouds)
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+Fx.UI.btnStormLightning = makeSwitchRow(Fx.UI.cardReShade, "Bão sấm chớp", 212, 52, 192, 28, function()
+    State.stormLightning = not State.stormLightning
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+Fx.UI.btnAutumnLeaves = makeSwitchRow(Fx.UI.cardReShade, "Lá rơi mùa thu", 10, 84, 192, 28, function()
+    State.autumnLeaves = not State.autumnLeaves
+    VisualUp.applyAutumnLeaves(State.autumnLeaves)
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+Fx.UI.btnWarmLantern = makeSwitchRow(Fx.UI.cardReShade, "Đèn ấm quanh NV", 212, 84, 192, 28, function()
+    State.warmLantern = not State.warmLantern
+    VisualUp.applyWarmLantern(State.warmLantern)
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+
+new("TextLabel", { Position = UDim2.fromOffset(12, 116), Size = UDim2.fromOffset(390, 15), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "HẬU KỲ RESHADE • TÁCH MÀU & ÁNH TRỜI" }, Fx.UI.cardReShade)
+VisualUp.splitBtns = {}
+for idx, st in ipairs({
+    { id = "WarmCool",   label = "Ấm/Lạnh" },
+    { id = "GoldViolet", label = "Vàng/Tím" },
+    { id = "MintSlate",  label = "Mint/Xám" },
+    { id = "",           label = "Gốc" },
+}) do
+    local tid = st.id
+    VisualUp.splitBtns[tid] = makeActionButton(Fx.UI.cardReShade, st.label, 10 + (idx - 1) * 100, 134, 94, 26, C.btn, function()
+        VisualUp.applySplitTone(tid)
+        if refreshUI then pcall(refreshUI) end
+    end, 10)
+end
+for idx, ch in ipairs({
+    { id = "Gold",   label = "Vàng",  col = Color3.fromRGB(168, 122, 54) },
+    { id = "Ice",    label = "Băng",  col = Color3.fromRGB(58, 128, 182) },
+    { id = "Neon",   label = "Tím",   col = Color3.fromRGB(122, 74, 188) },
+    { id = "Pastel", label = "Hồng",  col = Color3.fromRGB(182, 108, 146) },
+    { id = "Reset",  label = "Trả gốc", col = C.btnMuted },
+}) do
+    local cid = ch.id
+    makeActionButton(Fx.UI.cardReShade, ch.label, 10 + (idx - 1) * 80, 164, 74, 24, ch.col, function()
+        VisualUp.applySkyColorChip(cid)
+    end, 10)
+end
+Fx.UI.btnChromatic = makeSwitchRow(Fx.UI.cardReShade, "Tách sắc Chromatic", 10, 192, 192, 26, function()
+    State.chromaticOn = not State.chromaticOn
+    VisualUp.applyChromatic(State.chromaticOn)
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+Fx.UI.btnFreecam = makeSwitchRow(Fx.UI.cardReShade, "Freecam tự do", 212, 192, 192, 26, function()
+    VisualUp.toggleFreecam()
+end, 10)
+VisualUp.rsSliders = {
+    clarity = VisualUp.makeSlider(Fx.UI.cardReShade, "Độ nét Clarity (ReShade)", 224, 0, 1.0, 0.05, "%.2f", function() return State.proClarity end, function(v)
+        State.proClarity = v
+        VisualUp.applyClarity()
+    end),
+    roll = VisualUp.makeSlider(Fx.UI.cardReShade, "Nghiêng góc máy (Camera Roll)", 258, -25, 25, 1, "%.0f°", function() return State.camRoll end, function(v)
+        State.camRoll = v
+        VisualUp.applyCamRoll()
+    end),
+}
+new("TextLabel", { Position = UDim2.fromOffset(12, 294), Size = UDim2.fromOffset(390, 15), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Text = "QUAY PHIM SẠCH (TẮT GIAO DIỆN GAME)" }, Fx.UI.cardReShade)
+Fx.UI.btnCleanPlayers = makeSwitchRow(Fx.UI.cardReShade, "Ẩn tên/máu NV", 10, 312, 192, 30, function()
+    State.cleanPlayers = not State.cleanPlayers
+    VisualUp.applyCleanPlayers(State.cleanPlayers)
+    if refreshUI then pcall(refreshUI) end
+end, 11)
+Fx.UI.btnHideCoreGui = makeSwitchRow(Fx.UI.cardReShade, "Ẩn CoreGui (Chat/BXH)", 212, 312, 192, 30, function()
+    State.hideCoreGui = not State.hideCoreGui
+    VisualUp.applyHideCoreGui(State.hideCoreGui)
+    if refreshUI then pcall(refreshUI) end
+end, 10)
+
+
 
 
 Fx.UI.combatStepDefs = {
@@ -7274,6 +9135,7 @@ Fx.UI.tabApplyFn = nil
     local tabDefs = {
         { id = "Home", label = "Tổng quan", accent = C.gold },
         { id = "Ctrl", label = "Điều khiển", accent = Color3.fromRGB(52, 211, 153) },
+        { id = "Pro", label = "Pro Studio", accent = Color3.fromRGB(56, 189, 248) },
         { id = "DLSS5", label = "DLSS 5 AI", accent = Color3.fromRGB(96, 165, 250) },
         { id = "Adjust", label = "Tinh chỉnh", accent = Color3.fromRGB(125, 211, 252) },
         { id = "Fx", label = "Hiệu ứng", accent = Color3.fromRGB(167, 139, 250) },
@@ -7284,9 +9146,11 @@ Fx.UI.tabApplyFn = nil
     local tabDots = {}
     local function applyTab(tabId)
         activeTab = tabId
+        Fx.UI.activeMainTab = tabId
         Fx.UI.cardInfo.Visible = (tabId == "Home" or tabId == "All")
         Fx.UI.cardAutoScan.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
         Fx.UI.cardCtrl.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
+        if Fx.UI.applyProSubTab then Fx.UI.applyProSubTab(Fx.UI.proSubTab or "Combo") end
         if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "DLSS5" or tabId == "All") end
         Fx.UI.cardAdjust.Visible = (tabId == "Adjust" or tabId == "All")
         Fx.UI.cardFx.Visible = (tabId == "Fx" or tabId == "All")
@@ -8690,6 +10554,41 @@ refreshUI = function()
     if Fx.UI.btnRimDof then setSwitchVisual(Fx.UI.btnRimDof, State.rimDof, C.onSolid) end
     if Fx.UI.btnSmartWater then setSwitchVisual(Fx.UI.btnSmartWater, State.smartWater, C.onSolid) end
     if Fx.UI.btnExpGuard then setSwitchVisual(Fx.UI.btnExpGuard, State.exposureGuard, C.onSolid) end
+    if Fx.UI.btnSunRays then setSwitchVisual(Fx.UI.btnSunRays, State.smartSunRays, C.onSolid) end
+    if Fx.UI.btnPbrPolish then setSwitchVisual(Fx.UI.btnPbrPolish, State.pbrPolish, C.onSolid) end
+    if Fx.UI.btnAerialMist then setSwitchVisual(Fx.UI.btnAerialMist, State.aerialMist, C.onSolid) end
+    if Fx.UI.btnVignette then setSwitchVisual(Fx.UI.btnVignette, State.cinematicVignette, C.onSolid) end
+    if Fx.UI.btnProGradeOn then setSwitchVisual(Fx.UI.btnProGradeOn, State.proGradeOn, C.onSolid) end
+    if Fx.UI.btnLockClock then setSwitchVisual(Fx.UI.btnLockClock, State.lockClockTime, C.onSolid) end
+    if Fx.UI.btnProFovOn then setSwitchVisual(Fx.UI.btnProFovOn, State.proFovOn, C.onSolid) end
+    if Fx.UI.btnLetterbox then setSwitchVisual(Fx.UI.btnLetterbox, State.letterboxOn, C.onSolid) end
+    if Fx.UI.btnFilmGrain then setSwitchVisual(Fx.UI.btnFilmGrain, State.filmGrain, C.onSolid) end
+    if Fx.UI.btnMotionBlur then setSwitchVisual(Fx.UI.btnMotionBlur, State.motionBlurOn, C.onSolid) end
+    if Fx.UI.btnVolClouds then setSwitchVisual(Fx.UI.btnVolClouds, State.volClouds, C.onSolid) end
+    if Fx.UI.btnStormLightning then setSwitchVisual(Fx.UI.btnStormLightning, State.stormLightning, C.onSolid) end
+    if Fx.UI.btnAutumnLeaves then setSwitchVisual(Fx.UI.btnAutumnLeaves, State.autumnLeaves, C.onSolid) end
+    if Fx.UI.btnWarmLantern then setSwitchVisual(Fx.UI.btnWarmLantern, State.warmLantern, C.onSolid) end
+    if Fx.UI.btnChromatic then setSwitchVisual(Fx.UI.btnChromatic, State.chromaticOn, C.onSolid) end
+    if Fx.UI.btnFreecam then setSwitchVisual(Fx.UI.btnFreecam, State.freecamOn, C.onSolid) end
+    if Fx.UI.btnCleanPlayers then setSwitchVisual(Fx.UI.btnCleanPlayers, State.cleanPlayers, C.onSolid) end
+    if Fx.UI.btnHideCoreGui then setSwitchVisual(Fx.UI.btnHideCoreGui, State.hideCoreGui, C.onSolid) end
+    if Fx.UI.btnAutoRealTime then setSwitchVisual(Fx.UI.btnAutoRealTime, State.autoRealTimeCombo, C.onSolid) end
+    if VisualUp.updateProStatusBar then pcall(VisualUp.updateProStatusBar) end
+    if VisualUp.splitBtns then
+        for id, b in pairs(VisualUp.splitBtns) do
+            b.BackgroundColor3 = (State.splitTone == id and id ~= "") and C.sel or C.btn
+        end
+    end
+    if VisualUp.weatherBtns then
+        for id, b in pairs(VisualUp.weatherBtns) do
+            b.BackgroundColor3 = (State.weatherType == id) and C.sel or C.btn
+        end
+    end
+    if VisualUp.lutBtns then
+        for id, b in pairs(VisualUp.lutBtns) do
+            b.BackgroundColor3 = (State.lookLut == id and id ~= "") and C.sel or C.btn
+        end
+    end
     if VisualUp and VisualUp.moodBtns then
         for id, b in pairs(VisualUp.moodBtns) do
             b.BackgroundColor3 = (State.moodPack == id) and C.sel or C.btn
@@ -8761,6 +10660,26 @@ if VisualUp then
     if State.rimDof then pcall(VisualUp.applyRimDof, true) end
     if State.smartWater then pcall(VisualUp.applySmartWater, true) end
     if State.exposureGuard then pcall(VisualUp.applyExposureGuard) end
+    if State.smartSunRays then pcall(VisualUp.applySmartSunRays, true) end
+    if State.pbrPolish then pcall(VisualUp.applyPbrPolish, true) end
+    if State.aerialMist then pcall(VisualUp.applyAerialMist, true) end
+    if State.cinematicVignette then pcall(VisualUp.applyCinematicVignette, true) end
+    if State.proGradeOn then pcall(VisualUp.applyProGrade) end
+    if State.lockClockTime then pcall(VisualUp.applyProClock) end
+    if State.proFovOn then pcall(VisualUp.applyProFov) end
+    if State.weatherType ~= "" then pcall(VisualUp.applyWeather, State.weatherType) end
+    if State.lookLut ~= "" then pcall(VisualUp.applyLookLut, State.lookLut) end
+    if State.filmGrain then pcall(VisualUp.applyFilmGrain, true) end
+    if State.letterboxOn then pcall(VisualUp.applyLetterbox, true) end
+    if State.volClouds then pcall(VisualUp.applyVolClouds, true) end
+    if State.autumnLeaves then pcall(VisualUp.applyAutumnLeaves, true) end
+    if State.warmLantern then pcall(VisualUp.applyWarmLantern, true) end
+    if State.splitTone ~= "" then pcall(VisualUp.applySplitTone, State.splitTone) end
+    if (State.proClarity or 0) > 0.01 then pcall(VisualUp.applyClarity) end
+    if State.chromaticOn then pcall(VisualUp.applyChromatic, true) end
+    if State.cleanPlayers then pcall(VisualUp.applyCleanPlayers, true) end
+    if State.hideCoreGui then pcall(VisualUp.applyHideCoreGui, true) end
+    if State.autoRealTimeCombo then pcall(VisualUp.checkRealTimeCombo, true) end
     if State.moodPack and #State.moodPack > 0 then pcall(VisualUp.applyMoodPack, State.moodPack) end
 end
 if Fx.UI and Fx.UI.loadPlaceProfile then pcall(Fx.UI.loadPlaceProfile) end
