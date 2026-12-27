@@ -109,7 +109,7 @@ local State = {
     pending = 0,
     saveStatusUntil = 0,
     autoLoad = false,
-    uiScaleMain = 1.1,
+    uiScaleMain = 0.82,
 }
 
 local Clean = { active = false, level = nil, base = 0, gain = 0, before = 0, start = 0, nextAllowed = 0, autoHudBase = nil, autoHudFreed = 0 }
@@ -2966,7 +2966,10 @@ end
 
 local function hideMapApplyOne(inst)
     if not inst or not State.hideMap or not State.enabled or not alive then return end
-    if inst:IsA("Camera") or (workspace.CurrentCamera and inst:IsDescendantOf(workspace.CurrentCamera)) then return end
+    if LowGfx.HideMapSaved[inst] then return end
+    if inst:IsA("Camera") then return end
+    local curCam = workspace.CurrentCamera
+    if curCam and inst:IsDescendantOf(curCam) then return end
     if isShaderObject(inst) or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then return end
     if inst:IsA("Terrain") then
         if inst.WaterTransparency < 1 then hideMapSave(inst, "WaterTransparency", 1) end
@@ -3019,14 +3022,16 @@ function LowGfx.setHideMap(on)
             for i = 1, #list do
                 if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return false end
                 hideMapApplyOne(list[i])
-                if i % 4000 == 0 then task.wait() end
+                if i % 400 == 0 then task.wait() end
             end
             return true
         end
         task.spawn(function()
+            if not sweepHideMap() then return end
             while alive and State.hideMap and State.enabled and myTok == LowGfx.hideMapToken do
+                task.wait(15.0)
+                if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then break end
                 if not sweepHideMap() then break end
-                task.wait(2.0)
             end
         end)
         LowGfx.hideMapConn = workspace.DescendantAdded:Connect(function(inst)
@@ -3174,25 +3179,25 @@ local function processQueue()
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     local tgtFpsVal = targetFps()
     local targetDt = (type(tgtFpsVal) == "number" and tgtFpsVal > 0) and (1 / tgtFpsVal) or (1 / 60)
-    budgetTime = math.clamp(targetDt * 0.06, 0.0008, 0.0020)
-    if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.4) then
-        itemBudget = 36
-        sweepBudget = 18
+    if camMoving and nowClk >= (LowGfx.loadDeadline or 0) then
+        return
+    end
+    budgetTime = math.clamp(targetDt * 0.045, 0.0006, 0.0014)
+    if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.35) then
+        itemBudget = 24
+        sweepBudget = 10
     elseif curFps >= 90 then
-        itemBudget = 96
-        sweepBudget = 48
+        itemBudget = 72
+        sweepBudget = 36
     else
-        itemBudget = 64
-        sweepBudget = 32
+        itemBudget = 48
+        sweepBudget = 24
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = 0.006
-        itemBudget = 250
-        sweepBudget = 150
+        budgetTime = 0.005
+        itemBudget = 200
+        sweepBudget = 120
     else
-        if camMoving then
-            sweepBudget = math.min(sweepBudget, 8)
-        end
         if nowClk < (LowGfx.settleUntil or 0) then
             budgetTime = budgetTime * 0.5
             itemBudget = math.max(10, math.floor(itemBudget * 0.5))
@@ -3874,13 +3879,13 @@ do
             LowGfx.dtEma = ema and (ema * 0.92 + dt * 0.08) or dt
         end
         local hasWork = LowGfx.active and (LowGfx.sweeping or LowGfx.head <= LowGfx.tail or (LowGfx.fastHead or 1) <= (LowGfx.fastTail or 0) or LowGfx.retreat)
-        if hasWork and frames % 6 == 0 then
+        if hasWork and frames % 3 == 0 then
             local cam = workspace.CurrentCamera
             if cam then
                 local lv = cam.CFrame.LookVector
                 local prev = LowGfx.lastCamLook
-                if prev and lv:Dot(prev) < 0.999 then
-                    LowGfx.camMovingUntil = nowClk + 0.12
+                if prev and lv:Dot(prev) < 0.9993 then
+                    LowGfx.camMovingUntil = nowClk + 0.18
                 end
                 LowGfx.lastCamLook = lv
             end
@@ -4771,7 +4776,7 @@ saveSettings = function()
         customFps = State.customFps,
         levels = { L1 = State.levels.L1, L2 = State.levels.L2, L3 = State.levels.L3 },
         uiScaleMain = State.uiScaleMain,
-        uiScaleVer = 2,
+        uiScaleVer = 3,
         ramNotify = State.ramNotify,
         mode = State.mode,
         enabled = State.enabled,
@@ -4836,10 +4841,10 @@ pcall(fit)
     if data.mode == "Combat" or data.mode == "Scenery" or data.mode == "Universal" then
         State.mode = data.mode
     end
-    if data.uiScaleVer == 2 and tonumber(data.uiScaleMain) then
+    if data.uiScaleVer == 3 and tonumber(data.uiScaleMain) then
         State.uiScaleMain = math.clamp(math.floor(tonumber(data.uiScaleMain) * 100 + 0.5) / 100, 0.5, 2.0)
     else
-        State.uiScaleMain = 1.1
+        State.uiScaleMain = 0.82
     end
     if type(data.enabled) == "boolean" then State.enabled = data.enabled end
     if type(data.lowGfx) == "boolean" then State.lowGfx = data.lowGfx end
@@ -4880,7 +4885,7 @@ function LowGfx.actReset()
     setAllBoost(false)
     State.render3dTheme = "BLACK"
     pcall(updateOverlay3DTheme)
-    State.uiScaleMain = 1.1
+    State.uiScaleMain = 0.82
     State.mode = "Combat"
     State.modeSettings = {
         Combat = { lowGfx = false, graySky = false },
@@ -5486,7 +5491,7 @@ end
 fit = function()
     local screen = gui.AbsoluteSize
     if screen.X <= 0 or screen.Y <= 0 then return end
-    local baseMain = math.clamp(math.min((screen.X - 72) / PANEL_W, (screen.Y - 16) / PANEL_H), 0.4, 1)
+    local baseMain = math.clamp(math.min((screen.X - 96) / PANEL_W, (screen.Y - 40) / PANEL_H), 0.4, 0.95)
     mainScale.Scale = math.clamp(baseMain * (State.uiScaleMain or 1), 0.3, 1.5)
     place(main, main.Position.X.Offset, main.Position.Y.Offset)
     place(mini, mini.Position.X.Offset, mini.Position.Y.Offset)
@@ -6781,11 +6786,18 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     local _savedUiScale = State.uiScaleMain
                     if LowGfx.actReset then pcall(LowGfx.actReset) end
                     if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
-                    if fit then pcall(fit) end
-                    if saveSettings then pcall(saveSettings) end
                     if applyEnabled then pcall(applyEnabled, false) end
                     if setGraySky then pcall(setGraySky, false) end
                     if setAllBoost then pcall(setAllBoost, false) end
+                    State.enabled = false
+                    State.lowGfx = false
+                    State.graySky = false
+                    State.fullBright = false
+                    State.noFog = false
+                    State.hideMap = false
+                    State.plasticSkills = false
+                    State.gfxLevel = "AUTO"
+                    if fit then pcall(fit) end
                     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
                     task.wait(0.25)
                     if rRun ~= myRun or not alive then return end
@@ -6813,6 +6825,18 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
+
+                    State.enabled = false
+                    State.lowGfx = false
+                    State.graySky = false
+                    State.fullBright = false
+                    State.noFog = false
+                    State.hideMap = false
+                    State.plasticSkills = false
+                    State.gfxLevel = "AUTO"
+                    if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
+                    if fit then pcall(fit) end
+                    if saveSettings then pcall(saveSettings) end
 
                     local prepStart = tick()
                     local prepDur = 2.0
@@ -7049,7 +7073,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     for k, b in pairs(LowGfx.levelBoxes) do
         if not b:IsFocused() then setTxt(b, tostring(State.levels[k])) end
     end
-    if LowGfx.mainSizeLbl then setTxt(LowGfx.mainSizeLbl, ("%d%%"):format(math.floor((State.uiScaleMain or 1.1) * 100 + 0.5))) end
+    if LowGfx.mainSizeLbl then setTxt(LowGfx.mainSizeLbl, ("%d%%"):format(math.floor((State.uiScaleMain or 0.82) * 100 + 0.5))) end
 end
 
 LowGfx.loadSavedSettings()
