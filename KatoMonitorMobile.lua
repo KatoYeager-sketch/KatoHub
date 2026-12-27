@@ -3085,26 +3085,216 @@ function LowGfx.actHideMap()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
+local LITE_BUDGET = 0.0015
+local LITE_BURST_CAP = 24
+local LITE_ZERO_RANGE = NumberRange.new(0)
+local LITE_EFFECTS = { ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true, Sparkles = true }
+LowGfx.LiteActive = false
+LowGfx.LiteBusy = false
+LowGfx.LiteQueue = {}
+LowGfx.LiteHead = 1
+LowGfx.LiteTail = 0
+LowGfx.LiteSaved = setmetatable({}, { __mode = "k" })
+LowGfx.LiteWorldLinks = {}
+LowGfx.LiteHbLink = nil
+LowGfx.LiteBurstFrame = 0
+LowGfx.LiteBurstCount = 0
+
+local function liteSetProp(obj, prop, val)
+    local ok, old = pcall(function() return obj[prop] end)
+    if not ok or old == val then return end
+    local s = LowGfx.LiteSaved[obj]
+    if not s then
+        s = {}
+        LowGfx.LiteSaved[obj] = s
+    end
+    if s[prop] == nil then s[prop] = old end
+    pcall(function() obj[prop] = val end)
+end
+
+local function liteOptimize(obj)
+    if not obj or not obj.Parent then return end
+    local cls = obj.ClassName
+    if isShaderObject(obj) or CONFIG.SAFE_SKIP_CLASSES[cls] then return end
+    if cls == "Terrain" then
+        liteSetProp(obj, "WaterWaveSize", 0)
+        liteSetProp(obj, "WaterWaveSpeed", 0)
+        liteSetProp(obj, "WaterReflectance", 0)
+    elseif obj:IsA("BasePart") then
+        liteSetProp(obj, "CastShadow", false)
+        liteSetProp(obj, "Reflectance", 0)
+        if obj.Material ~= Enum.Material.SmoothPlastic then
+            liteSetProp(obj, "Material", Enum.Material.SmoothPlastic)
+        end
+        if cls == "MeshPart" and obj.TextureID ~= "" then
+            liteSetProp(obj, "TextureID", "")
+        end
+    elseif cls == "SpecialMesh" then
+        if obj.TextureId ~= "" then liteSetProp(obj, "TextureId", "") end
+    elseif cls == "ParticleEmitter" then
+        liteSetProp(obj, "Enabled", false)
+        liteSetProp(obj, "Lifetime", LITE_ZERO_RANGE)
+    elseif LITE_EFFECTS[cls] or cls == "Clouds" or obj:IsA("PostEffect") then
+        liteSetProp(obj, "Enabled", false)
+    elseif cls == "Atmosphere" then
+        liteSetProp(obj, "Density", 0)
+        liteSetProp(obj, "Haze", 0)
+        liteSetProp(obj, "Glare", 0)
+    elseif cls == "Decal" or cls == "Texture" then
+        if not isCharacterDesc(obj) then
+            liteSetProp(obj, "Transparency", 1)
+        end
+    end
+end
+
+local function litePush(obj)
+    local t = LowGfx.LiteTail + 1
+    LowGfx.LiteTail = t
+    LowGfx.LiteQueue[t] = obj
+end
+
+local function liteClearLinks()
+    for i = 1, #LowGfx.LiteWorldLinks do
+        pcall(function() LowGfx.LiteWorldLinks[i]:Disconnect() end)
+    end
+    table.clear(LowGfx.LiteWorldLinks)
+    if LowGfx.LiteHbLink then
+        pcall(function() LowGfx.LiteHbLink:Disconnect() end)
+        LowGfx.LiteHbLink = nil
+    end
+end
+
+function LowGfx.setLiteQueue(on, instant)
+    if on then
+        if LowGfx.LiteActive or LowGfx.LiteBusy then return end
+        LowGfx.LiteActive = true
+        liteSetProp(Lighting, "GlobalShadows", false)
+        liteSetProp(Lighting, "EnvironmentDiffuseScale", 0)
+        liteSetProp(Lighting, "EnvironmentSpecularScale", 0)
+        local roots = { workspace, Lighting }
+        for _, root in ipairs(roots) do
+            table.insert(LowGfx.LiteWorldLinks, root.DescendantAdded:Connect(function(obj)
+                if not LowGfx.LiteActive or not alive then return end
+                if LITE_EFFECTS[obj.ClassName] then
+                    local nc = os.clock()
+                    if nc - LowGfx.LiteBurstFrame > 0.05 then
+                        LowGfx.LiteBurstFrame = nc
+                        LowGfx.LiteBurstCount = 0
+                    end
+                    LowGfx.LiteBurstCount = LowGfx.LiteBurstCount + 1
+                    if LowGfx.LiteBurstCount <= LITE_BURST_CAP then
+                        pcall(liteOptimize, obj)
+                    else
+                        litePush(obj)
+                    end
+                else
+                    litePush(obj)
+                end
+            end))
+            table.insert(LowGfx.LiteWorldLinks, root.DescendantRemoving:Connect(function(obj)
+                LowGfx.LiteSaved[obj] = nil
+            end))
+            task.spawn(function()
+                if not LowGfx.LiteActive or not alive then return end
+                local ok, list = pcall(function() return root:GetDescendants() end)
+                if ok and list then
+                    local t0 = os.clock()
+                    for i = 1, #list do
+                        if not LowGfx.LiteActive or not alive then return end
+                        litePush(list[i])
+                        if i % 64 == 0 and os.clock() - t0 >= LITE_BUDGET then
+                            task.wait()
+                            t0 = os.clock()
+                        end
+                    end
+                end
+            end)
+        end
+        LowGfx.LiteHbLink = RunService.Heartbeat:Connect(function()
+            if not LowGfx.LiteActive or LowGfx.LiteHead > LowGfx.LiteTail then return end
+            local start = os.clock()
+            local q = LowGfx.LiteQueue
+            local h, t = LowGfx.LiteHead, LowGfx.LiteTail
+            repeat
+                local obj = q[h]
+                q[h] = nil
+                h = h + 1
+                if obj and obj.Parent then pcall(liteOptimize, obj) end
+            until h > t or os.clock() - start >= LITE_BUDGET
+            if h > t then
+                LowGfx.LiteQueue = {}
+                LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
+            else
+                LowGfx.LiteHead = h
+            end
+        end)
+    else
+        if not LowGfx.LiteActive then return end
+        LowGfx.LiteActive = false
+        LowGfx.LiteBusy = true
+        liteClearLinks()
+        LowGfx.LiteQueue = {}
+        LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
+        local function doRestore()
+            local start = os.clock()
+            for obj, props in pairs(LowGfx.LiteSaved) do
+                if obj and obj.Parent then
+                    for prop, val in pairs(props) do
+                        pcall(function() obj[prop] = val end)
+                    end
+                end
+                if not instant and os.clock() - start >= LITE_BUDGET then
+                    task.wait()
+                    start = os.clock()
+                end
+            end
+            LowGfx.LiteSaved = setmetatable({}, { __mode = "k" })
+            LowGfx.LiteBusy = false
+        end
+        if instant then doRestore() else task.spawn(doRestore) end
+    end
+end
+
 LowGfx.modeSwitchToken = 0
 function LowGfx.switchMode(newMode)
     if not State.enabled then return end
-    if newMode ~= "Combat" and newMode ~= "Scenery" and newMode ~= "Universal" then return end
+    if newMode ~= "Combat" and newMode ~= "Scenery" and newMode ~= "Universal" and newMode ~= "Lite" then return end
     if newMode == State.mode then return end
     LowGfx.modeSwitchToken = (LowGfx.modeSwitchToken or 0) + 1
     local myTok = LowGfx.modeSwitchToken
+    local prevMode = State.mode
     local wasActive = LowGfx.active and State.enabled
     State.mode = newMode
     for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
         State.modeSettings[m] = { lowGfx = State.lowGfx and true or false, graySky = State.graySky and true or false }
     end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    if newMode == "Lite" then
+        task.defer(function()
+            if not alive or myTok ~= LowGfx.modeSwitchToken then return end
+            Clean.active = false
+            State.plasticSkills = false
+            if wasActive then
+                stopLow(false, function()
+                    if alive and State.enabled and State.mode == "Lite" and myTok == LowGfx.modeSwitchToken then
+                        pcall(LowGfx.setLiteQueue, true)
+                    end
+                end)
+            else
+                pcall(LowGfx.setLiteQueue, true)
+            end
+        end)
+        return
+    elseif prevMode == "Lite" then
+        pcall(LowGfx.setLiteQueue, false)
+    end
     if wasActive then
         task.defer(function()
             if not alive or myTok ~= LowGfx.modeSwitchToken then return end
             Clean.active = false
             if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
             stopLow(false, function()
-                if alive and State.lowGfx and State.enabled and myTok == LowGfx.modeSwitchToken then
+                if alive and State.lowGfx and State.enabled and State.mode ~= "Lite" and myTok == LowGfx.modeSwitchToken then
                     Done = setmetatable({}, { __mode = "k" })
                     Counted = setmetatable({}, { __mode = "k" })
                     LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 3)
@@ -3203,9 +3393,9 @@ local function processQueue()
         sweepBudget = 16
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = 0.005
-        itemBudget = 200
-        sweepBudget = 120
+        budgetTime = 0.002
+        itemBudget = 80
+        sweepBudget = 48
     else
         if isCamTrickle then
             budgetTime = 0.0005
@@ -3304,9 +3494,14 @@ local function onAdded(inst)
     if not LowGfx.active then return end
     local cls = inst.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] then return end
-    if LowGfx.cacheReady and LowGfx.cachedSet and not CONFIG.EFFECT[cls] and not LowGfx.cachedSet[inst] and #LowGfx.cachedTargets < 4500 then
-        LowGfx.cachedSet[inst] = true
-        LowGfx.cachedTargets[#LowGfx.cachedTargets + 1] = inst
+    if LowGfx.cacheReady and LowGfx.cachedSet and not CONFIG.EFFECT[cls] and not LowGfx.cachedSet[inst] then
+        local cn = (LowGfx.cachedTargetN or 0)
+        if cn < 4500 then
+            cn = cn + 1
+            LowGfx.cachedSet[inst] = true
+            LowGfx.cachedTargets[cn] = inst
+            LowGfx.cachedTargetN = cn
+        end
     end
     local nowBoost = os.clock()
     if nowBoost - (LowGfx.boostBurstFrame or 0) > 0.05 then
@@ -3570,6 +3765,7 @@ local function startLow()
         end
         if not LowGfx.cacheReady then
             LowGfx.cachedTargets = setmetatable({}, { __mode = "v" })
+                    LowGfx.cachedTargetN = 0
             LowGfx.cachedSet = setmetatable({}, { __mode = "k" })
             local cArr = LowGfx.cachedTargets
             local cSet = LowGfx.cachedSet
@@ -3740,7 +3936,7 @@ local function applyEnabled(on)
                 graySky = State.graySky,
                 hideMap = State.hideMap,
                 plasticSkills = State.plasticSkills,
-                render3D = State.render3D,
+                render3D = State.render3d,
             }
         end
         State.enabled = false
@@ -3756,6 +3952,7 @@ local function applyEnabled(on)
         if State.fullBright then pcall(setFullBright, false) end
         if State.noSound then pcall(setNoSound, false) end
         if State.stopFarAnim then pcall(setStopFarAnim, false) end
+        if LowGfx.LiteActive then pcall(LowGfx.setLiteQueue, false, true) end
         if State.noFog then pcall(setNoFog, false) end
         if State.graySky then pcall(setGraySky, false) end
         if State.hideMap then pcall(LowGfx.setHideMap, false) end
@@ -3798,6 +3995,7 @@ local function destroy()
     if Overlay3D and Overlay3D.gui then pcall(function() Overlay3D.gui:Destroy() end) Overlay3D.gui = nil end
     LowGfx.cacheReady = false
     LowGfx.cachedTargets = nil
+    LowGfx.cachedTargetN = 0
     LowGfx.cachedSet = nil
     for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     table.clear(connections)
@@ -5218,28 +5416,36 @@ LowGfx.btnGraySky = makeSwitch("Trời xám", 0, 152, 142, 38, LowGfx.actGraySky
 LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 152, 142, 38, saveSettings)
 LowGfx.btnSave.BackgroundColor3 = C.save
 LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 194, 288, 38, LowGfx.actAutoLoad)
-LowGfx.btnModeCombat = makeButton("Combat", 0, 236, 93, 36, function()
+LowGfx.btnModeCombat = makeButton("Combat", 0, 236, 69, 36, function()
     LowGfx.switchMode("Combat")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnModeScenery = makeButton("Scenery", 97, 236, 93, 36, function()
+LowGfx.btnModeScenery = makeButton("Scenery", 73, 236, 69, 36, function()
     LowGfx.switchMode("Scenery")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnModeUniversal = makeButton("ALL Game", 194, 236, 94, 36, function()
+LowGfx.btnModeUniversal = makeButton("ALL Game", 146, 236, 72, 36, function()
     LowGfx.switchMode("Universal")
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnModeLite = makeButton("Lite", 222, 236, 66, 36, function()
+    LowGfx.switchMode("Lite")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 LowGfx.btnMode = LowGfx.btnModeCombat
 LowGfx.btnScanMode = makeButton("Quét chế độ (15s)", 0, 318, 288, 36, LowGfx.startModeScan)
+LowGfx.plasticToken = LowGfx.plasticToken or 0
 LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 278, 288, 36, function()
     if not State.enabled then return end
     State.plasticSkills = not State.plasticSkills
+    LowGfx.plasticToken = (LowGfx.plasticToken or 0) + 1
+    local myPlasticToken = LowGfx.plasticToken
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
     if State.plasticSkills and State.enabled then
         task.spawn(function()
             local list = workspace:GetDescendants()
             for i = 1, #list do
+                if not alive or not State.enabled or not State.plasticSkills or myPlasticToken ~= LowGfx.plasticToken then return end
                 local inst = list[i]
                 if inst:IsA("BasePart") and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
                     local mat = inst.Material
@@ -7309,9 +7515,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     setTxt(LowGfx.btnModeCombat, "Combat")
     setTxt(LowGfx.btnModeScenery, "Scenery")
     setTxt(LowGfx.btnModeUniversal, "ALL Game")
+    if LowGfx.btnModeLite then setTxt(LowGfx.btnModeLite, "Lite") end
     setBg(LowGfx.btnModeCombat, (State.mode == "Combat") and Color3.fromRGB(48, 122, 232) or mInactive)
     setBg(LowGfx.btnModeScenery, (State.mode == "Scenery") and Color3.fromRGB(40, 158, 102) or mInactive)
     setBg(LowGfx.btnModeUniversal, (State.mode == "Universal") and Color3.fromRGB(118, 86, 224) or mInactive)
+    if LowGfx.btnModeLite then setBg(LowGfx.btnModeLite, (State.mode == "Lite") and Color3.fromRGB(20, 184, 166) or mInactive) end
     setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
     setBg(LowGfx.btnScanMode, ModeScan.scanning and C.reset or C.btn)
     local showPlastic = (State.mode == "Combat")
