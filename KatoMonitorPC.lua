@@ -92,6 +92,8 @@ local State = {
     plasticSkills = false,
     fullBright = false,
     noFog = false,
+    noSound = false,
+    stopFarAnim = false,
     render3dTheme = "BLACK",
     unlockMouse = false,
     level = CONFIG.DEFAULT_LEVEL,
@@ -2031,7 +2033,15 @@ local function setAllBoost(on)
     setFullBright(on)
     setNoFog(on)
     if LowGfx.setLowGfx then
-        LowGfx.setLowGfx(on)
+        if on then
+            task.defer(function()
+                if alive and State.enabled then
+                    LowGfx.setLowGfx(true)
+                end
+            end)
+        else
+            LowGfx.setLowGfx(false)
+        end
     elseif LowGfx.refreshUI then
         pcall(LowGfx.refreshUI)
     end
@@ -2161,7 +2171,7 @@ local function skipObject(inst)
     return false
 end
 
-LowGfx.fadeCache = {}
+LowGfx.fadeCache = setmetatable({}, { __mode = "k" })
 local function fadeSeq(seq, k)
     local kps = seq.Keypoints
     if #kps == 2 and kps[1].Value == kps[2].Value then
@@ -2913,13 +2923,13 @@ function LowGfx.applyAllGameEffect(inst)
     end
 end
 
-LowGfx.StudsSaved = {}
+LowGfx.StudsSaved = setmetatable({}, { __mode = "k" })
 LowGfx.studsToken = 0
 function LowGfx.clearAllStuds()
     LowGfx.studsToken = (LowGfx.studsToken or 0) + 1
     local myTok = LowGfx.studsToken
     local saved = LowGfx.StudsSaved
-    LowGfx.StudsSaved = {}
+    LowGfx.StudsSaved = setmetatable({}, { __mode = "k" })
     if next(saved) == nil then return end
     task.spawn(function()
         local n = 0
@@ -2931,7 +2941,7 @@ function LowGfx.clearAllStuds()
                 end
             end
             n = n + 1
-            if n % 2500 == 0 then task.wait() end
+            if n % 400 == 0 then task.wait() end
         end
     end)
 end
@@ -2979,7 +2989,8 @@ function LowGfx.treatAllGamePart(inst)
     end
 end
 
-LowGfx.HideMapSaved = {}
+LowGfx.HideMapSaved = setmetatable({}, { __mode = "k" })
+LowGfx.HideMapParents = {}
 LowGfx.hideMapConn = nil
 
 function LowGfx.isPlayerOnlyDesc(inst)
@@ -3023,10 +3034,23 @@ local function hideMapSave(obj, prop, val)
     pcall(function() obj[prop] = val end)
 end
 
+local _hmTargetCls = {
+    Part = true, MeshPart = true, UnionOperation = true, WedgePart = true,
+    CornerWedgePart = true, TrussPart = true, Seat = true, VehicleSeat = true,
+    SpawnLocation = true, Terrain = true, Decal = true, Texture = true,
+    SurfaceAppearance = true, FileMesh = true, SpecialMesh = true,
+    ParticleEmitter = true, Beam = true, Trail = true, Smoke = true,
+    Fire = true, Highlight = true, Sparkles = true, SurfaceGui = true,
+    SelectionBox = true,
+}
 local function hideMapApplyOne(inst)
     if not inst or not State.hideMap or not State.enabled or not alive then return end
-    if inst:IsA("Camera") or (workspace.CurrentCamera and inst:IsDescendantOf(workspace.CurrentCamera)) then return end
-    if isShaderObject(inst) or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then return end
+    local cls = inst.ClassName
+    if not _hmTargetCls[cls] then return end
+    if LowGfx.HideMapSaved[inst] then return end
+    local curCam = workspace.CurrentCamera
+    if curCam and inst:IsDescendantOf(curCam) then return end
+    if isShaderObject(inst) or CONFIG.SAFE_SKIP_CLASSES[cls] then return end
     if inst:IsA("Terrain") then
         if inst.WaterTransparency < 1 then hideMapSave(inst, "WaterTransparency", 1) end
         if inst.WaterReflectance ~= 0 then hideMapSave(inst, "WaterReflectance", 0) end
@@ -3044,15 +3068,17 @@ local function hideMapApplyOne(inst)
     if LowGfx.isPlayerOnlyDesc(inst) then return end
     if inst:IsA("BasePart") then
         if inst.LocalTransparencyModifier < 1 then hideMapSave(inst, "LocalTransparencyModifier", 1) end
-        if inst.Transparency < 1 then hideMapSave(inst, "Transparency", 1) end
         if inst.CastShadow then hideMapSave(inst, "CastShadow", false) end
-        if inst:IsA("MeshPart") and inst.TextureID ~= "" then
+        if cls == "MeshPart" and inst.TextureID ~= "" then
             hideMapSave(inst, "TextureID", "")
         end
     elseif inst:IsA("Decal") or inst:IsA("Texture") then
         if inst.Transparency < 1 then hideMapSave(inst, "Transparency", 1) end
     elseif inst:IsA("SurfaceAppearance") then
-        if inst.Parent then hideMapSave(inst, "Parent", nil) end
+        if inst.Parent then
+            LowGfx.HideMapParents[inst] = inst.Parent
+            pcall(function() inst.Parent = nil end)
+        end
     elseif inst:IsA("FileMesh") then
         if inst.TextureId ~= "" then hideMapSave(inst, "TextureId", "") end
     elseif inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Highlight") or inst:IsA("Sparkles") or inst:IsA("SurfaceGui") then
@@ -3075,28 +3101,33 @@ function LowGfx.setHideMap(on)
         if not State.enabled then return end
         local function sweepHideMap()
             local list = workspace:GetDescendants()
+            local sliceDeadline = os.clock() + 0.002
             for i = 1, #list do
                 if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return false end
                 hideMapApplyOne(list[i])
-                if i % 4000 == 0 then task.wait() end
+                if i % 24 == 0 and os.clock() >= sliceDeadline then
+                    task.wait()
+                    sliceDeadline = os.clock() + 0.002
+                end
             end
             return true
         end
-        task.spawn(function()
-            while alive and State.hideMap and State.enabled and myTok == LowGfx.hideMapToken do
-                if not sweepHideMap() then break end
-                task.wait(2.0)
-            end
-        end)
-        LowGfx.hideMapConn = workspace.DescendantAdded:Connect(function(inst)
-            if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return end
-            hideMapApplyOne(inst)
-        end)
+        task.spawn(sweepHideMap)
+        LowGfx.hideMapConn = nil
     else
         local saved = LowGfx.HideMapSaved
-        LowGfx.HideMapSaved = {}
+        local savedParents = LowGfx.HideMapParents or {}
+        LowGfx.HideMapSaved = setmetatable({}, { __mode = "k" })
+        LowGfx.HideMapParents = {}
         task.spawn(function()
             local n = 0
+            for obj, par in pairs(savedParents) do
+                if not alive or State.hideMap or myTok ~= LowGfx.hideMapToken then break end
+                if obj and par then pcall(function() obj.Parent = par end) end
+                n = n + 1
+                if n % 300 == 0 then task.wait() end
+            end
+            local sliceDeadline = os.clock() + 0.002
             for obj, props in pairs(saved) do
                 if not alive or State.hideMap or myTok ~= LowGfx.hideMapToken then break end
                 if obj and type(props) == "table" then
@@ -3110,15 +3141,12 @@ function LowGfx.setHideMap(on)
                     end
                 end
                 n = n + 1
-                if n % 600 == 0 then task.wait() end
-            end
-            if alive and not State.hideMap and myTok == LowGfx.hideMapToken then
-                for _, inst in ipairs(workspace:GetDescendants()) do
-                    if inst:IsA("BasePart") and inst.LocalTransparencyModifier > 0 and not LowGfx.isPlayerOnlyDesc(inst) then
-                        pcall(function() inst.LocalTransparencyModifier = 0 end)
-                    end
+                if n % 24 == 0 and os.clock() >= sliceDeadline then
+                    task.wait()
+                    sliceDeadline = os.clock() + 0.002
                 end
             end
+
         end)
     end
 end
@@ -3233,24 +3261,27 @@ local function processQueue()
     local sweepBudget = CONFIG.LOW.SWEEP_BUDGET
     local tgtFpsVal = targetFps()
     local targetDt = (type(tgtFpsVal) == "number" and tgtFpsVal > 0) and (1 / tgtFpsVal) or (1 / 60)
-    budgetTime = math.clamp(targetDt * 0.08, 0.0010, 0.0028)
-    if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.4) then
-        itemBudget = 48
-        sweepBudget = 24
+    local isCamTrickle = camMoving and nowClk >= (LowGfx.loadDeadline or 0)
+    budgetTime = math.clamp(targetDt * 0.055, 0.0008, 0.0018)
+    if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.35) then
+        itemBudget = 32
+        sweepBudget = 16
     elseif curFps >= 90 then
-        itemBudget = 140
-        sweepBudget = 72
+        itemBudget = 100
+        sweepBudget = 52
     else
-        itemBudget = 90
-        sweepBudget = 48
+        itemBudget = 68
+        sweepBudget = 34
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = 0.008
-        itemBudget = 350
-        sweepBudget = 200
+        budgetTime = 0.006
+        itemBudget = 260
+        sweepBudget = 150
     else
-        if camMoving then
-            sweepBudget = math.min(sweepBudget, 8)
+        if isCamTrickle then
+            budgetTime = 0.0004
+            itemBudget = 12
+            sweepBudget = 8
         end
         if nowClk < (LowGfx.settleUntil or 0) then
             budgetTime = budgetTime * 0.5
@@ -3765,6 +3796,8 @@ local function applyEnabled(on)
                 lowGfx = State.lowGfx,
                 fullBright = State.fullBright,
                 noFog = State.noFog,
+                noSound = State.noSound,
+                stopFarAnim = State.stopFarAnim,
                 graySky = State.graySky,
                 hideMap = State.hideMap,
                 plasticSkills = State.plasticSkills,
@@ -3782,6 +3815,8 @@ local function applyEnabled(on)
         end
         if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
         if State.fullBright then pcall(setFullBright, false) end
+        if State.noSound then pcall(setNoSound, false) end
+        if State.stopFarAnim then pcall(setStopFarAnim, false) end
         if State.noFog then pcall(setNoFog, false) end
         if State.graySky then pcall(setGraySky, false) end
         if State.hideMap then pcall(LowGfx.setHideMap, false) end
@@ -3798,6 +3833,8 @@ local function applyEnabled(on)
     if snap then
         if snap.graySky then pcall(setGraySky, true) end
         if snap.fullBright then pcall(setFullBright, true) end
+        if snap.noSound then pcall(setNoSound, true) end
+        if snap.stopFarAnim then pcall(setStopFarAnim, true) end
         if snap.noFog then pcall(setNoFog, true) end
         if snap.plasticSkills then State.plasticSkills = true end
         if snap.hideMap then pcall(LowGfx.setHideMap, true) end
@@ -3869,14 +3906,188 @@ local function suppressSceneryDelayedFx(inst)
     end
 end
 
+LowGfx.SoundSaved = setmetatable({}, { __mode = "k" })
+LowGfx.soundServiceConn = nil
+LowGfx.soundToken = 0
+local SoundService = game:GetService("SoundService")
+
+local function muteOneSound(inst)
+    if not inst or not State.noSound or not State.enabled or not alive then return end
+    if inst:IsA("Sound") then
+        local saved = LowGfx.SoundSaved[inst]
+        if saved == nil then
+            LowGfx.SoundSaved[inst] = { vol = inst.Volume }
+        end
+        if inst.Volume > 0 then
+            pcall(function() inst.Volume = 0 end)
+        end
+    elseif inst:IsA("SoundEffect") then
+        local saved = LowGfx.SoundSaved[inst]
+        if saved == nil then
+            LowGfx.SoundSaved[inst] = { en = inst.Enabled }
+        end
+        if inst.Enabled then
+            pcall(function() inst.Enabled = false end)
+        end
+    end
+end
+
+local function restoreAllSounds()
+    for inst, saved in pairs(LowGfx.SoundSaved) do
+        if inst and inst.Parent then
+            if saved.vol ~= nil then
+                pcall(function() inst.Volume = saved.vol end)
+            elseif saved.en ~= nil then
+                pcall(function() inst.Enabled = saved.en end)
+            end
+        end
+        LowGfx.SoundSaved[inst] = nil
+    end
+end
+
+local function setNoSound(on)
+    local nextOn = on and true or false
+    State.noSound = nextOn
+    LowGfx.soundToken = (LowGfx.soundToken or 0) + 1
+    local tok = LowGfx.soundToken
+    if LowGfx.soundServiceConn then
+        pcall(function() LowGfx.soundServiceConn:Disconnect() end)
+        LowGfx.soundServiceConn = nil
+    end
+    if nextOn and State.enabled then
+        LowGfx.soundServiceConn = SoundService.DescendantAdded:Connect(function(inst)
+            if alive and State.enabled and State.noSound then
+                muteOneSound(inst)
+            end
+        end)
+        task.spawn(function()
+            local roots = { SoundService, workspace }
+            local budget = 0.0020
+            for _, root in ipairs(roots) do
+                if not alive or not State.enabled or not State.noSound or LowGfx.soundToken ~= tok then return end
+                local ok, list = pcall(function() return root:GetDescendants() end)
+                if ok and list then
+                    local t0 = os.clock()
+                    for i = 1, #list do
+                        if not alive or not State.enabled or not State.noSound or LowGfx.soundToken ~= tok then return end
+                        local inst = list[i]
+                        local cls = inst.ClassName
+                        if cls == "Sound" or cls == "ReverbSoundEffect" or cls == "EqualizerSoundEffect" or cls == "CompressorSoundEffect" or cls == "DistortionSoundEffect" or cls == "EchoSoundEffect" or cls == "FlangeSoundEffect" or cls == "PitchShiftSoundEffect" or cls == "TremoloSoundEffect" or cls == "ChorusSoundEffect" then
+                            muteOneSound(inst)
+                        end
+                        if i % 32 == 0 and (os.clock() - t0) >= budget then
+                            task.wait()
+                            t0 = os.clock()
+                        end
+                    end
+                end
+            end
+        end)
+    else
+        restoreAllSounds()
+    end
+end
+
+LowGfx.FarAnimSaved = setmetatable({}, { __mode = "k" })
+LowGfx.farAnimToken = 0
+local FAR_ANIM_DIST = 100
+local FAR_ANIM_DIST_SQ = FAR_ANIM_DIST * FAR_ANIM_DIST
+local FAR_ANIM_WAIT = 0.6
+
+local function restoreAllFarAnims()
+    for track, spd in pairs(LowGfx.FarAnimSaved) do
+        pcall(function() track:AdjustSpeed(spd) end)
+        LowGfx.FarAnimSaved[track] = nil
+    end
+end
+
+local function processModelFarAnim(model, myPos, myChar)
+    if not model or model == myChar or not model:IsA("Model") then return end
+    local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+    if not root or not root:IsA("BasePart") then return end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local animator = hum:FindFirstChildOfClass("Animator") or hum
+    local delta = root.Position - myPos
+    local distSq = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z
+    local isFar = distSq > FAR_ANIM_DIST_SQ
+    local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+    if not ok or not tracks then return end
+    for i = 1, #tracks do
+        local tr = tracks[i]
+        if isFar then
+            if LowGfx.FarAnimSaved[tr] == nil then
+                local curSpd = tr.Speed
+                if curSpd ~= 0 then
+                    LowGfx.FarAnimSaved[tr] = curSpd
+                    pcall(function() tr:AdjustSpeed(0) end)
+                end
+            end
+        else
+            local savedSpd = LowGfx.FarAnimSaved[tr]
+            if savedSpd ~= nil then
+                LowGfx.FarAnimSaved[tr] = nil
+                pcall(function() tr:AdjustSpeed(savedSpd) end)
+            end
+        end
+    end
+end
+
+local function setStopFarAnim(on)
+    local nextOn = on and true or false
+    State.stopFarAnim = nextOn
+    LowGfx.farAnimToken = (LowGfx.farAnimToken or 0) + 1
+    local tok = LowGfx.farAnimToken
+    if nextOn and State.enabled then
+        task.spawn(function()
+            local npcFolders = { "Enemies", "NPCs", "Characters" }
+            while alive and State.enabled and State.stopFarAnim and LowGfx.farAnimToken == tok do
+                local lp = Players.LocalPlayer
+                local myChar = lp and lp.Character
+                local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart)
+                if myRoot then
+                    local myPos = myRoot.Position
+                    for _, plr in ipairs(Players:GetPlayers()) do
+                        if plr ~= lp and plr.Character then
+                            processModelFarAnim(plr.Character, myPos, myChar)
+                        end
+                    end
+                    for _, fname in ipairs(npcFolders) do
+                        local folder = workspace:FindFirstChild(fname)
+                        if folder then
+                            for _, child in ipairs(folder:GetChildren()) do
+                                processModelFarAnim(child, myPos, myChar)
+                            end
+                        end
+                    end
+                end
+                task.wait(FAR_ANIM_WAIT)
+            end
+        end)
+    else
+        restoreAllFarAnims()
+    end
+end
+
 track(workspace.DescendantAdded:Connect(function(inst)
+    if State.enabled and State.noSound then
+        muteOneSound(inst)
+    end
+    if State.enabled and State.hideMap then
+        hideMapApplyOne(inst)
+    end
     if LowGfx.active and not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
         onAdded(inst)
         if State.mode == "Scenery" then
-            suppressSceneryDelayedFx(inst)
-            task.delay(0.15, function() suppressSceneryDelayedFx(inst) end)
-            task.delay(0.55, function() suppressSceneryDelayedFx(inst) end)
-            task.delay(1.60, function() suppressSceneryDelayedFx(inst) end)
+            local cls = inst.ClassName
+            if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" or cls == "Model" or inst:IsA("BasePart") then
+                suppressSceneryDelayedFx(inst)
+                task.delay(0.35, function()
+                    if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent then
+                        suppressSceneryDelayedFx(inst)
+                    end
+                end)
+            end
         end
     end
 end))
@@ -3939,8 +4150,8 @@ do
             if cam then
                 local lv = cam.CFrame.LookVector
                 local prev = LowGfx.lastCamLook
-                if prev and lv:Dot(prev) < 0.999 then
-                    LowGfx.camMovingUntil = nowClk + 0.12
+                if prev and lv:Dot(prev) < 0.9993 then
+                    LowGfx.camMovingUntil = nowClk + 0.18
                 end
                 LowGfx.lastCamLook = lv
             end
@@ -4837,6 +5048,8 @@ saveSettings = function()
         plasticSkills = State.plasticSkills,
         fullBright = State.fullBright,
         noFog = State.noFog,
+        noSound = State.noSound,
+        stopFarAnim = State.stopFarAnim,
         render3dTheme = State.render3dTheme,
         unlockMouse = State.unlockMouse,
         gfxLevel = State.gfxLevel,
@@ -4905,6 +5118,8 @@ pcall(fit)
     if type(data.plasticSkills) == "boolean" then State.plasticSkills = data.plasticSkills end
     if type(data.fullBright) == "boolean" then State.fullBright = data.fullBright end
     if type(data.noFog) == "boolean" then State.noFog = data.noFog end
+    if type(data.noSound) == "boolean" then State.noSound = data.noSound end
+    if type(data.stopFarAnim) == "boolean" then State.stopFarAnim = data.stopFarAnim end
     if data.render3dTheme == "BLACK" or data.render3dTheme == "WHITE" then State.render3dTheme = data.render3dTheme end
     if type(data.unlockMouse) == "boolean" then State.unlockMouse = data.unlockMouse end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
@@ -4936,6 +5151,8 @@ function LowGfx.actReset()
     State.lowGfx = false
     State.plasticSkills = false
     setAllBoost(false)
+    pcall(setNoSound, false)
+    pcall(setStopFarAnim, false)
     State.render3dTheme = "BLACK"
     setMouseUnlock(false)
     pcall(updateOverlay3DTheme)
@@ -5057,16 +5274,37 @@ LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 316, 142, 36, function()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 LowGfx.btnHideMap = makeSwitch("Xóa Map (Kể cả NPC)", 0, 356, 288, 34, LowGfx.actHideMap)
-LowGfx.btnBoostToggleAll = makeButton("Bật hết (Đang TẮT)", 0, 394, 288, 36, function()
+LowGfx.btnNoSound = makeSwitch("Tắt âm FX", 0, 394, 142, 34, function()
     if not State.enabled then return end
-    local allOn = State.lowGfx and State.fullBright and State.noFog
-    setAllBoost(not allOn)
+    setNoSound(not State.noSound)
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnStopFarAnim = makeSwitch("Dừng Anim xa", 146, 394, 142, 34, function()
+    if not State.enabled then return end
+    setStopFarAnim(not State.stopFarAnim)
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+end)
+LowGfx.btnBoostToggleAll = makeButton("Bật hết (Đang TẮT)", 0, 432, 288, 36, function()
+    local allOn = State.enabled and State.lowGfx and State.graySky and State.plasticSkills and State.fullBright and State.noFog
+    local nextOn = not allOn
+    if nextOn then
+        if not State.enabled and applyEnabled then pcall(applyEnabled, true) end
+        if setGraySky then pcall(setGraySky, true) end
+        State.plasticSkills = true
+        if setAllBoost then setAllBoost(true) end
+        if LowGfx.startDeepApply then task.defer(function() if alive and State.enabled and State.plasticSkills then pcall(LowGfx.startDeepApply) end end) end
+    else
+        if setGraySky then pcall(setGraySky, false) end
+        State.plasticSkills = false
+        if setAllBoost then setAllBoost(false) end
+    end
+    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 LowGfx.btnBoostToggleAll.BackgroundColor3 = C.off
 
-LowGfx.btnHide = makeButton("Ẩn UI", 0, 436, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
+LowGfx.btnHide = makeButton("Ẩn UI", 0, 474, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
 
-label(480, 20, "CHẾ ĐỘ FPS", C.dim)
+label(518, 20, "CHẾ ĐỘ FPS", C.dim)
 
 LowGfx.fpsButtons = {}
 for i, item in ipairs({
@@ -5076,13 +5314,13 @@ for i, item in ipairs({
     { "CUSTOM", "Tùy chỉnh" },
 }) do
     local mode = item[1]
-    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 502 + math.floor((i - 1) / 2) * 42, 142, 38,
+    LowGfx.fpsButtons[mode] = makeButton(item[2], ((i - 1) % 2) * 146, 540 + math.floor((i - 1) / 2) * 42, 142, 38,
         function() setFpsMode(mode) end)
 end
 
-label(590, 34, "FPS tùy chỉnh (gõ số):", C.dim)
+label(628, 34, "FPS tùy chỉnh (gõ số):", C.dim)
 LowGfx.fpsBox = new("TextBox", {
-    Position = UDim2.fromOffset(198, 590), Size = UDim2.fromOffset(90, 34),
+    Position = UDim2.fromOffset(198, 628), Size = UDim2.fromOffset(90, 34),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 16,
     TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.customFps),
 }, left)
@@ -5099,19 +5337,19 @@ track(LowGfx.fpsBox.FocusLost:Connect(function(enterPressed)
     LowGfx.fpsBox.Text = tostring(State.customFps)
 end))
 
-label(630, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
+label(668, 20, "RAM WARNING  (ngưỡng cảnh báo)", C.dim)
 
 LowGfx.levelButtons = {}
 for i, key in ipairs({ "L1", "L2", "L3" }) do
     local x = (i - 1) * 97
-    LowGfx.levelButtons[key] = makeButton(key, x, 652, 94, 38, function()
+    LowGfx.levelButtons[key] = makeButton(key, x, 690, 94, 38, function()
         if State.level == key then return end
         State.level = key
         State.overSince = nil
         Clean.nextAllowed = 0
     end)
     local box = new("TextBox", {
-        Position = UDim2.fromOffset(x, 694), Size = UDim2.fromOffset(94, 34),
+        Position = UDim2.fromOffset(x, 732), Size = UDim2.fromOffset(94, 34),
         BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 16,
         TextColor3 = C.text, ClearTextOnFocus = false, Text = tostring(State.levels[key]),
     }, left)
@@ -5128,13 +5366,13 @@ for i, key in ipairs({ "L1", "L2", "L3" }) do
     LowGfx.levelBoxes[key] = box
 end
 
-label(732, 20, "chọn ngưỡng cảnh báo", C.dim)
-LowGfx.btnRamNotify = makeSwitch("Thông báo RAM", 0, 756, 288, 34, function()
+label(770, 20, "chọn ngưỡng cảnh báo", C.dim)
+LowGfx.btnRamNotify = makeSwitch("Thông báo RAM", 0, 794, 288, 34, function()
     State.ramNotify = not State.ramNotify
     if not State.ramNotify and LowGfx.ramAlertHud then LowGfx.ramAlertHud.Visible = false end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 796, 288, 38, LowGfx.actReset)
+LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")", 0, 834, 288, 38, LowGfx.actReset)
 LowGfx.btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -5147,21 +5385,21 @@ function LowGfx.adjustUiScale(which, delta)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-label(840, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
+label(878, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 864), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 902), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
-makeButton("-", 122, 864, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
+makeButton("-", 122, 902, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
 LowGfx.mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 864), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 902), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, Text = "120%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.mainSizeLbl)
-makeButton("+", 242, 864, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
+makeButton("+", 242, 902, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
 
 
 local KEYBIND_SAVE_FILE = "KatoMonitorPC_Keybinds.json"
@@ -5462,7 +5700,7 @@ function LowGfx.decodeBase64(data)
                 out[n] = string.char(byte)
             end
         end
-        if i % 3000 == 0 and task and task.wait then task.wait() end
+        if i % 400 == 0 and task and task.wait then task.wait() end
     end
     return table.concat(out)
 end
@@ -6894,11 +7132,20 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     local _savedUiScale = State.uiScaleMain
                     if LowGfx.actReset then pcall(LowGfx.actReset) end
                     if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
-                    if fit then pcall(fit) end
-                    if saveSettings then pcall(saveSettings) end
                     if applyEnabled then pcall(applyEnabled, false) end
                     if setGraySky then pcall(setGraySky, false) end
                     if setAllBoost then pcall(setAllBoost, false) end
+                    State.enabled = false
+                    State.lowGfx = false
+                    State.graySky = false
+                    State.fullBright = false
+                    State.noFog = false
+                    State.noSound = false
+                    State.stopFarAnim = false
+                    State.hideMap = false
+                    State.plasticSkills = false
+                    State.gfxLevel = "AUTO"
+                    if fit then pcall(fit) end
                     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
                     task.wait(0.25)
                     if rRun ~= myRun or not alive then return end
@@ -6926,6 +7173,20 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
+
+                    State.enabled = false
+                    State.lowGfx = false
+                    State.graySky = false
+                    State.fullBright = false
+                    State.noFog = false
+                    State.noSound = false
+                    State.stopFarAnim = false
+                    State.hideMap = false
+                    State.plasticSkills = false
+                    State.gfxLevel = "AUTO"
+                    if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
+                    if fit then pcall(fit) end
+                    if saveSettings then pcall(saveSettings) end
 
                     local prepStart = tick()
                     local prepDur = 2.0
@@ -7136,6 +7397,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     if LowGfx.btnNoFog then
         setSwitch(LowGfx.btnNoFog, State.noFog, "Xóa sương")
     end
+    if LowGfx.btnNoSound then
+        setSwitch(LowGfx.btnNoSound, State.noSound, "Tắt âm FX")
+    end
+    if LowGfx.btnStopFarAnim then
+        setSwitch(LowGfx.btnStopFarAnim, State.stopFarAnim, "Dừng Anim xa")
+    end
     if LowGfx.btnResetMain then
         setTxt(LowGfx.btnResetMain, "RESET cài đặt đã thay đổi (" .. CONFIG.KEYS.Reset.Name .. ")")
     end
@@ -7173,7 +7440,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end
     end
     if LowGfx.btnBoostToggleAll then
-        local allOn = State.lowGfx and State.fullBright and State.noFog
+        local allOn = State.enabled and State.lowGfx and State.graySky and State.plasticSkills and State.fullBright and State.noFog
         setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết (Đang BẬT)" or "Bật hết (Đang TẮT)")
         setBg(LowGfx.btnBoostToggleAll, allOn and C.off or C.on)
     end
@@ -7195,6 +7462,8 @@ ENV._BF_Monitor_Job = tostring(game.JobId)
 LowGfx.teleportQueued = false
 if State.fullBright then setFullBright(true) end
 if State.noFog then setNoFog(true) end
+if State.noSound then setNoSound(true) end
+if State.stopFarAnim then setStopFarAnim(true) end
 if State.unlockMouse then setMouseUnlock(true) end
 syncOverlay3D()
 if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
