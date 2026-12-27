@@ -27,6 +27,18 @@ local CONFIG = {
     RAW_URL = "https://raw.githubusercontent.com/KatoYeager-sketch/KatoHub/refs/heads/master/KatoShaderPC.lua",
     AUTO_STOP = false,
     ANTI_AFK = true,
+    VISUAL_TUNING = {
+        COMBAT_HAZE_BASE = 0.22,
+        COMBAT_HAZE_MULT = 0.85,
+        SCENERY_HAZE_CAP = 1.65,
+        BLOOM_THR_FLOOR = 1.35,
+        BLOOM_INT_CAP = 0.34,
+        CC_TINT_STRENGTH = 0.72,
+        DLSS5_CC_TINT_SCALE = 0.35,
+        EXPOSURE_CAP_GUARD = 0.08,
+        BRIGHTNESS_CAP_GUARD = 2.25,
+        MASTER_ATM_HAZE_CAP = 1.45,
+    },
 }
 
 local PRESETS = {
@@ -491,7 +503,7 @@ end
 local function muteBlur()
     if State.safeSky then return end
     for _, e in ipairs(Lighting:GetChildren()) do
-        if ((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays") then
+        if (not e.Name:find("^KatoShader_")) and (((e:IsA("BlurEffect") or e:IsA("DepthOfFieldEffect")) and e.Name ~= "KATO_AA_DOF") or (e:IsA("BloomEffect") and e.Name ~= "KATO_Bloom") or (e:IsA("SunRaysEffect") and e.Name ~= "KATO_Rays")) then
             if not Orig[e] then backup(e, { "Enabled" }) end
             local trackedMute = false
             for _, m in ipairs(Fx.muted) do
@@ -1468,7 +1480,7 @@ local function applyAll(fromUserAction)
             end
         end
         if State.fxGoldenHour then
-            tintCol = tintCol:Lerp(Color3.fromRGB(255, 198, 130), 0.58)
+            tintCol = tintCol:Lerp(Color3.fromRGB(254, 214, 162), 0.65)
         elseif State.fxCyberNeon then
             tintCol = tintCol:Lerp(Color3.fromRGB(154, 198, 255), 0.55)
         elseif State.fxSoftCinema then
@@ -1498,7 +1510,10 @@ local function applyAll(fromUserAction)
         elseif _autoTone == "Rực rỡ" then
             tintCol = tintCol:Lerp(Color3.fromRGB(255, 248, 238), 0.14)
         end
-        Fx.cc.TintColor = tintCol
+        do
+            local _ts = (CONFIG.VISUAL_TUNING and CONFIG.VISUAL_TUNING.CC_TINT_STRENGTH) or 0.72
+            Fx.cc.TintColor = State.fxGoldenHour and tintCol or Color3.new(1, 1, 1):Lerp(tintCol, _ts)
+        end
         if Fx.dlss5CC then
             if dlss5Boost > 0 then
                 Fx.dlss5CC.Enabled = true
@@ -1734,7 +1749,8 @@ local function applyAll(fromUserAction)
             else
                 local fogRaw = math.clamp(cfg.atmDensity / 1.5, 0, 1)
                 local cDens = (cfg.atmDensity <= 0.005) and 0 or math.clamp(0.12 + fogRaw * 0.68 + sunsetFactor * 0.02, 0, 0.85)
-                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp((0.85 + fogRaw * 2.40 + sunsetFactor * 0.18) * sFogHaze, 0, 5.0)
+                local vt = CONFIG.VISUAL_TUNING
+                local cHaze = (cfg.atmDensity <= 0.005) and 0 or math.clamp(((vt and vt.COMBAT_HAZE_BASE or 0.22) + fogRaw * (vt and vt.COMBAT_HAZE_MULT or 0.85) + sunsetFactor * 0.12) * sFogHaze, 0, vt and vt.SCENERY_HAZE_CAP or 1.65)
                 put(Fx.atm, "Density", cDens)
                 put(Fx.atm, "Offset", atmOff)
                 put(Fx.atm, "Haze", cHaze)
@@ -2513,6 +2529,11 @@ local function maybeEnablePartShadow(inst)
     if acc then return end
     local ch = LocalPlayer and LocalPlayer.Character
     if ch and inst:IsDescendantOf(ch) and (sz.Magnitude > 9 or inst.Transparency > 0.12) then return end
+    if not Fx.dlss5Mods[inst] then
+        Fx.dlss5Mods[inst] = { CastShadow = false }
+    elseif Fx.dlss5Mods[inst].CastShadow == nil then
+        Fx.dlss5Mods[inst].CastShadow = false
+    end
     pcall(rawSet, inst, "CastShadow", true)
 end
 
@@ -2751,6 +2772,21 @@ local function restoreAll()
     for _, e in ipairs(Fx.muted) do restoreObj(e) end
     Fx.muted = {}
     destroyFx()
+    if VisualUp then pcall(VisualUp.cleanup) end
+    pcall(function()
+        for _, ch in ipairs(Lighting:GetChildren()) do
+            if ch.Name:find("^KatoShader_") or ch.Name:find("^KATO_") then
+                pcall(function() ch:Destroy() end)
+            end
+        end
+        if terrain then
+            for _, ch in ipairs(terrain:GetChildren()) do
+                if ch.Name:find("^KatoShader_") or ch.Name:find("^KATO_") then
+                    pcall(function() ch:Destroy() end)
+                end
+            end
+        end
+    end)
     restoreTamed()
     Fx.restoreDlss5Materials(true)
     Fx.restoreLocalLightShadows()
@@ -3064,7 +3100,7 @@ local startMainLoop
 track(RunService.Heartbeat:Connect(function()
     if not alive then return end
     hbFrames = hbFrames + 1
-    if hbFrames % 6 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
+    if hbFrames % 12 == 0 and State.enabled and State.dlss5 and State.dlss5Lighting and State.dlss5AiAuto and State.dlss5Preset ~= "Natural" and Fx.dof and Fx.dof.Enabled and Fx.dlss5RayParams then
         local cam = workspace.CurrentCamera
         if cam then
             local camCF = cam.CFrame
@@ -3513,6 +3549,7 @@ local dragPill = new("TextLabel", {
 new("UICorner", { CornerRadius = UDim.new(0, 12) }, dragPill)
 new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, dragPill)
 
+local actHide
 local btnHeaderHide = new("TextButton", {
     Position = UDim2.new(1, -64, 0, 12),
     Size = UDim2.fromOffset(50, 26),
@@ -3947,6 +3984,11 @@ saveGraphicsSettings = function()
         fxSoftCinema = State.fxSoftCinema,
         fxCrispHDR = State.fxCrispHDR,
         fxCinema4K = State.fxCinema4K,
+        fxAnime = State.fxAnime,
+        fxPastel = State.fxPastel,
+        fxNoir = State.fxNoir,
+        fxAutumn = State.fxAutumn,
+        fxOceanBlue = State.fxOceanBlue,
         dlss5Lighting = State.dlss5Lighting,
         autoLoad = State.autoLoad,
         autoLoadGame = State.autoLoadGame,
@@ -4044,6 +4086,11 @@ local function loadGraphicsSettings()
     if type(data.fxSoftCinema) == "boolean" then State.fxSoftCinema = data.fxSoftCinema end
     if type(data.fxCrispHDR) == "boolean" then State.fxCrispHDR = data.fxCrispHDR end
     if type(data.fxCinema4K) == "boolean" then State.fxCinema4K = data.fxCinema4K end
+    if type(data.fxAnime) == "boolean" then State.fxAnime = data.fxAnime end
+    if type(data.fxPastel) == "boolean" then State.fxPastel = data.fxPastel end
+    if type(data.fxNoir) == "boolean" then State.fxNoir = data.fxNoir end
+    if type(data.fxAutumn) == "boolean" then State.fxAutumn = data.fxAutumn end
+    if type(data.fxOceanBlue) == "boolean" then State.fxOceanBlue = data.fxOceanBlue end
     if type(data.dlss5Lighting) == "boolean" then State.dlss5Lighting = data.dlss5Lighting end
     if type(data.autoLoad) == "boolean" then State.autoLoad = data.autoLoad end
     if type(data.autoLoadGame) == "boolean" then State.autoLoadGame = data.autoLoadGame end
@@ -4184,7 +4231,7 @@ end
 local function actMode() setMode(State.mode == "Combat" and "Scenery" or "Combat") end
 local fpsHud
 
-local function actHide()
+actHide = function()
     State.hidden = not State.hidden
     main.Visible = not State.hidden
     if fpsHud then fpsHud.Visible = State.hidden end
@@ -6806,40 +6853,40 @@ local VisualUp = {
             bright = 2.05, exp = -0.14, amb = Color3.fromRGB(68, 78, 102), outAmb = Color3.fromRGB(108, 124, 152),
             top = Color3.fromRGB(255, 218, 172), bot = Color3.fromRGB(40, 56, 88),
             ccTint = Color3.fromRGB(255, 238, 218), ccContrast = 0.28, ccSat = 0.16, ccBright = -0.03,
-            bloomInt = 0.50, bloomSize = 26, bloomThr = 1.00,
-            atmDens = 0.32, atmHaze = 1.5, atmCol = Color3.fromRGB(182, 200, 228), atmDec = Color3.fromRGB(110, 92, 112),
+            bloomInt = 0.28, bloomSize = 20, bloomThr = 1.45,
+            atmDens = 0.22, atmHaze = 0.85, atmCol = Color3.fromRGB(182, 200, 228), atmDec = Color3.fromRGB(110, 92, 112),
             pbrDiff = 0.85, pbrSpec = 0.90, shadowSoft = 0.22,
         },
         AnimeCrisp = {
             bright = 2.25, exp = 0.02, amb = Color3.fromRGB(122, 142, 178), outAmb = Color3.fromRGB(160, 188, 232),
             top = Color3.fromRGB(210, 238, 255), bot = Color3.fromRGB(96, 132, 188),
             ccTint = Color3.fromRGB(244, 252, 255), ccContrast = 0.22, ccSat = 0.38, ccBright = 0.05,
-            bloomInt = 0.42, bloomSize = 22, bloomThr = 1.12,
-            atmDens = 0.20, atmHaze = 0.65, atmCol = Color3.fromRGB(172, 220, 255), atmDec = Color3.fromRGB(122, 174, 240),
+            bloomInt = 0.24, bloomSize = 18, bloomThr = 1.48,
+            atmDens = 0.14, atmHaze = 0.40, atmCol = Color3.fromRGB(172, 220, 255), atmDec = Color3.fromRGB(122, 174, 240),
             pbrDiff = 0.72, pbrSpec = 0.75, shadowSoft = 0.38,
         },
         DarkFantasy = {
             bright = 1.55, exp = -0.22, amb = Color3.fromRGB(52, 44, 82), outAmb = Color3.fromRGB(82, 68, 128),
             top = Color3.fromRGB(172, 136, 255), bot = Color3.fromRGB(24, 20, 52),
             ccTint = Color3.fromRGB(218, 202, 255), ccContrast = 0.34, ccSat = 0.22, ccBright = -0.05,
-            bloomInt = 0.62, bloomSize = 30, bloomThr = 0.90,
-            atmDens = 0.40, atmHaze = 2.1, atmCol = Color3.fromRGB(102, 82, 168), atmDec = Color3.fromRGB(50, 36, 92),
+            bloomInt = 0.32, bloomSize = 22, bloomThr = 1.38,
+            atmDens = 0.28, atmHaze = 1.15, atmCol = Color3.fromRGB(102, 82, 168), atmDec = Color3.fromRGB(50, 36, 92),
             pbrDiff = 0.88, pbrSpec = 0.95, shadowSoft = 0.16,
         },
         WarmSunset = {
             bright = 2.05, exp = -0.02, amb = Color3.fromRGB(148, 92, 68), outAmb = Color3.fromRGB(212, 128, 78),
             top = Color3.fromRGB(255, 170, 102), bot = Color3.fromRGB(128, 62, 82),
             ccTint = Color3.fromRGB(255, 218, 176), ccContrast = 0.25, ccSat = 0.30, ccBright = 0.02,
-            bloomInt = 0.56, bloomSize = 28, bloomThr = 0.96,
-            atmDens = 0.34, atmHaze = 1.8, atmCol = Color3.fromRGB(255, 182, 126), atmDec = Color3.fromRGB(184, 84, 80),
+            bloomInt = 0.30, bloomSize = 22, bloomThr = 1.42,
+            atmDens = 0.24, atmHaze = 0.95, atmCol = Color3.fromRGB(255, 182, 126), atmDec = Color3.fromRGB(184, 84, 80),
             pbrDiff = 0.86, pbrSpec = 0.88, shadowSoft = 0.28,
         },
         CrystalClear = {
             bright = 2.15, exp = 0.0, amb = Color3.fromRGB(132, 140, 152), outAmb = Color3.fromRGB(174, 186, 204),
             top = Color3.fromRGB(252, 254, 255), bot = Color3.fromRGB(120, 136, 158),
             ccTint = Color3.fromRGB(255, 255, 255), ccContrast = 0.22, ccSat = 0.16, ccBright = 0.04,
-            bloomInt = 0.28, bloomSize = 14, bloomThr = 1.32,
-            atmDens = 0.07, atmHaze = 0.18, atmCol = Color3.fromRGB(224, 240, 255), atmDec = Color3.fromRGB(184, 214, 246),
+            bloomInt = 0.18, bloomSize = 14, bloomThr = 1.55,
+            atmDens = 0.06, atmHaze = 0.15, atmCol = Color3.fromRGB(224, 240, 255), atmDec = Color3.fromRGB(184, 214, 246),
             pbrDiff = 0.90, pbrSpec = 0.96, shadowSoft = 0.18,
         },
     },
@@ -6926,93 +6973,44 @@ end
 function VisualUp.applyMoodPack(id)
     if id == "" or id == nil then
         State.moodPack = ""
-        VisualUp.destroyObj("KatoShader_MoodCC")
-        VisualUp.destroyObj("KatoShader_MoodBloom")
-        VisualUp.destroyObj("KatoShader_MoodAtm")
-        VisualUp.restoreOrigEnv()
+        VisualUp.dirty = true
+        VisualUp.composeLighting(true)
+        if not (State.dynamicTod or (State.splitTone and State.splitTone ~= "") or (VisualUp.skyChip and VisualUp.skyChip ~= "") or State.proGradeOn) then
+            VisualUp.restoreOrigEnv()
+        end
         if State.pbrPolish then VisualUp.applyPbrPolish(true) end
         return
     end
-    local m = VisualUp.moods[id]
-    if not m then return end
+    if not VisualUp.moods[id] then return end
     VisualUp.saveOrigEnv()
     State.moodPack = id
-    pcall(function()
-        Lighting.Brightness = m.bright
-        Lighting.ExposureCompensation = m.exp
-        Lighting.Ambient = m.amb
-        Lighting.OutdoorAmbient = m.outAmb
-        Lighting.ColorShift_Top = m.top
-        Lighting.ColorShift_Bottom = m.bot
-    end)
-    pcall(function()
-        local cc = VisualUp.ensureObj("KatoShader_MoodCC", "ColorCorrectionEffect")
-        cc.Enabled = true
-        cc.TintColor = m.ccTint
-        cc.Contrast = m.ccContrast
-        cc.Saturation = m.ccSat
-        cc.Brightness = m.ccBright
-    end)
-    pcall(function()
-        local bl = VisualUp.ensureObj("KatoShader_MoodBloom", "BloomEffect")
-        bl.Enabled = true
-        bl.Intensity = m.bloomInt
-        bl.Size = m.bloomSize
-        bl.Threshold = m.bloomThr
-    end)
-    pcall(function()
-        local atm = VisualUp.ensureObj("KatoShader_MoodAtm", "Atmosphere")
-        atm.Density = m.atmDens
-        atm.Haze = m.atmHaze
-        atm.Color = m.atmCol
-        atm.Decay = m.atmDec
-        atm.Glare = 0.28
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
     if State.pbrPolish then VisualUp.applyPbrPolish(true) end
-    if State.exposureGuard then VisualUp.applyExposureGuard() end
 end
 
 function VisualUp.applyRimDof(on)
     if not on then
         VisualUp.destroyObj("KatoShader_RimDof")
-        VisualUp.destroyObj("KatoShader_RimAtm")
+        VisualUp.dirty = true
+        VisualUp.composeLighting(true)
         return
     end
     pcall(function()
         local dof = VisualUp.ensureObj("KatoShader_RimDof", "DepthOfFieldEffect")
         dof.Enabled = true
-        dof.NearIntensity = 0.08
-        dof.FocusDistance = 55
-        dof.InFocusRadius = 72
-        dof.FarIntensity = 0.42
+        dof.NearIntensity = 0.06
+        dof.FocusDistance = 58
+        dof.InFocusRadius = 78
+        dof.FarIntensity = 0.38
     end)
-    pcall(function()
-        local atm = VisualUp.ensureObj("KatoShader_RimAtm", "Atmosphere")
-        atm.Density = 0.28
-        atm.Offset = 0.15
-        atm.Haze = 1.25
-        atm.Glare = 0.34
-        atm.Color = Color3.fromRGB(192, 214, 248)
-        atm.Decay = Color3.fromRGB(122, 146, 198)
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyDynamicTod()
-    if not State.dynamicTod then
-        VisualUp.destroyObj("KatoShader_TodCC")
-        return
-    end
-    local s = VisualUp.sampleTod(Lighting.ClockTime or 12)
-    pcall(function()
-        local cc = VisualUp.ensureObj("KatoShader_TodCC", "ColorCorrectionEffect")
-        cc.Enabled = true
-        cc.TintColor = s.tint
-        cc.Saturation = s.sat
-        cc.Contrast = s.con
-        Lighting.ColorShift_Top = s.top
-        Lighting.ColorShift_Bottom = s.bot
-        Lighting.OutdoorAmbient = s.outA
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applySmartSunRays(on)
@@ -7073,24 +7071,8 @@ function VisualUp.applyPbrPolish(on)
 end
 
 function VisualUp.applyAerialMist(on)
-    if not on then
-        VisualUp.destroyObj("KatoShader_AerialAtm")
-        return
-    end
-    local ct = (Lighting.ClockTime or 12) % 24
-    local s = VisualUp.sampleTod(ct)
-    local isGolden = (ct >= 5.0 and ct < 8.5) or (ct >= 16.0 and ct < 19.5)
-    local isNight = (ct < 5.0 or ct >= 20.0)
-    local m = State.moodPack and VisualUp.moods[State.moodPack] or nil
-    pcall(function()
-        local atm = VisualUp.ensureObj("KatoShader_AerialAtm", "Atmosphere")
-        atm.Density = (m and math.clamp(m.atmDens + 0.06, 0.14, 0.48)) or (isNight and 0.34 or (isGolden and 0.32 or 0.24))
-        atm.Offset = isGolden and 0.22 or 0.12
-        atm.Haze = isGolden and 2.2 or (isNight and 1.8 or 1.15)
-        atm.Glare = isGolden and 0.48 or (isNight and 0.12 or 0.26)
-        atm.Color = m and m.atmCol or s.outA:Lerp(Color3.fromRGB(220, 232, 248), isNight and 0.25 or 0.50)
-        atm.Decay = m and m.atmDec or s.bot:Lerp(Color3.fromRGB(115, 130, 165), 0.35)
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyCinematicVignette(on)
@@ -7227,7 +7209,7 @@ function VisualUp.makeSlider(parent, labelText, y, minVal, maxVal, stepVal, fmt,
         TextXAlignment = Enum.TextXAlignment.Right,
         Text = string.format(fmt, getVal()),
     }, row)
-    local track = new("TextButton", {
+    local bar = new("TextButton", {
         Position = UDim2.fromOffset(8, 19),
         Size = UDim2.fromOffset(312, 8),
         BackgroundColor3 = Color3.fromRGB(28, 34, 48),
@@ -7235,13 +7217,13 @@ function VisualUp.makeSlider(parent, labelText, y, minVal, maxVal, stepVal, fmt,
         Text = "",
         AutoButtonColor = false,
     }, row)
-    new("UICorner", { CornerRadius = UDim.new(0, 4) }, track)
+    new("UICorner", { CornerRadius = UDim.new(0, 4) }, bar)
     local fill = new("Frame", {
         Position = UDim2.fromOffset(0, 0),
         Size = UDim2.new(0, 0, 1, 0),
         BackgroundColor3 = C.selStroke,
         BorderSizePixel = 0,
-    }, track)
+    }, bar)
     new("UICorner", { CornerRadius = UDim.new(0, 4) }, fill)
 
     local function sync()
@@ -7251,28 +7233,32 @@ function VisualUp.makeSlider(parent, labelText, y, minVal, maxVal, stepVal, fmt,
         valLbl.Text = string.format(fmt, v)
     end
     local function setFromX(absX)
-        local rel = math.clamp((absX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+        local rel = math.clamp((absX - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
         local raw = minVal + rel * (maxVal - minVal)
         local snapped = math.floor(raw / stepVal + 0.5) * stepVal
         snapped = math.clamp(snapped, minVal, maxVal)
         onSet(snapped)
         sync()
     end
-    local dragging = false
-    track.InputBegan:Connect(function(inp)
+
+    if not VisualUp.sliderInputHooked then
+        VisualUp.sliderInputHooked = true
+        track(UserInputService.InputChanged:Connect(function(inp)
+            local cb = VisualUp.activeDragFn
+            if cb and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                cb(inp.Position.X)
+            end
+        end))
+        track(UserInputService.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                VisualUp.activeDragFn = nil
+            end
+        end))
+    end
+    bar.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
+            VisualUp.activeDragFn = setFromX
             setFromX(inp.Position.X)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(inp)
-        if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
-            setFromX(inp.Position.X)
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
         end
     end)
     makeActionButton(row, "-", 328, 4, 28, 24, C.btn, function()
@@ -7288,43 +7274,13 @@ function VisualUp.makeSlider(parent, labelText, y, minVal, maxVal, stepVal, fmt,
 end
 
 function VisualUp.applyProGrade()
-    if not State.proGradeOn then
-        VisualUp.destroyObj("KatoShader_ProGradeCC")
-        VisualUp.destroyObj("KatoShader_ProBloom")
-        if VisualUp.origGrade then
-            pcall(function() Lighting.Brightness = VisualUp.origGrade.Brightness end)
-            pcall(function() Lighting.ExposureCompensation = VisualUp.origGrade.ExposureCompensation end)
-            VisualUp.origGrade = nil
-        end
-        return
-    end
-    if not VisualUp.origGrade then
-        VisualUp.origGrade = {
-            Brightness = Lighting.Brightness,
-            ExposureCompensation = Lighting.ExposureCompensation,
-        }
-    end
-    pcall(function()
-        Lighting.Brightness = State.proBright
-        Lighting.ExposureCompensation = State.proExp
-    end)
-    pcall(function()
-        local cc = VisualUp.ensureObj("KatoShader_ProGradeCC", "ColorCorrectionEffect")
-        cc.Enabled = true
-        cc.Contrast = State.proContrast
-        cc.Saturation = State.proSat
-    end)
-    pcall(function()
-        local bl = VisualUp.ensureObj("KatoShader_ProBloom", "BloomEffect")
-        bl.Enabled = (State.proBloom > 0.01)
-        bl.Intensity = State.proBloom
-        bl.Size = 22
-        bl.Threshold = 1.05
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyProClock()
     if State.lockClockTime then
+        VisualUp.saveOrigEnv()
         pcall(function() Lighting.ClockTime = State.proClockTime end)
     end
 end
@@ -7369,7 +7325,7 @@ function VisualUp.applyWeather(kind)
             em.Color = ColorSequence.new(Color3.fromRGB(185, 215, 255))
             em.Size = NumberSequence.new(0.14)
             em.Transparency = NumberSequence.new(0.35)
-            em.Rate = 110
+            em.Rate = 65
             em.Lifetime = NumberRange.new(0.7, 1.0)
             em.Speed = NumberRange.new(58, 72)
             em.EmissionDirection = Enum.NormalId.Bottom
@@ -7377,7 +7333,7 @@ function VisualUp.applyWeather(kind)
             em.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
             em.Size = NumberSequence.new(0.30)
             em.Transparency = NumberSequence.new(0.15)
-            em.Rate = 55
+            em.Rate = 35
             em.Lifetime = NumberRange.new(3.0, 4.5)
             em.Speed = NumberRange.new(8, 13)
             em.SpreadAngle = Vector2.new(18, 18)
@@ -7386,7 +7342,7 @@ function VisualUp.applyWeather(kind)
             em.Color = ColorSequence.new(Color3.fromRGB(255, 182, 214), Color3.fromRGB(255, 230, 240))
             em.Size = NumberSequence.new(0.36)
             em.Transparency = NumberSequence.new(0.12)
-            em.Rate = 36
+            em.Rate = 22
             em.Lifetime = NumberRange.new(3.5, 5.2)
             em.Speed = NumberRange.new(7, 11)
             em.SpreadAngle = Vector2.new(35, 35)
@@ -7402,7 +7358,7 @@ function VisualUp.applyWeather(kind)
                 NumberSequenceKeypoint.new(0.7, 0.2),
                 NumberSequenceKeypoint.new(1, 1),
             })
-            em.Rate = 28
+            em.Rate = 16
             em.Lifetime = NumberRange.new(2.5, 4.5)
             em.Speed = NumberRange.new(1.5, 3.5)
             em.SpreadAngle = Vector2.new(180, 180)
@@ -7413,37 +7369,65 @@ function VisualUp.applyWeather(kind)
     end)
 end
 
+function VisualUp.isIndoors(camPos)
+    local now = os.clock()
+    if VisualUp.lastIndoorsCheck and (now - VisualUp.lastIndoorsCheck < 0.75) then
+        return VisualUp.cachedIndoors or false
+    end
+    VisualUp.lastIndoorsCheck = now
+    local hitRoof = false
+    pcall(function()
+        if not VisualUp.roofRayParams then
+            local p = RaycastParams.new()
+            p.FilterType = Enum.RaycastFilterType.Exclude
+            VisualUp.roofRayParams = p
+        end
+        local ignore = {}
+        local ch = LocalPlayer and LocalPlayer.Character
+        if ch then ignore[#ignore + 1] = ch end
+        if VisualUp.weatherPart then ignore[#ignore + 1] = VisualUp.weatherPart end
+        if VisualUp.leavesPart then ignore[#ignore + 1] = VisualUp.leavesPart end
+        if VisualUp.lanternPart then ignore[#ignore + 1] = VisualUp.lanternPart end
+        VisualUp.roofRayParams.FilterDescendantsInstances = ignore
+        hitRoof = (workspace:Raycast(camPos, Vector3.new(0, 35, 0), VisualUp.roofRayParams) ~= nil)
+    end)
+    VisualUp.cachedIndoors = hitRoof
+    return hitRoof
+end
+
 function VisualUp.updateWeatherPos()
-    if not VisualUp.weatherPart or not VisualUp.weatherPart.Parent then return end
+    if not VisualUp.weatherPart or not VisualUp.weatherPart.Parent then
+        if State.weatherType ~= "" then VisualUp.applyWeather(State.weatherType) end
+        return
+    end
     local cam = workspace.CurrentCamera
     if not cam then return end
-    local offY = (State.weatherType == "Firefly") and 2 or 26
-    pcall(function()
-        VisualUp.weatherPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, offY, 0))
-    end)
+    local camPos = cam.CFrame.Position
+    local isFirefly = (State.weatherType == "Firefly")
+    local offY = isFirefly and 2 or 32
+    VisualUp.weatherPart.CFrame = CFrame.new(camPos.X, camPos.Y + offY, camPos.Z)
+    local indoors = (not isFirefly) and VisualUp.isIndoors(camPos)
+    local ch = LocalPlayer and LocalPlayer.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    local closeZoom = root and ((camPos - root.Position).Magnitude < 12) or false
+    local stateKey = (indoors and "1" or "0") .. (closeZoom and "1" or "0") .. State.weatherType
+    if stateKey == VisualUp.lastWeatherKey then return end
+    VisualUp.lastWeatherKey = stateKey
+    local em = VisualUp.weatherPart:FindFirstChildOfClass("ParticleEmitter")
+    if em then
+        local baseRate = (State.weatherType == "Rain" and 65)
+            or (State.weatherType == "Snow" and 35)
+            or (State.weatherType == "Sakura" and 22)
+            or 16
+        em.Enabled = not indoors
+        em.Rate = indoors and 0 or (closeZoom and math.floor(baseRate * 0.65) or baseRate)
+    end
 end
 
 function VisualUp.applyLookLut(id)
     State.lookLut = id or ""
-    if State.lookLut == "" then
-        VisualUp.destroyObj("KatoShader_LookLutCC")
-        return
-    end
-    local lutMap = {
-        TealOrange = { tint = Color3.fromRGB(255, 232, 206), con = 0.24, sat = 0.22, br = -0.02 },
-        Sepia      = { tint = Color3.fromRGB(246, 218, 178), con = 0.14, sat = -0.42, br = -0.01 },
-        ColdSteel  = { tint = Color3.fromRGB(208, 226, 250), con = 0.26, sat = -0.28, br = -0.03 },
-    }
-    local l = lutMap[State.lookLut]
-    if not l then return end
-    pcall(function()
-        local cc = VisualUp.ensureObj("KatoShader_LookLutCC", "ColorCorrectionEffect")
-        cc.Enabled = true
-        cc.TintColor = l.tint
-        cc.Contrast = l.con
-        cc.Saturation = l.sat
-        cc.Brightness = l.br
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyFilmGrain(on)
@@ -7654,32 +7638,21 @@ function VisualUp.updateVolClouds()
 end
 
 function VisualUp.updateStormLightning()
-    if not State.stormLightning then return end
+    if not State.stormLightning or not alive then return end
     local now = os.clock()
     if now < (VisualUp.nextBolt or 0) then return end
-    VisualUp.nextBolt = now + math.random(4, 9)
+    VisualUp.nextBolt = now + math.random(5, 10)
     task.spawn(function()
-        local origB = Lighting.Brightness
-        local origE = Lighting.ExposureCompensation
-        pcall(function()
-            Lighting.Brightness = origB + 2.4
-            Lighting.ExposureCompensation = origE + 0.55
-        end)
+        if not alive or not State.stormLightning then return end
+        VisualUp.stormBoostB = 1.6; VisualUp.stormBoostE = 0.35; VisualUp.composeLighting(true)
         task.wait(0.06)
-        pcall(function()
-            Lighting.Brightness = origB
-            Lighting.ExposureCompensation = origE
-        end)
+        VisualUp.stormBoostB = 0; VisualUp.stormBoostE = 0; VisualUp.composeLighting(true)
+        if not alive or not State.stormLightning then return end
         task.wait(0.08)
-        pcall(function()
-            Lighting.Brightness = origB + 1.5
-            Lighting.ExposureCompensation = origE + 0.35
-        end)
+        if not alive or not State.stormLightning then return end
+        VisualUp.stormBoostB = 1.0; VisualUp.stormBoostE = 0.22; VisualUp.composeLighting(true)
         task.wait(0.07)
-        pcall(function()
-            Lighting.Brightness = origB
-            Lighting.ExposureCompensation = origE
-        end)
+        VisualUp.stormBoostB = 0; VisualUp.stormBoostE = 0; VisualUp.composeLighting(true)
     end)
 end
 
@@ -7710,7 +7683,7 @@ function VisualUp.applyAutumnLeaves(on)
         })
         em.Size = NumberSequence.new(0.42)
         em.Transparency = NumberSequence.new(0.10)
-        em.Rate = 32
+        em.Rate = 20
         em.Lifetime = NumberRange.new(3.8, 5.5)
         em.Speed = NumberRange.new(6, 10)
         em.SpreadAngle = Vector2.new(38, 38)
@@ -7723,12 +7696,26 @@ function VisualUp.applyAutumnLeaves(on)
 end
 
 function VisualUp.updateAutumnPos()
-    if not VisualUp.leavesPart or not VisualUp.leavesPart.Parent then return end
+    if not VisualUp.leavesPart or not VisualUp.leavesPart.Parent then
+        if State.autumnLeaves then VisualUp.applyAutumnLeaves(true) end
+        return
+    end
     local cam = workspace.CurrentCamera
     if not cam then return end
-    pcall(function()
-        VisualUp.leavesPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, 24, 0))
-    end)
+    local camPos = cam.CFrame.Position
+    VisualUp.leavesPart.CFrame = CFrame.new(camPos.X, camPos.Y + 32, camPos.Z)
+    local indoors = VisualUp.isIndoors(camPos)
+    local ch = LocalPlayer and LocalPlayer.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    local closeZoom = root and ((camPos - root.Position).Magnitude < 12) or false
+    local stateKey = (indoors and "1" or "0") .. (closeZoom and "1" or "0")
+    if stateKey == VisualUp.lastLeavesKey then return end
+    VisualUp.lastLeavesKey = stateKey
+    local em = VisualUp.leavesPart:FindFirstChildOfClass("ParticleEmitter")
+    if em then
+        em.Enabled = not indoors
+        em.Rate = indoors and 0 or (closeZoom and 12 or 20)
+    end
 end
 
 function VisualUp.applyWarmLantern(on)
@@ -7762,7 +7749,10 @@ function VisualUp.applyWarmLantern(on)
 end
 
 function VisualUp.updateLanternPos()
-    if not VisualUp.lanternPart or not VisualUp.lanternPart.Parent then return end
+    if not VisualUp.lanternPart or not VisualUp.lanternPart.Parent then
+        if State.warmLantern then VisualUp.applyWarmLantern(true) end
+        return
+    end
     local ch = LocalPlayer and LocalPlayer.Character
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
     if root then
@@ -7774,39 +7764,13 @@ end
 
 function VisualUp.applySplitTone(id)
     State.splitTone = id or ""
-    if State.splitTone == "" then
-        VisualUp.restoreOrigEnv()
-        return
-    end
-    VisualUp.saveOrigEnv()
-    local tones = {
-        WarmCool   = { top = Color3.fromRGB(255, 214, 162), bot = Color3.fromRGB(48, 86, 138),  amb = Color3.fromRGB(64, 82, 112), outA = Color3.fromRGB(168, 148, 134) },
-        GoldViolet = { top = Color3.fromRGB(255, 208, 116), bot = Color3.fromRGB(92, 52, 132),  amb = Color3.fromRGB(78, 56, 102), outA = Color3.fromRGB(186, 142, 148) },
-        MintSlate  = { top = Color3.fromRGB(158, 245, 218), bot = Color3.fromRGB(42, 56, 76),   amb = Color3.fromRGB(58, 74, 88),  outA = Color3.fromRGB(118, 152, 158) },
-    }
-    local t = tones[State.splitTone]
-    if not t then return end
-    pcall(function()
-        Lighting.ColorShift_Top = t.top
-        Lighting.ColorShift_Bottom = t.bot
-        Lighting.Ambient = t.amb
-        Lighting.OutdoorAmbient = t.outA
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyClarity()
-    local v = math.clamp(State.proClarity or 0, 0, 1)
-    if v <= 0.01 then
-        VisualUp.destroyObj("KatoShader_ClarityCC")
-        return
-    end
-    pcall(function()
-        local cc = VisualUp.ensureObj("KatoShader_ClarityCC", "ColorCorrectionEffect")
-        cc.Enabled = true
-        cc.Contrast = v * 0.34
-        cc.Saturation = v * 0.14
-        cc.Brightness = -v * 0.02
-    end)
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyChromatic(on)
@@ -7850,27 +7814,9 @@ function VisualUp.applyChromatic(on)
 end
 
 function VisualUp.applySkyColorChip(chipId)
-    VisualUp.saveOrigEnv()
-    local map = {
-        Gold   = { top = Color3.fromRGB(255, 198, 122), atm = Color3.fromRGB(255, 206, 152) },
-        Ice    = { top = Color3.fromRGB(168, 224, 255), atm = Color3.fromRGB(184, 228, 255) },
-        Neon   = { top = Color3.fromRGB(198, 132, 255), atm = Color3.fromRGB(162, 118, 245) },
-        Pastel = { top = Color3.fromRGB(255, 192, 218), atm = Color3.fromRGB(255, 214, 232) },
-        Reset  = nil,
-    }
-    local c = map[chipId]
-    if not c then
-        VisualUp.restoreOrigEnv()
-        VisualUp.destroyObj("KatoShader_ChipAtm")
-        return
-    end
-    pcall(function()
-        Lighting.ColorShift_Top = c.top
-        local atm = VisualUp.ensureObj("KatoShader_ChipAtm", "Atmosphere")
-        atm.Color = c.atm
-        atm.Density = 0.26
-        atm.Haze = 1.2
-    end)
+    VisualUp.skyChip = (chipId ~= "Reset") and chipId or ""
+    VisualUp.dirty = true
+    VisualUp.composeLighting(true)
 end
 
 function VisualUp.applyCleanPlayers(on)
@@ -8040,6 +7986,9 @@ function VisualUp.resetAllPro()
     State.autumnLeaves = false
     State.warmLantern = false
     State.splitTone = ""
+    VisualUp.skyChip = ""
+    VisualUp.stormBoostB = 0
+    VisualUp.stormBoostE = 0
     State.proClarity = 0.0
     State.chromaticOn = false
     State.camRoll = 0
@@ -8457,35 +8406,331 @@ function VisualUp.checkRealTimeCombo(force)
     end
 end
 
-function VisualUp.step()
-    if State.autoRealTimeCombo then VisualUp.checkRealTimeCombo(false) end
-    if State.lockClockTime then VisualUp.applyProClock() end
-    if State.volClouds then VisualUp.updateVolClouds() end
-    if State.stormLightning then VisualUp.updateStormLightning() end
-    if State.autumnLeaves then VisualUp.updateAutumnPos() end
-    if State.warmLantern then VisualUp.updateLanternPos() end
-    if (not State.freecamOn) and math.abs(State.camRoll or 0) > 0.2 then VisualUp.applyCamRoll() end
-    if State.motionBlurOn then VisualUp.updateMotionBlur() end
-    if State.weatherType ~= "" then VisualUp.updateWeatherPos() end
+
+-- Single-Pass Unified Post-Processing Compositor (replaces up to 11 stacked passes with 1 CC + 1 Bloom + 1 Atmosphere!)
+VisualUp.dirty = true
+VisualUp.lastCompose = 0
+
+function VisualUp.destroyLegacyDupes()
+    local dupes = {
+        "KatoShader_MoodCC", "KatoShader_TodCC", "KatoShader_ProGradeCC",
+        "KatoShader_LookLutCC", "KatoShader_ClarityCC",
+        "KatoShader_MoodBloom", "KatoShader_ProBloom",
+        "KatoShader_MoodAtm", "KatoShader_RimAtm", "KatoShader_AerialAtm", "KatoShader_ChipAtm",
+    }
+    for _, nm in ipairs(dupes) do
+        local obj = Lighting:FindFirstChild(nm)
+        if obj then pcall(function() obj:Destroy() end) end
+    end
+end
+
+
+function VisualUp.composeLighting(force)
     if not State.enabled then return end
     local now = os.clock()
-    if State.dynamicTod and (now - VisualUp.lastTod >= 0.35) then
+    if (not force) and (not VisualUp.dirty) and (now - (VisualUp.lastCompose or 0) < 0.85) then
+        return
+    end
+    VisualUp.dirty = false
+    VisualUp.lastCompose = now
+    VisualUp.destroyLegacyDupes()
+
+    local anyEnv = false
+    local needCC = false
+    local needBloom = false
+    local needAtm = false
+
+    local bright = 2.0
+    local exp = 0.0
+    local amb = Color3.fromRGB(85, 92, 108)
+    local outAmb = Color3.fromRGB(128, 140, 162)
+    local cTop = Color3.fromRGB(255, 240, 224)
+    local cBot = Color3.fromRGB(58, 70, 96)
+
+    if VisualUp.origEnv then
+        bright = VisualUp.origEnv.Brightness
+        exp = VisualUp.origEnv.ExposureCompensation
+        amb = VisualUp.origEnv.Ambient
+        outAmb = VisualUp.origEnv.OutdoorAmbient
+        cTop = VisualUp.origEnv.ColorShift_Top
+        cBot = VisualUp.origEnv.ColorShift_Bottom
+    end
+
+    local r, g, b = 1, 1, 1
+    local con, sat, br = 0, 0, 0
+    local blInt, blSize, blThr = 0, 20, 1.05
+    local aDens, aOff, aHaze, aGlare = 0.22, 0.12, 1.1, 0.22
+    local aCol, aDec = Color3.fromRGB(190, 210, 238), Color3.fromRGB(115, 130, 165)
+
+    -- 1. Mood Pack base
+    local m = (State.moodPack and State.moodPack ~= "") and VisualUp.moods[State.moodPack] or nil
+    if m then
+        anyEnv = true
+        bright, exp = m.bright, m.exp
+        amb, outAmb = m.amb, m.outAmb
+        cTop, cBot = m.top, m.bot
+        needCC = true
+        r, g, b = m.ccTint.R, m.ccTint.G, m.ccTint.B
+        con = con + m.ccContrast
+        sat = sat + m.ccSat
+        br = br + m.ccBright
+        needBloom = true
+        blInt, blSize, blThr = m.bloomInt, m.bloomSize, m.bloomThr
+        needAtm = true
+        aDens, aHaze, aCol, aDec = m.atmDens, m.atmHaze, m.atmCol, m.atmDec
+    end
+
+    -- 2. Dynamic Time of Day (smooth lerp blend — never fights MoodPack!)
+    if State.dynamicTod then
+        local s = VisualUp.sampleTod(Lighting.ClockTime or 12)
+        anyEnv = true
+        if m then
+            outAmb = outAmb:Lerp(s.outA, 0.45)
+            cTop = cTop:Lerp(s.top, 0.45)
+            cBot = cBot:Lerp(s.bot, 0.45)
+            r = r * 0.55 + s.tint.R * 0.45
+            g = g * 0.55 + s.tint.G * 0.45
+            b = b * 0.55 + s.tint.B * 0.45
+            con = con + s.con * 0.35
+            sat = sat + s.sat * 0.35
+        else
+            outAmb, cTop, cBot = s.outA, s.top, s.bot
+            r, g, b = s.tint.R, s.tint.G, s.tint.B
+            con = con + s.con
+            sat = sat + s.sat
+        end
+        needCC = true
+    end
+
+    -- 3. Split Toning (harmonic blend — never flickers against DynamicTod!)
+    if State.splitTone and State.splitTone ~= "" then
+        local tones = {
+            WarmCool   = { top = Color3.fromRGB(255, 214, 162), bot = Color3.fromRGB(48, 86, 138),  amb = Color3.fromRGB(64, 82, 112), outA = Color3.fromRGB(168, 148, 134) },
+            GoldViolet = { top = Color3.fromRGB(255, 208, 116), bot = Color3.fromRGB(92, 52, 132),  amb = Color3.fromRGB(78, 56, 102), outA = Color3.fromRGB(186, 142, 148) },
+            MintSlate  = { top = Color3.fromRGB(158, 245, 218), bot = Color3.fromRGB(42, 56, 76),   amb = Color3.fromRGB(58, 74, 88),  outA = Color3.fromRGB(118, 152, 158) },
+        }
+        local t = tones[State.splitTone]
+        if t then
+            anyEnv = true
+            cTop = cTop:Lerp(t.top, 0.55)
+            cBot = cBot:Lerp(t.bot, 0.55)
+            amb = amb:Lerp(t.amb, 0.55)
+            outAmb = outAmb:Lerp(t.outA, 0.55)
+        end
+    end
+
+    -- 4. Sky Color Chip
+    if VisualUp.skyChip and VisualUp.skyChip ~= "" then
+        local cmap = {
+            Gold   = { top = Color3.fromRGB(255, 198, 122), atm = Color3.fromRGB(255, 206, 152) },
+            Ice    = { top = Color3.fromRGB(168, 224, 255), atm = Color3.fromRGB(184, 228, 255) },
+            Neon   = { top = Color3.fromRGB(198, 132, 255), atm = Color3.fromRGB(162, 118, 245) },
+            Pastel = { top = Color3.fromRGB(255, 192, 218), atm = Color3.fromRGB(255, 214, 232) },
+        }
+        local cc = cmap[VisualUp.skyChip]
+        if cc then
+            anyEnv = true
+            needAtm = true
+            cTop = cTop:Lerp(cc.top, 0.65)
+            aCol = aCol:Lerp(cc.atm, 0.70)
+        end
+    end
+
+    -- 5. Pro Grade manual sliders
+    if State.proGradeOn then
+        anyEnv = true
+        needCC = true
+        bright = State.proBright or bright
+        exp = State.proExp or exp
+        con = con + (State.proContrast or 0) * 0.85
+        sat = sat + (State.proSat or 0) * 0.85
+        if (State.proBloom or 0) > 0.01 then
+            needBloom = true
+            blInt = State.proBloom
+            blSize = 22
+            blThr = 1.02
+        end
+    end
+
+    -- 6. Look LUT
+    if State.lookLut and State.lookLut ~= "" then
+        local lutMap = {
+            TealOrange = { t = Color3.fromRGB(255, 232, 206), c = 0.14, s = 0.12, br = -0.01 },
+            Sepia      = { t = Color3.fromRGB(246, 218, 178), c = 0.08, s = -0.38, br = -0.01 },
+            ColdSteel  = { t = Color3.fromRGB(208, 226, 250), c = 0.16, s = -0.26, br = -0.02 },
+        }
+        local lt = lutMap[State.lookLut]
+        if lt then
+            needCC = true
+            r = r * 0.5 + lt.t.R * 0.5
+            g = g * 0.5 + lt.t.G * 0.5
+            b = b * 0.5 + lt.t.B * 0.5
+            con = con + lt.c
+            sat = sat + lt.s
+            br = br + lt.br
+        end
+    end
+
+    -- 7. Clarity micro-contrast
+    local cl = math.clamp(State.proClarity or 0, 0, 1)
+    if cl > 0.01 then
+        needCC = true
+        con = con + cl * 0.24
+        sat = sat + cl * 0.08
+        br = br - cl * 0.02
+    end
+
+    -- 8. Atmosphere (AerialMist + RimDof combined in 1 instance)
+    if State.aerialMist or State.rimDof then
+        needAtm = true
+        if State.aerialMist then
+            local ct = (Lighting.ClockTime or 12) % 24
+            local isGold = (ct >= 5.0 and ct < 8.5) or (ct >= 16.0 and ct < 19.5)
+            local isNight = (ct < 5.0 or ct >= 20.0)
+            aDens = math.clamp(aDens + 0.04, 0.14, 0.42)
+            aOff = isGold and 0.20 or 0.12
+            aHaze = isGold and 1.9 or (isNight and 1.5 or 1.05)
+            aGlare = isGold and 0.28 or 0.20
+        end
+        if State.rimDof then
+            aGlare = math.min(aGlare + 0.05, 0.28)
+        end
+    end
+
+    -- Apply safe Lightning flash boost (additive, never corrupts base brightness!)
+    local flashB = VisualUp.stormBoostB or 0
+    local flashE = VisualUp.stormBoostE or 0
+
+    -- Apply single clamped Lighting pass
+    if anyEnv or flashB > 0 then
+        VisualUp.saveOrigEnv()
+        local _vt = CONFIG.VISUAL_TUNING
+        local capB = State.exposureGuard and (_vt and _vt.BRIGHTNESS_CAP_GUARD or 2.25) or 2.75
+        local capE = State.exposureGuard and (_vt and _vt.EXPOSURE_CAP_GUARD or 0.08) or 0.24
+        pcall(function()
+            Lighting.Brightness = math.clamp(bright, 0.5, capB) + flashB
+            Lighting.ExposureCompensation = math.clamp(exp, -0.8, capE) + flashE
+            Lighting.Ambient = amb
+            Lighting.OutdoorAmbient = outAmb
+            Lighting.ColorShift_Top = cTop
+            Lighting.ColorShift_Bottom = cBot
+        end)
+    end
+
+    -- Apply ONE safe Master ColorCorrectionEffect (do not override legacy filters like fxGoldenHour if no Mood/Grade/LUT)
+    if needCC and (not State.fxGoldenHour or m or State.proGradeOn or (State.lookLut and State.lookLut ~= "")) then
+        pcall(function()
+            local cc = VisualUp.ensureObj("KatoShader_MasterCC", "ColorCorrectionEffect")
+            cc.Enabled = true
+            cc.TintColor = Color3.new(math.clamp(r, 0.68, 1), math.clamp(g, 0.68, 1), math.clamp(b, 0.68, 1))
+            cc.Contrast = math.clamp(con, -0.40, 0.40)
+            cc.Saturation = math.clamp(sat, -0.85, 0.48)
+            cc.Brightness = math.clamp(br, -0.16, 0.10)
+        end)
+    else
+        VisualUp.destroyObj("KatoShader_MasterCC")
+    end
+
+    -- Apply ONE safe Master BloomEffect
+    if needBloom then
+        pcall(function()
+            local bl = VisualUp.ensureObj("KatoShader_MasterBloom", "BloomEffect")
+            bl.Enabled = (blInt > 0.01)
+            local _vt = CONFIG.VISUAL_TUNING
+            bl.Intensity = math.clamp(blInt, 0, State.exposureGuard and (_vt and _vt.BLOOM_INT_CAP or 0.34) or 0.42)
+            bl.Size = math.clamp(blSize, 10, 24)
+            bl.Threshold = math.clamp(blThr, _vt and _vt.BLOOM_THR_FLOOR or 1.35, 2.4)
+        end)
+    else
+        VisualUp.destroyObj("KatoShader_MasterBloom")
+    end
+
+    -- Apply ONE safe Master Atmosphere
+    if needAtm then
+        pcall(function()
+            local atm = VisualUp.ensureObj("KatoShader_MasterAtm", "Atmosphere")
+            atm.Density = math.clamp(aDens, 0.06, 0.42)
+            atm.Offset = math.clamp(aOff, 0, 0.32)
+            local _vt = CONFIG.VISUAL_TUNING
+            atm.Haze = math.clamp(aHaze, 0.08, _vt and _vt.MASTER_ATM_HAZE_CAP or 1.45)
+            atm.Glare = math.clamp(aGlare, 0, 0.28)
+            atm.Color = aCol
+            atm.Decay = aDec
+        end)
+    else
+        VisualUp.destroyObj("KatoShader_MasterAtm")
+    end
+end
+
+function VisualUp.step()
+    if not State.enabled then return end
+    local now = os.clock()
+    if State.autoRealTimeCombo then VisualUp.checkRealTimeCombo(false) end
+    if State.lockClockTime then VisualUp.applyProClock() end
+    if State.proFovOn then
+        local cam = workspace.CurrentCamera
+        if cam and math.abs(cam.FieldOfView - State.proFov) > 0.5 then
+            VisualUp.applyProFov()
+        end
+    end
+    if State.volClouds and (now - (VisualUp.lastCloud or 0) >= 2.5) then
+        VisualUp.lastCloud = now
+        VisualUp.updateVolClouds()
+    end
+    if State.stormLightning then VisualUp.updateStormLightning() end
+    if State.autumnLeaves and (now - (VisualUp.lastLeavesPos or 0) >= 0.08) then
+        VisualUp.lastLeavesPos = now
+        VisualUp.updateAutumnPos()
+    end
+    if State.warmLantern and (now - (VisualUp.lastLanternPos or 0) >= 0.08) then
+        VisualUp.lastLanternPos = now
+        VisualUp.updateLanternPos()
+    end
+    if State.weatherType ~= "" and (now - (VisualUp.lastWeatherPos or 0) >= 0.08) then
+        VisualUp.lastWeatherPos = now
+        VisualUp.updateWeatherPos()
+    end
+    if State.motionBlurOn then VisualUp.updateMotionBlur() end
+    if (not State.freecamOn) and math.abs(State.camRoll or 0) > 0.2 then VisualUp.applyCamRoll() end
+    if State.proGradeOn and (now - (VisualUp.lastGradeKeep or 0) >= 2.0) then
+        VisualUp.lastGradeKeep = now
+        VisualUp.dirty = true
+    end
+    if State.pbrPolish and (now - (VisualUp.lastPbrKeep or 0) >= 3.0) then
+        VisualUp.lastPbrKeep = now
+        VisualUp.applyPbrPolish(true)
+    end
+    if State.lookLut ~= "" and (now - (VisualUp.lastLutKeep or 0) >= 2.5) then
+        VisualUp.lastLutKeep = now
+        VisualUp.dirty = true
+    end
+    if State.splitTone ~= "" and (now - (VisualUp.lastSplitKeep or 0) >= 2.5) then
+        VisualUp.lastSplitKeep = now
+        VisualUp.applySplitTone(State.splitTone)
+    end
+    if State.cleanPlayers and (now - (VisualUp.lastCleanPlr or 0) >= 4.0) then
+        VisualUp.lastCleanPlr = now
+        VisualUp.applyCleanPlayers(true)
+    end
+    VisualUp.composeLighting(false)
+    if not State.enabled then return end
+    if State.dynamicTod and (now - VisualUp.lastTod >= 0.8) then
         VisualUp.lastTod = now
         VisualUp.applyDynamicTod()
     end
-    if State.smartSunRays and (now - VisualUp.lastSun >= 0.5) then
+    if State.smartSunRays and (now - VisualUp.lastSun >= 1.0) then
         VisualUp.lastSun = now
         VisualUp.applySmartSunRays(true)
     end
-    if State.aerialMist and (now - VisualUp.lastMist >= 0.6) then
+    if State.aerialMist and (now - VisualUp.lastMist >= 1.5) then
         VisualUp.lastMist = now
         VisualUp.applyAerialMist(true)
     end
-    if State.smartWater and (now - VisualUp.lastWater >= 0.8) then
+    if State.smartWater and (now - VisualUp.lastWater >= 1.8) then
         VisualUp.lastWater = now
         VisualUp.applySmartWater(true)
     end
-    if State.exposureGuard and (now - VisualUp.lastGuard >= 0.35) then
+    if State.exposureGuard and (now - VisualUp.lastGuard >= 0.8) then
         VisualUp.lastGuard = now
         VisualUp.applyExposureGuard()
     end
@@ -8508,9 +8753,16 @@ function VisualUp.cleanup()
     VisualUp.destroyObj("KatoShader_MotionBlur")
     VisualUp.destroyObj("KatoShader_ProGradeCC")
     VisualUp.destroyObj("KatoShader_ProBloom")
-    if VisualUp.photoExitGui then pcall(function() VisualUp.photoExitGui:Destroy() end); VisualUp.photoExitGui = nil end
+    if VisualUp.savedPlayerGuis or VisualUp.photoExitGui then pcall(VisualUp.exitPhotoMode) end
+    VisualUp.activeDragFn = nil
+    VisualUp.stormBoostB = 0
+    VisualUp.stormBoostE = 0
     VisualUp.destroyObj("KatoShader_ClarityCC")
     VisualUp.destroyObj("KatoShader_ChipAtm")
+    VisualUp.destroyObj("KatoShader_MasterCC")
+    VisualUp.destroyObj("KatoShader_MasterBloom")
+    VisualUp.destroyObj("KatoShader_MasterAtm")
+    VisualUp.destroyLegacyDupes()
     VisualUp.applyVolClouds(false)
     VisualUp.applyAutumnLeaves(false)
     VisualUp.applyWarmLantern(false)
@@ -8730,6 +8982,7 @@ for idx, lt in ipairs({
     local lid = lt.id
     VisualUp.lutBtns[lid] = makeActionButton(Fx.UI.cardSkyWeather, lt.label, 10 + (idx - 1) * 100, 168, 94, 30, C.btn, function()
         VisualUp.applyLookLut(lid)
+    VisualUp.dirty = true; pcall(VisualUp.composeLighting, true)
         if refreshUI then pcall(refreshUI) end
     end, 10)
 end
@@ -9187,9 +9440,10 @@ Fx.UI.tabApplyFn = nil
     local function applyTab(tabId)
         activeTab = tabId
         Fx.UI.activeMainTab = tabId
+        if Fx.UI.cardStats then Fx.UI.cardStats.Visible = (tabId == "Home" or tabId == "All") end
         Fx.UI.cardInfo.Visible = (tabId == "Home" or tabId == "All")
         Fx.UI.cardAutoScan.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
-        Fx.UI.cardCtrl.Visible = (tabId == "Home" or tabId == "Ctrl" or tabId == "All")
+        Fx.UI.cardCtrl.Visible = (tabId == "Ctrl" or tabId == "All")
         if Fx.UI.applyProSubTab then Fx.UI.applyProSubTab(Fx.UI.proSubTab or "Combo") end
         if Fx.cardDlss5Ref then Fx.cardDlss5Ref.Visible = (tabId == "DLSS5" or tabId == "All") end
         Fx.UI.cardAdjust.Visible = (tabId == "Adjust" or tabId == "All")
@@ -9359,8 +9613,6 @@ Fx.UI.savePlaceProfile = function()
         waterEnhance = State.waterEnhance == true,
         showSun = State.showSun ~= false,
         showMoon = State.showMoon ~= false,
-        sharpBoost = State.sharpBoost == true,
-        nightBright = State.nightBright == true,
     }
     if type(writefile) == "function" then
         local okJ, enc = pcall(function() return HttpService:JSONEncode(all) end)
@@ -9489,36 +9741,36 @@ track(main:GetPropertyChangedSignal("Visible"):Connect(function()
     if Fx.UI.miniHud then Fx.UI.miniHud.Visible = (State.showMiniHud == true) and (not main.Visible) end
 end))
 
-Fx.UI.cardStats = makeCard(rightPanel, 1, 224)
+Fx.UI.cardStats = makeCard(scroll, 1, 210)
 makeCardHeader(Fx.UI.cardStats, "HIỆU NĂNG HỆ THỐNG", C.onStroke)
 
 Fx.UI.makeKpiTile = function(parent, x, label, accent)
-    local f = new("Frame", { Position = UDim2.fromOffset(x, 38), Size = UDim2.fromOffset(60, 46), BackgroundColor3 = C.row, BorderSizePixel = 0 }, parent)
+    local f = new("Frame", { Position = UDim2.fromOffset(x, 38), Size = UDim2.fromOffset(126, 48), BackgroundColor3 = C.row, BorderSizePixel = 0 }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, 8) }, f)
     new("UIStroke", { Color = Color3.fromRGB(38, 46, 66), Thickness = 1 }, f)
-    new("TextLabel", { Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 9, TextColor3 = C.dim, Text = label }, f)
-    local val = new("TextLabel", { Position = UDim2.fromOffset(2, 18), Size = UDim2.new(1, -4, 0, 24), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 15, TextColor3 = accent, Text = "—" }, f)
+    new("TextLabel", { Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 13), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 10, TextColor3 = C.dim, Text = label }, f)
+    local val = new("TextLabel", { Position = UDim2.fromOffset(4, 19), Size = UDim2.new(1, -8, 0, 24), BackgroundTransparency = 1, Font = FONT_BOLD, TextSize = 16, TextColor3 = accent, Text = "—" }, f)
     return val
 end
 Fx.UI.kpiFpsVal = Fx.UI.makeKpiTile(Fx.UI.cardStats, 10, "FPS", Color3.fromRGB(74, 222, 128))
-Fx.UI.kpiPingVal = Fx.UI.makeKpiTile(Fx.UI.cardStats, 75, "PING", Color3.fromRGB(96, 165, 250))
-Fx.UI.kpiRamVal = Fx.UI.makeKpiTile(Fx.UI.cardStats, 140, "RAM", C.gold)
+Fx.UI.kpiPingVal = Fx.UI.makeKpiTile(Fx.UI.cardStats, 144, "PING", Color3.fromRGB(96, 165, 250))
+Fx.UI.kpiRamVal = Fx.UI.makeKpiTile(Fx.UI.cardStats, 278, "RAM", C.gold)
 
-Fx.UI.lblPerfSum = makeRichLabel(Fx.UI.cardStats, 12, 90, 186, 62, 12)
+Fx.UI.lblPerfSum = makeRichLabel(Fx.UI.cardStats, 12, 92, 390, 56, 12)
 
 Fx.UI.fpsDropdownOpen = false
-Fx.UI.fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 156), Size = UDim2.fromOffset(150, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, Fx.UI.cardStats)
+Fx.UI.fpsCustomBox = new("TextBox", { Position = UDim2.fromOffset(10, 152), Size = UDim2.fromOffset(350, 28), BackgroundColor3 = C.input, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 11, TextColor3 = C.text, ClearTextOnFocus = false, Text = "Tùy chỉnh" }, Fx.UI.cardStats)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, Fx.UI.fpsCustomBox)
 new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 0.35 }, Fx.UI.fpsCustomBox)
 
-Fx.UI.btnFpsArrow = makeActionButton(Fx.UI.cardStats, "▼", 166, 156, 34, 28, C.btn, function()
+Fx.UI.btnFpsArrow = makeActionButton(Fx.UI.cardStats, "▼", 368, 152, 36, 28, C.btn, function()
     Fx.UI.fpsDropdownOpen = not Fx.UI.fpsDropdownOpen
     refreshUI()
 end, 11)
 
 Fx.UI.fpsPresetButtons = {}
 for idx, val in ipairs(CONFIG.FPS_PRESETS) do
-    local b = makeActionButton(Fx.UI.cardStats, val .. " FPS", 10, 190 + (idx - 1) * 28, 190, 24, C.btn, function()
+    local b = makeActionButton(Fx.UI.cardStats, val .. " FPS", 10, 186 + (idx - 1) * 28, 394, 24, C.btn, function()
         applyCustomFps(val, true)
         Fx.UI.fpsDropdownOpen = false
         refreshUI()
@@ -10679,23 +10931,45 @@ startMainLoop = function()
                 if State.dlss5AiAuto then
                     if tickCount % 5 == 0 then
                         local okP, changed = pcall(Fx.dlss5Probe, (State.mode == "Combat") and 42 or 38)
-                        if okP and changed then Fx.lastAutoApply = os.clock(); pcall(applyAll, false) end
+                        if okP and changed then
+                            Fx.lastAutoApply = os.clock()
+                            pcall(applyAll, false)
+                            if VisualUp then VisualUp.dirty = true; pcall(VisualUp.composeLighting, true) end
+                        end
                     end
                     if tickCount % 16 == 0 then pcall(Fx.updateLocalLightShadows); if Fx.enforceAllShadows then pcall(Fx.enforceAllShadows, false) end end
                 end
             end
+            if VisualUp and State.enabled then pcall(VisualUp.step) end
             pcall(refreshStats)
             lastLoopBeat = os.clock()
         end
     end)
 end
 startMainLoop()
+task.spawn(function()
+    while alive do
+        if State.enabled and VisualUp and (State.weatherType ~= "" or State.autumnLeaves or State.warmLantern) then
+            if State.weatherType ~= "" then pcall(VisualUp.updateWeatherPos) end
+            if State.autumnLeaves then pcall(VisualUp.updateAutumnPos) end
+            if State.warmLantern then pcall(VisualUp.updateLanternPos) end
+            task.wait(0.08)
+        else
+            task.wait(0.5)
+        end
+    end
+end)
 ENV.Kato_Shader = { Destroy = destroy, State = State }
 ENV._KatoAutoLoadJob = tostring(game.JobId)
 syncRobloxGraphicsFromGame()
 loadGraphicsSettings()
 if fit then pcall(fit) end
 task.delay(0.35, function() if alive and fit then pcall(fit) end end)
+if Fx.UI and Fx.UI.loadPlaceProfile then pcall(Fx.UI.loadPlaceProfile) end
+if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
+if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
+if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
+setEnabled(State.desiredEnabled)
 if VisualUp then
     if State.dynamicTod then pcall(VisualUp.applyDynamicTod) end
     if State.rimDof then pcall(VisualUp.applyRimDof, true) end
@@ -10723,10 +10997,5 @@ if VisualUp then
     if State.autoRealTimeCombo then pcall(VisualUp.checkRealTimeCombo, true) end
     if State.moodPack and #State.moodPack > 0 then pcall(VisualUp.applyMoodPack, State.moodPack) end
 end
-if Fx.UI and Fx.UI.loadPlaceProfile then pcall(Fx.UI.loadPlaceProfile) end
-if Fx.UI and Fx.UI.loadKeybinds then pcall(Fx.UI.loadKeybinds) end
-if (State.autoLoad or State.autoLoadGame) then pcall(queueAutoLoad, true) end
-if State.autoLoadGame and Fx.UI and Fx.UI.syncAutoLoadGame then pcall(Fx.UI.syncAutoLoadGame) end
-setEnabled(State.desiredEnabled)
 if State.enabled and Fx.enforceAllShadows then pcall(Fx.enforceAllShadows, true) end
 pcall(refreshUI)
