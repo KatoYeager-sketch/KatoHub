@@ -1657,7 +1657,6 @@ local function boostTrack(group, conn)
     if conn then
         local list = Boost.conns[group]
         if list then list[#list + 1] = conn end
-        track(conn)
     end
 end
 
@@ -3262,17 +3261,16 @@ local function processQueue()
     local tgtFpsVal = targetFps()
     local targetDt = (type(tgtFpsVal) == "number" and tgtFpsVal > 0) and (1 / tgtFpsVal) or (1 / 60)
     local isCamTrickle = camMoving and nowClk >= (LowGfx.loadDeadline or 0)
-    budgetTime = math.clamp(targetDt * 0.045, 0.00065, 0.00135)
+    budgetTime = math.clamp(targetDt * 0.055, 0.0008, 0.0018)
     if (curFps > 0 and curFps < 45) or (LowGfx.dtEma and LowGfx.dtEma > targetDt * 1.35) then
-        budgetTime = math.min(budgetTime, 0.0007)
-        itemBudget = 18
-        sweepBudget = 10
+        itemBudget = 32
+        sweepBudget = 16
     elseif curFps >= 90 then
-        itemBudget = 72
-        sweepBudget = 40
+        itemBudget = 100
+        sweepBudget = 52
     else
-        itemBudget = 44
-        sweepBudget = 22
+        itemBudget = 68
+        sweepBudget = 34
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
         budgetTime = 0.006
@@ -3280,9 +3278,9 @@ local function processQueue()
         sweepBudget = 150
     else
         if isCamTrickle then
-            budgetTime = 0.0003
-            itemBudget = 8
-            sweepBudget = 6
+            budgetTime = 0.0010
+            itemBudget = 24
+            sweepBudget = 12
         end
         if nowClk < (LowGfx.settleUntil or 0) then
             budgetTime = budgetTime * 0.5
@@ -3381,7 +3379,7 @@ local function onAdded(inst)
         LowGfx.cachedTargets[#LowGfx.cachedTargets + 1] = inst
     end
     local nowBoost = os.clock()
-    if nowBoost - (LowGfx.boostBurstFrame or 0) > 0.016 then
+    if nowBoost - (LowGfx.boostBurstFrame or 0) > 0.05 then
         LowGfx.boostBurstFrame = nowBoost
         LowGfx.boostBurstCount = 0
     end
@@ -3398,7 +3396,7 @@ local function onAdded(inst)
     if wasPooled then LowGfx.forceProp = true end
     if CONFIG.EFFECT[cls] then
         local nowC = os.clock()
-        if nowC - (LowGfx.addedBurstFrame or 0) > 0.016 then
+        if nowC - (LowGfx.addedBurstFrame or 0) > 0.05 then
             LowGfx.addedBurstFrame = nowC
             LowGfx.addedBurstCount = 0
         end
@@ -3592,7 +3590,7 @@ local function startClean(ram)
     State.lastClean[key] = os.date("%H:%M:%S")
     pcall(pruneMods)
     if type(collectgarbage) == "function" then
-        pcall(collectgarbage, "step", 10)
+        pcall(collectgarbage, "step", 2)
     end
     if not LowGfx.sweeping and LowGfx.head > LowGfx.tail and not (DeepScan and DeepScan.done) then
         sweep()
@@ -3622,7 +3620,7 @@ local function startLow()
     local tok = LowGfx.runToken
     LowGfx.active = true
     LowGfx.settleUntil = 0
-    LowGfx.loadDeadline = 0
+    LowGfx.loadDeadline = os.clock() + 2.0
     clearQueue()
     pcall(applyLowEnv)
     if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
@@ -3742,9 +3740,10 @@ local function stopLow(immediate, onDone)
         Missing = setmetatable({}, { __mode = "k" })
         Done = setmetatable({}, { __mode = "k" })
         Counted = setmetatable({}, { __mode = "k" })
-        LowGfx.ScArr, LowGfx.ScN, LowGfx.ScSeen = {}, 0, setmetatable({}, { __mode = "k" })
+        LowGfx.ScArr, LowGfx.ScN, LowGfx.ScSeen = setmetatable({}, { __mode = "v" }), 0, setmetatable({}, { __mode = "k" })
         if pN > 0 then
             task.spawn(function()
+                local t0 = os.clock()
                 for i = 1, pN do
                     if not alive or tok ~= LowGfx.runToken then return end
                     local rec = pendingList[i]
@@ -3754,8 +3753,9 @@ local function stopLow(immediate, onDone)
                         LowGfx.Restoring[rec[1]] = nil
                         DetachedMods[rec[1]] = nil
                     end
-                    if i % 2500 == 0 then
+                    if i % 24 == 0 and (os.clock() - t0) >= 0.0025 then
                         task.wait()
+                        t0 = os.clock()
                     end
                 end
                 if alive and tok == LowGfx.runToken then
@@ -4193,20 +4193,7 @@ do
                 end
             end
         end
-        if hasWork then
-            local targetNow = targetFps()
-            local targetDtNow = (type(targetNow) == "number" and targetNow > 0) and (1 / targetNow) or (1 / 60)
-            local processEvery = 2
-            if (State.fps > 0 and State.fps < 35) or (LowGfx.dtEma and LowGfx.dtEma > targetDtNow * 1.45) then
-                processEvery = 4
-            elseif (State.fps > 0 and State.fps < 50) or nowClk < (LowGfx.camMovingUntil or 0) then
-                processEvery = 3
-            end
-            if nowClk < (LowGfx.loadDeadline or 0) then processEvery = 1 end
-            if frames % processEvery == 0 then pcall(processQueue) end
-        elseif LowGfx.restoring and frames % 2 == 0 then
-            pcall(processRestoreQueue)
-        end
+        if hasWork and (nowClk < (LowGfx.loadDeadline or 0) or frames % 2 == 0) then pcall(processQueue) elseif LowGfx.restoring then pcall(processRestoreQueue) end
     end))
 end
 
@@ -7605,7 +7592,7 @@ function LowGfx.startMainLoop()
                 lastCap = nowT
             end
 
-            if State.enabled and State.lowGfx and LowGfx.active and nowT - lastEnforce >= CONFIG.LOW.ENFORCE_SECONDS then
+            if State.enabled and State.lowGfx and LowGfx.active and nowT - lastEnforce >= math.max(CONFIG.LOW.ENFORCE_SECONDS or 30, 60) then
                 lastEnforce = nowT
                 pcall(applyLowEnv)
             end
