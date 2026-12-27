@@ -2872,7 +2872,7 @@ function LowGfx.clearAllStuds()
                 end
             end
             n = n + 1
-            if n % 2500 == 0 then task.wait() end
+            if n % 400 == 0 then task.wait() end
         end
     end)
 end
@@ -2964,13 +2964,23 @@ local function hideMapSave(obj, prop, val)
     pcall(function() obj[prop] = val end)
 end
 
+local _hmTargetCls = {
+    Part = true, MeshPart = true, UnionOperation = true, WedgePart = true,
+    CornerWedgePart = true, TrussPart = true, Seat = true, VehicleSeat = true,
+    SpawnLocation = true, Terrain = true, Decal = true, Texture = true,
+    SurfaceAppearance = true, FileMesh = true, SpecialMesh = true,
+    ParticleEmitter = true, Beam = true, Trail = true, Smoke = true,
+    Fire = true, Highlight = true, Sparkles = true, SurfaceGui = true,
+    SelectionBox = true,
+}
 local function hideMapApplyOne(inst)
     if not inst or not State.hideMap or not State.enabled or not alive then return end
+    local cls = inst.ClassName
+    if not _hmTargetCls[cls] then return end
     if LowGfx.HideMapSaved[inst] then return end
-    if inst:IsA("Camera") then return end
     local curCam = workspace.CurrentCamera
     if curCam and inst:IsDescendantOf(curCam) then return end
-    if isShaderObject(inst) or CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then return end
+    if isShaderObject(inst) or CONFIG.SAFE_SKIP_CLASSES[cls] then return end
     if inst:IsA("Terrain") then
         if inst.WaterTransparency < 1 then hideMapSave(inst, "WaterTransparency", 1) end
         if inst.WaterReflectance ~= 0 then hideMapSave(inst, "WaterReflectance", 0) end
@@ -3022,7 +3032,7 @@ function LowGfx.setHideMap(on)
             for i = 1, #list do
                 if not alive or not State.hideMap or not State.enabled or myTok ~= LowGfx.hideMapToken then return false end
                 hideMapApplyOne(list[i])
-                if i % 250 == 0 then task.wait() end
+                if i % 150 == 0 then task.wait() end
             end
             return true
         end
@@ -3551,7 +3561,7 @@ local function startLow()
                     pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
                 end
-                if i % 2500 == 0 then
+                if i % 300 == 0 then
                     State.pending = math.max(0, total - i)
                     task.wait()
                 end
@@ -3567,7 +3577,7 @@ local function startLow()
                     pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
                 end
-                if i % 5000 == 0 then
+                if i % 500 == 0 then
                     task.wait()
                 end
             end
@@ -5263,7 +5273,7 @@ function LowGfx.decodeBase64(data)
                 out[n] = string.char(byte)
             end
         end
-        if i % 3000 == 0 and task and task.wait then task.wait() end
+        if i % 400 == 0 and task and task.wait then task.wait() end
     end
     return table.concat(out)
 end
