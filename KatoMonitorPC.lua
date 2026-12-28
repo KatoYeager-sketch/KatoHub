@@ -3930,8 +3930,15 @@ function LowGfx.switchMode(newMode)
     end
     LowGfx.modeSwitchToken = (LowGfx.modeSwitchToken or 0) + 1
     local myTok = LowGfx.modeSwitchToken
+    local wasLowOn = (State.lowGfx or LowGfx.active or LowGfx.LiteActive) and true or false
     State.mode = newMode
-    -- Buoc 1: EP TAT nut Giam DH va tra 100% map ve do hoa goc truoc khi doi che do
+    if not wasLowOn then
+        -- Khi Giam DH dang OFF: chi chon che do, KHONG tu bat nut Giam DH va khong chay chu trinh 0.5s
+        if saveSettings then pcall(saveSettings) end
+        if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+        return
+    end
+    -- Buoc 1: Khi Giam DH dang ON -> EP TAT nut Giam DH va tra 100% map ve do hoa goc truoc khi doi che do
     State.lowGfx = false
     Clean.active = false
     State.plasticSkills = false
@@ -3957,7 +3964,7 @@ function LowGfx.switchMode(newMode)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
     -- Buoc 2: Cho map on dinh roi moi tu dong BAT lai Giam DH cho che do moi
     task.spawn(function()
-        task.wait(0.25)
+        task.wait(0.5)
         if not alive or not State.enabled or myTok ~= LowGfx.modeSwitchToken or State.mode ~= newMode then return end
         State.lowGfx = true
         for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
