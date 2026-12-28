@@ -3743,6 +3743,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
             return
         end
         LowGfx.LiteActive = true
+        _L.loadDeadline = os.clock() + 4.5
         LowGfx.liteToken = (LowGfx.liteToken or 0) + 1
         local myLiteTok = LowGfx.liteToken
         _L.clearLinks()
@@ -3782,7 +3783,8 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                             stack[top] = ch[i]
                         end
                     end
-                    if visited % 64 == 0 and os.clock() - t0 >= _L.BUDGET then
+                    local _fast = os.clock() < (_L.loadDeadline or 0)
+                    if visited % (_fast and 96 or 64) == 0 and os.clock() - t0 >= (_fast and 0.0045 or _L.BUDGET) then
                         task.wait()
                         t0 = os.clock()
                     end
@@ -3801,7 +3803,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                 h = h + 1
                 processed = processed + 1
                 if obj and obj.Parent then pcall(_L.optimize, obj) end
-            until h > t or processed >= _L.MAX_PER_FRAME or os.clock() - start >= _L.BUDGET
+            until h > t or processed >= ((os.clock() < (_L.loadDeadline or 0)) and 140 or _L.MAX_PER_FRAME) or os.clock() - start >= ((os.clock() < (_L.loadDeadline or 0)) and 0.0045 or _L.BUDGET)
             if h > t then
                 LowGfx.LiteQueue = {}
                 LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
@@ -3868,6 +3870,7 @@ end
 end
 
 LowGfx.modeSwitchToken = 0
+LowGfx.pendingModeRestore = false
 function LowGfx.switchMode(newMode)
     if newMode == "Combat" then newMode = "Lite" end
     if newMode ~= "Lite" and newMode ~= "Scenery" and newMode ~= "Universal" then return end
@@ -3876,15 +3879,15 @@ function LowGfx.switchMode(newMode)
     end
     LowGfx.modeSwitchToken = (LowGfx.modeSwitchToken or 0) + 1
     local myTok = LowGfx.modeSwitchToken
-    local wasLowOn = (State.lowGfx or LowGfx.active or LowGfx.LiteActive) and true or false
+    local wasLowOn = (State.lowGfx or LowGfx.active or LowGfx.LiteActive or LowGfx.pendingModeRestore) and true or false
     State.mode = newMode
     if not wasLowOn then
-        -- Khi Giam DH dang OFF: chi chon che do, KHONG tu bat nut Giam DH va khong chay chu trinh 0.5s
+        LowGfx.pendingModeRestore = false
         if saveSettings then pcall(saveSettings) end
         if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
         return
     end
-    -- Buoc 1: Khi Giam DH dang ON -> EP TAT nut Giam DH va tra 100% map ve do hoa goc truoc khi doi che do
+    LowGfx.pendingModeRestore = true
     State.lowGfx = false
     Clean.active = false
     State.plasticSkills = false
@@ -3892,38 +3895,35 @@ function LowGfx.switchMode(newMode)
         State.modeSettings[m] = { lowGfx = false, graySky = State.graySky and true or false }
     end
     if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
-    if LowGfx.LiteActive and LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, false, true) end
-    if LowGfx.active then pcall(stopLow, true) end
+    if LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, false, true) end
+    if LowGfx.stopLow then pcall(LowGfx.stopLow, true) end
     if restoreAllMods then pcall(restoreAllMods, true) end
     if LowGfx.restoreLiteSaved then pcall(LowGfx.restoreLiteSaved, true) end
     if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
     if LowGfx.restoreEnvModsNow then pcall(LowGfx.restoreEnvModsNow) end
     if LowGfx.restoreOrigEnv then pcall(LowGfx.restoreOrigEnv) end
-    pcall(function()
-        for _, inst in ipairs(workspace:GetDescendants()) do
-            if inst:IsA("BasePart") and inst.LocalTransparencyModifier ~= 0 then
-                inst.LocalTransparencyModifier = 0
-            end
-        end
-    end)
     LowGfx.active = false
+    LowGfx.restoring = false
+    LowGfx.cacheReady = false
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-    -- Buoc 2: Cho map on dinh roi moi tu dong BAT lai Giam DH cho che do moi
     task.spawn(function()
         task.wait(0.5)
         if not alive or not State.enabled or myTok ~= LowGfx.modeSwitchToken or State.mode ~= newMode then return end
+        LowGfx.pendingModeRestore = false
         State.lowGfx = true
         for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
             State.modeSettings[m] = { lowGfx = true, graySky = State.graySky and true or false }
         end
         if newMode == "Lite" then
+            LowGfx.LiteActive = false
             if LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, true) end
         else
             LowGfx.active = false
+            LowGfx.cacheReady = false
             Done = setmetatable({}, { __mode = "k" })
             Counted = setmetatable({}, { __mode = "k" })
-            LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 1.5)
-            startLow()
+            LowGfx.settleUntil = 0
+            if LowGfx.startLow then pcall(LowGfx.startLow) end
         end
         if saveSettings then pcall(saveSettings) end
         if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
@@ -4018,7 +4018,7 @@ local function processQueue()
         sweepBudget = 16
     end
     if nowClk < (LowGfx.loadDeadline or 0) then
-        budgetTime = 0.002
+        budgetTime = 0.0042
         itemBudget = 80
         sweepBudget = 48
     else
@@ -4370,7 +4370,7 @@ local function startLow()
     local tok = LowGfx.runToken
     LowGfx.active = true
     LowGfx.settleUntil = 0
-    LowGfx.loadDeadline = os.clock() + 2.0
+    LowGfx.loadDeadline = os.clock() + 4.5
     clearQueue()
     pcall(applyLowEnv)
     if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
@@ -4421,7 +4421,7 @@ local function startLow()
                     end
                 end
                 visited = visited + 1
-                if visited % 32 == 0 and (os.clock() - t0) >= 0.0015 then
+                if visited % 96 == 0 and (os.clock() - t0) >= 0.0042 then
                     State.pending = sN
                     task.wait()
                     t0 = os.clock()
@@ -4440,7 +4440,7 @@ local function startLow()
                     pcall(applyLowBoostObj, inst)
                     pcall(reduce, inst)
                 end
-                if i % 32 == 0 and (os.clock() - t0) >= 0.0015 then
+                if i % 96 == 0 and (os.clock() - t0) >= 0.0042 then
                     task.wait()
                     t0 = os.clock()
                 end
@@ -4457,6 +4457,7 @@ local function startLow()
     end
     task.spawn(runInstantPass)
 end
+LowGfx.startLow = startLow
 
 
 local function stopLow(immediate, onDone)
@@ -4707,6 +4708,7 @@ local function suppressSceneryDelayedFx(inst)
         end
     end
 end
+LowGfx.stopLow = stopLow
 
 LowGfx.SoundSaved = setmetatable({}, { __mode = "k" })
 LowGfx.soundServiceConn = nil
@@ -6442,13 +6444,8 @@ do
             if item.lvl == 2 then
                 -- Lite X2 chay thang engine ALL Game (Universal)
                 LowGfx.switchMode("Universal")
-            elseif State.mode == "Lite" and State.enabled and State.lowGfx then
-                if LowGfx.LiteActive then
-                    LowGfx.setLiteQueue(false, true)
-                    LowGfx.setLiteQueue(true)
-                else
-                    LowGfx.switchMode("Lite")
-                end
+            elseif State.mode == "Lite" and State.enabled and (State.lowGfx or LowGfx.pendingModeRestore) then
+                LowGfx.switchMode("Lite")
             else
                 LowGfx.switchMode("Lite")
             end
