@@ -97,6 +97,7 @@ local State = {
     hideMap = false,
     ramNotify = true,
     mode = "Lite",
+    liteLevel = 1,
     modeSettings = {
         Combat = { lowGfx = false, graySky = false },
         Scenery = { lowGfx = false, graySky = false },
@@ -297,35 +298,36 @@ end
 
 LowGfx.fpsRampToken = 0
 LowGfx.lastAppliedFps = nil
-local function applyFps()
-    local nowC = os.clock()
-    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, nowC + 0.25)
-    LowGfx.pauseUntil = math.max(LowGfx.pauseUntil or 0, nowC + 0.20)
-    LowGfx.fpsRampToken = (LowGfx.fpsRampToken or 0) + 1
-    local tgt = targetFps()
-    local numTgt = (type(tgt) == "number" and tgt > 0) and tgt or 60
-    LowGfx.dtEma = 1 / numTgt
-    if State.fpsMode == "DEFAULT" or not State.enabled then
-        if not LowGfx.fpsModified then return end
+local function applyFps(force, silent)
+    if not silent then
+        local nowC = os.clock()
+        LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, nowC + 0.08)
+        LowGfx.fpsRampToken = (LowGfx.fpsRampToken or 0) + 1
+    end
+    if State.fpsMode == "DEFAULT" then
+        -- Mac dinh: tra quyen dieu khien FPS lai cho Roblox
+        if not LowGfx.fpsModified and not force then return end
         LowGfx.fpsModified = false
         local defFps = (not ENV.BF_OrigFps or ENV.BF_OrigFps <= 0) and 0 or ENV.BF_OrigFps
-        if LowGfx.lastAppliedFps ~= defFps then
+        if force or LowGfx.lastAppliedFps ~= defFps then
             LowGfx.lastAppliedFps = defFps
             setFpsCap(defFps)
         end
         return
     end
+    local tgt = targetFps()
+    if not tgt or tgt <= 0 then return end
+    -- Che do FPS chon trong bang (LOW / SUPER / CUSTOM): ep truc tiep thay cho Roblox
     LowGfx.fpsModified = true
-    if LowGfx.lastAppliedFps ~= tgt then
+    if force or LowGfx.lastAppliedFps ~= tgt then
         LowGfx.lastAppliedFps = tgt
         setFpsCap(tgt)
     end
 end
 
 local function setFpsMode(mode)
-    if not State.enabled then return end
     State.fpsMode = mode
-    applyFps()
+    applyFps(true, false)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
@@ -1544,7 +1546,7 @@ local function updateOverlay3DData()
     Overlay3D.rightLabels.fps.Text  = string.format('<font color="%s">FPS:</font> <b>%d</b>', subHex, fpsVal)
     Overlay3D.rightLabels.ping.Text = string.format('<font color="%s">Ping:</font> <b>%d ms</b>', subHex, pingVal)
     Overlay3D.rightLabels.ram.Text  = string.format('<font color="%s">RAM:</font> <b>%d MB</b>', subHex, ramVal)
-    Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, (State.mode == "Universal" and "ALL Game" or tostring(State.mode)))
+    Overlay3D.rightLabels.mode.Text = string.format('<font color="%s">Chế độ:</font> <b>%s</b>', subHex, (State.mode == "Universal" and "Lite X2" or tostring(State.mode)))
 end
 
 local function startOverlay3DLoop()
@@ -2232,7 +2234,7 @@ LowGfx.FadedOnce = setmetatable({}, { __mode = "k" })
 function LowGfx.softenEffect(inst)
     local cls = inst.ClassName
     if cls == "ParticleEmitter" then
-        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
+        if (State.mode ~= "Lite" or (State.liteLevel or 1) >= 3) and inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
         if not LowGfx.FadedOnce[inst] then
             LowGfx.FadedOnce[inst] = true
             setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.72))
@@ -2240,7 +2242,7 @@ function LowGfx.softenEffect(inst)
         setProp(inst, "Rate", math.max(1, math.min(math.floor(inst.Rate * 0.20), 4)))
         if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
     elseif cls == "Beam" or cls == "Trail" then
-        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
+        if (State.mode ~= "Lite" or (State.liteLevel or 1) >= 3) and inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
         if not LowGfx.FadedOnce[inst] then
             LowGfx.FadedOnce[inst] = true
             setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.72))
@@ -2509,7 +2511,7 @@ function LowGfx.lockPlastic(inst, forceLock)
     if okSig and sig then
         local c
         c = sig:Connect(function()
-            if not alive or (not State.plasticSkills and not LowGfx.active) then
+            if not alive or (not State.plasticSkills and not LowGfx.active and not LowGfx.LiteActive) then
                 if c then pcall(function() c:Disconnect() end) end
                 return
             end
@@ -2869,10 +2871,10 @@ function LowGfx.applyAllGameEffect(inst)
         if cls == "ParticleEmitter" then
             if inst.Rate > 16 then setProp(inst, "Rate", 16) end
             if inst.Brightness > bCap then setProp(inst, "Brightness", bCap) end
-            if inst.LightEmission > leCap then setProp(inst, "LightEmission", leCap) end
+            if (State.mode ~= "Lite" or (State.liteLevel or 1) >= 3) and inst.LightEmission > leCap then setProp(inst, "LightEmission", leCap) end
         elseif cls == "Beam" or cls == "Trail" then
             if inst.Brightness > bCap then setProp(inst, "Brightness", bCap) end
-            if inst.LightEmission > leCap then setProp(inst, "LightEmission", leCap) end
+            if (State.mode ~= "Lite" or (State.liteLevel or 1) >= 3) and inst.LightEmission > leCap then setProp(inst, "LightEmission", leCap) end
         elseif cls == "Smoke" then
             if inst.Opacity > 0.7 then setProp(inst, "Opacity", 0.7) end
         elseif cls == "Fire" then
@@ -2893,11 +2895,11 @@ function LowGfx.applyAllGameEffect(inst)
         setProp(inst, "Rate", math.clamp(inst.Rate * 0.25, 0, 4))
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.55))
         if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
-        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
+        if (State.mode ~= "Lite" or (State.liteLevel or 1) >= 3) and inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
     elseif cls == "Beam" or cls == "Trail" then
         setProp(inst, "Transparency", fadeSeq(inst.Transparency, 0.60))
         if inst.Brightness > 0.15 then setProp(inst, "Brightness", 0.15) end
-        if inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
+        if (State.mode ~= "Lite" or (State.liteLevel or 1) >= 3) and inst.LightEmission > 0.15 then setProp(inst, "LightEmission", 0.15) end
     elseif cls == "Smoke" then
         setProp(inst, "Opacity", math.min(inst.Opacity, inst.Opacity * 0.25))
     elseif cls == "Fire" then
@@ -3024,7 +3026,7 @@ end
 
 function LowGfx.treatAllGamePart(inst)
     if not inst or not inst.Parent or not inst:IsA("BasePart") or inst:IsA("Terrain") then return end
-    if State and State.mode ~= "Universal" then return end
+    if State and State.mode ~= "Universal" and not (State.mode == "Lite" and (State.liteLevel or 1) == 2) then return end
 
     local material = inst.Material
     local isGlow = material == Enum.Material.Neon or material == Enum.Material.ForceField
@@ -3054,7 +3056,7 @@ function LowGfx.treatAllGamePart(inst)
 
     if inst:FindFirstChildWhichIsA("Instance") then
         for _, ch in ipairs(inst:GetChildren()) do
-            if ch:IsA("Decal") then
+            if ch:IsA("Decal") or ch:IsA("Texture") then
                 if ch.Transparency < 1 then setProp(ch, "Transparency", 1) end
             elseif ch:IsA("SurfaceAppearance") then
                 setProp(ch, "Parent", nil)
@@ -3064,15 +3066,13 @@ function LowGfx.treatAllGamePart(inst)
         end
     end
 
-    if inst:IsA("MeshPart") then
-        if material ~= Enum.Material.SmoothPlastic then setProp(inst, "Material", Enum.Material.SmoothPlastic) end
-        if inst.TextureID ~= "" then setProp(inst, "TextureID", "") end
-        return
+    if inst:IsA("MeshPart") and inst.TextureID ~= "" then
+        setProp(inst, "TextureID", "")
     end
 
     if material ~= Enum.Material.Plastic then setProp(inst, "Material", Enum.Material.Plastic) end
     if isGlow and LowGfx.lockPlastic then LowGfx.lockPlastic(inst, true) end
-    if not inst:IsA("PartOperation") then forceStuds(inst) end
+    pcall(forceStuds, inst)
 end
 end
 
@@ -3258,22 +3258,170 @@ function LowGfx.actHideMap()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-local LITE_BUDGET = 0.0015
-local LITE_ZERO_RANGE = NumberRange.new(0)
-local LITE_SMOOTH = Enum.Material.SmoothPlastic
-local LITE_EMPTY = ""
-local LITE_EFFECTS = { ParticleEmitter = true, Smoke = true, Fire = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, BloomEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true }
+do
+local _L = {}
+LowGfx._Lite = _L
+_L.BUDGET = 0.0012
+_L.MAX_PER_FRAME = 48
+_L.ZERO_RANGE = NumberRange.new(0)
+_L.SMOOTH = Enum.Material.SmoothPlastic
+_L.GRAY = Color3.fromRGB(152, 152, 152)
+_L.GRAY_VEC = Vector3.new(0.6, 0.6, 0.6)
+_L.GRAY_SEQ = ColorSequence.new(_L.GRAY)
+_L.HIDDEN_SEQ = NumberSequence.new(1)
+_L.DECOR_KW = { "tree", "leaf", "leaves", "foliage", "canopy", "bush", "grass", "plant", "flower", "deco", "prop", "fence", "statue", "lamp", "lantern", "crate", "barrel", "cloud", "sign", "poster", "banner", "roof", "bench", "table", "chair", "rock", "boulder", "pebble", "debris", "rubble", "vase", "pot", "bottle", "box", "flag", "rope", "chain", "house", "building", "home", "cabin", "hut", "shop", "market", "store", "wall", "window", "door", "castle", "tower", "gate", "arch", "gear", "cog", "wheel", "crane", "mast", "sail", "boat", "ship", "cart", "wagon", "barrel", "rail", "balcony", "awning", "tent", "chimney", "pipe", "vine", "branch", "trunk", "log", "hedge", "shrub", "weed", "coral", "shell" }
+_L.EMPTY = ""
+_L.EFFECTS = { BloomEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true }
+_L.X2_EFFECTS = { Smoke = true, Fire = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, BloomEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, ColorCorrectionEffect = true, BlurEffect = true }
+_L.X4_EFFECTS = { ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true, Sparkles = true, Highlight = true, Explosion = true, PointLight = true, SpotLight = true, SurfaceLight = true, BloomEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, ColorCorrectionEffect = true, BlurEffect = true }
+_L.LEAF_KW = { "leaf", "leaves", "foliage", "canopy", "bush", "grass", "flower" }
+_L.WATER_KW = { "water", "ocean", "sea", "lake", "river", "foam", "wave", "ripple" }
+_L.FX_KW = { "effect", "fx", "skill", "ability", "attack", "slash", "beam", "wave", "aura", "vfx", "proj", "hit", "burst", "shock", "blast", "orb", "bolt", "lightning", "flame", "dragon", "energy", "ring", "circle", "strike", "explosion", "spark", "glow", "muzzle", "bullet", "ray", "_worldorigin", "worldorigin", "wind", "tornado", "crater", "impact", "flash", "dome", "sphere", "soul", "guitar", "cdk", "rumble", "quake", "tremor", "venom", "dough", "magma", "ice", "light", "dark", "shadow", "buddha", "kitsune", "leopard", "phoenix", "gravity", "sound", "mammoth", "trex", "yeti", "gas", "portal", "electric", "thunder", "slice", "swing", "meteor", "spike", "claw", "fist", "kick", "tracer" }
+_L.PILLAR_KW = { "pillar", "column", "pole", "post", "tower", "spawn", "portal", "bridge", "dock", "stair", "ramp", "floor", "ground", "baseplate", "island", "platform", "walkway" }
 LowGfx.LiteActive = false
 LowGfx.LiteBusy = false
 LowGfx.liteToken = 0
 LowGfx.LiteQueue = {}
 LowGfx.LiteHead = 1
 LowGfx.LiteTail = 0
-LowGfx.LiteSaved = setmetatable({}, { __mode = "k" })
+function _L.newWeak() return setmetatable({}, { __mode = "k" }) end
+LowGfx.LiteSaved = _L.newWeak()
+LowGfx.LiteDetached = {}
 LowGfx.LiteWorldLinks = {}
 LowGfx.LiteHbLink = nil
+_L.fxCache = _L.newWeak()
+_L.charCache = _L.newWeak()
+_L.charPlrCache = _L.newWeak()
+_L.fxLocks = _L.newWeak()
 
-local function liteSetProp(obj, prop, val)
+function _L.clearCaches()
+    _L.fxCache = _L.newWeak()
+    _L.charCache = _L.newWeak()
+    _L.charPlrCache = _L.newWeak()
+end
+
+function _L.clearLocks()
+    for _, conns in pairs(_L.fxLocks) do
+        if type(conns) == "table" then
+            for i = 1, #conns do
+                local c = conns[i]
+                if c and c.Connected then pcall(c.Disconnect, c) end
+            end
+        end
+    end
+    _L.fxLocks = _L.newWeak()
+end
+
+function _L.hasKw(name, list)
+    if not name or name == "" then return false end
+    local lo = string.lower(name)
+    for i = 1, #list do
+        if string.find(lo, list[i], 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+function _L.isFx(inst)
+    local cached = _L.fxCache[inst]
+    if cached ~= nil then return cached end
+    local cur = inst
+    local result = false
+    local depth = 0
+    while cur and cur ~= workspace and cur ~= game and depth < 12 do
+        local c = _L.fxCache[cur]
+        if c ~= nil then
+            result = c
+            break
+        end
+        if _L.hasKw(cur.Name, _L.FX_KW) then
+            result = true
+            break
+        end
+        cur = cur.Parent
+        depth = depth + 1
+    end
+    _L.fxCache[inst] = result
+    return result
+end
+
+function _L.charInfo(inst)
+    local cached = _L.charCache[inst]
+    if cached ~= nil then
+        return cached, _L.charPlrCache[inst] == true
+    end
+    local cur = inst
+    local isC, isP = false, false
+    local depth = 0
+    while cur and cur ~= workspace and cur ~= game and depth < 10 do
+        local c = _L.charCache[cur]
+        if c ~= nil then
+            isC = c
+            isP = _L.charPlrCache[cur] == true
+            break
+        end
+        if cur:IsA("Model") then
+            if Players:GetPlayerFromCharacter(cur) then
+                isC, isP = true, true
+                break
+            end
+            if cur:FindFirstChildOfClass("Humanoid") then
+                isC, isP = true, false
+                break
+            end
+        end
+        cur = cur.Parent
+        depth = depth + 1
+    end
+    _L.charCache[inst] = isC
+    _L.charPlrCache[inst] = isP
+    return isC, isP
+end
+
+function _L.isGround(part)
+    local s = part.Size
+    local area = s.X * s.Z
+    if area >= 2000 then return true end
+    if not part.CanCollide then return false end
+    return area >= 400 and s.Y <= 48
+end
+
+function _L.isPillar(part)
+    if not part.CanCollide then return false end
+    local s = part.Size
+    local maxXZ = math.max(s.X, s.Z)
+    if s.Y >= 14 and maxXZ <= 24 and s.Y >= maxXZ * 1.75 then
+        return true
+    end
+    return _L.hasKw(part.Name, _L.PILLAR_KW)
+end
+
+function _L.isWater(part)
+    if part.Material == Enum.Material.Water then return true end
+    if _L.hasKw(part.Name, _L.WATER_KW) then return true end
+    local p = part.Parent
+    return p ~= nil and _L.hasKw(p.Name, _L.WATER_KW)
+end
+
+function _L.isLeaf(part)
+    if part.CanCollide then return false end
+    if _L.hasKw(part.Name, _L.LEAF_KW) then return true end
+    local p = part.Parent
+    return p ~= nil and _L.hasKw(p.Name, _L.LEAF_KW)
+end
+
+function _L.isMapDecor(part)
+    -- Chi an vat trang tri map nho co dinh; KHONG xoa dao/map o xa hay chieu
+    if not part.Anchored then return false end
+    if part.Size.Magnitude >= 45 then return false end
+    if _L.hasKw(part.Name, _L.DECOR_KW) then return true end
+    local p = part.Parent
+    if p and _L.hasKw(p.Name, _L.DECOR_KW) then return true end
+    return false
+end
+
+function _L.setProp(obj, prop, val)
     local old = obj[prop]
     if old == val then return end
     local s = LowGfx.LiteSaved[obj]
@@ -3285,139 +3433,356 @@ local function liteSetProp(obj, prop, val)
     obj[prop] = val
 end
 
-local function liteOptimize(obj)
+function _L.safeSet(obj, prop, val)
+    pcall(_L.setProp, obj, prop, val)
+end
+
+function _L.lockFx(obj)
+    if _L.fxLocks[obj] then return end
+    local busy = false
+    local function enforceColor()
+        if busy or not LowGfx.LiteActive or (State.liteLevel or 1) ~= 3 or not obj.Parent then return end
+        if obj.Color ~= _L.GRAY then
+            busy = true
+            obj.Color = _L.GRAY
+            busy = false
+        end
+    end
+    local function enforceMat()
+        if busy or not LowGfx.LiteActive or (State.liteLevel or 1) ~= 3 or not obj.Parent then return end
+        if obj.Material ~= _L.SMOOTH then
+            busy = true
+            obj.Material = _L.SMOOTH
+            busy = false
+        end
+    end
+    local function enforceRef()
+        if busy or not LowGfx.LiteActive or (State.liteLevel or 1) ~= 3 or not obj.Parent then return end
+        if obj.Reflectance ~= 0 then
+            busy = true
+            obj.Reflectance = 0
+            busy = false
+        end
+    end
+    local c1 = obj:GetPropertyChangedSignal("Color"):Connect(enforceColor)
+    local c2 = obj:GetPropertyChangedSignal("Material"):Connect(enforceMat)
+    local c3 = obj:GetPropertyChangedSignal("Reflectance"):Connect(enforceRef)
+    _L.fxLocks[obj] = { c1, c2, c3 }
+end
+
+function _L.optimize(obj)
     if not obj or not obj.Parent then return end
     local cls = obj.ClassName
     if CONFIG.SAFE_SKIP_CLASSES[cls] or isShaderObject(obj) then return end
+    local lvl = State.liteLevel or 1
     if cls == "Terrain" then
-        liteSetProp(obj, "WaterWaveSize", 0)
-        liteSetProp(obj, "WaterWaveSpeed", 0)
-        liteSetProp(obj, "WaterReflectance", 0)
-    elseif cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or obj:IsA("BasePart") then
-        liteSetProp(obj, "CastShadow", false)
-        liteSetProp(obj, "Reflectance", 0)
-        liteSetProp(obj, "Material", LITE_SMOOTH)
-        if cls == "MeshPart" then
-            liteSetProp(obj, "TextureID", LITE_EMPTY)
+        _L.setProp(obj, "WaterWaveSize", 0)
+        _L.setProp(obj, "WaterWaveSpeed", 0)
+        _L.setProp(obj, "WaterReflectance", 0)
+        return
+    end
+    if cls == "ParticleEmitter" then
+        if lvl == 1 then
+            -- Lite lv 1: giu nguyen chieu, chi giam map
+            return
+        elseif lvl == 2 then
+            -- Lite X2: giam nhe mat do hat, KHONG cham LightEmission/Brightness/Texture de khong nhay o den
+            if obj.Rate > 4 then _L.safeSet(obj, "Rate", 4) end
+            return
         end
-    elseif cls == "SpecialMesh" then
-        liteSetProp(obj, "TextureId", LITE_EMPTY)
-    elseif cls == "ParticleEmitter" then
-        liteSetProp(obj, "Enabled", false)
-        liteSetProp(obj, "Lifetime", LITE_ZERO_RANGE)
-    elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-        liteSetProp(obj, "Enabled", false)
-        liteSetProp(obj, "Brightness", 0)
-    elseif cls == "Clouds" then
-        if not State.graySky then liteSetProp(obj, "Enabled", false) end
-    elseif LITE_EFFECTS[cls] or obj:IsA("PostEffect") then
-        liteSetProp(obj, "Enabled", false)
-    elseif cls == "Atmosphere" then
+        _L.setProp(obj, "Enabled", false)
+        _L.safeSet(obj, "Rate", 0)
+        _L.safeSet(obj, "Lifetime", _L.ZERO_RANGE)
+        _L.safeSet(obj, "LightEmission", 0)
+        _L.safeSet(obj, "LightInfluence", 0)
+        _L.safeSet(obj, "Brightness", 0)
+        _L.safeSet(obj, "Color", _L.GRAY_SEQ)
+        return
+    end
+    if cls == "Trail" or cls == "Beam" then
+        if lvl >= 3 then
+            _L.setProp(obj, "Enabled", false)
+            _L.safeSet(obj, "LightEmission", 0)
+            _L.safeSet(obj, "LightInfluence", 0)
+            _L.safeSet(obj, "Brightness", 0)
+            _L.safeSet(obj, "Texture", _L.EMPTY)
+            _L.safeSet(obj, "Color", _L.GRAY_SEQ)
+        end
+        -- Lite lv 1 & X2: giu nguyen Trail & Beam (tranh mat chieu & o vuong den)
+        return
+    end
+    if cls == "Highlight" then
+        if lvl == 1 then return end
+        if lvl >= 3 then
+            _L.setProp(obj, "Enabled", false)
+        else
+            _L.safeSet(obj, "FillTransparency", math.max(obj.FillTransparency, 0.88))
+            _L.safeSet(obj, "OutlineTransparency", 1)
+        end
+        return
+    end
+    if cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+        if lvl == 1 then
+            if _L.isFx(obj) then return end
+            if obj.Brightness > 0.5 then _L.safeSet(obj, "Brightness", 0.5) end
+            return
+        end
+        _L.setProp(obj, "Enabled", false)
+        _L.setProp(obj, "Brightness", 0)
+        return
+    end
+    if cls == "Clouds" then
+        if not State.graySky then _L.setProp(obj, "Enabled", false) end
+        return
+    end
+    if cls == "Atmosphere" then
         if not State.graySky then
-            liteSetProp(obj, "Density", 0)
-            liteSetProp(obj, "Haze", 0)
-            liteSetProp(obj, "Glare", 0)
+            _L.setProp(obj, "Density", 0)
+            _L.setProp(obj, "Haze", 0)
+            _L.setProp(obj, "Glare", 0)
         end
-    elseif cls == "Decal" or cls == "Texture" then
-        if not isCharacterDesc(obj) then
-            liteSetProp(obj, "Transparency", 1)
+        return
+    end
+    local fxMap = (lvl >= 3 and _L.X4_EFFECTS) or (lvl == 2 and _L.X2_EFFECTS) or _L.EFFECTS
+    if fxMap[cls] or obj:IsA("PostEffect") then
+        _L.setProp(obj, "Enabled", false)
+        return
+    end
+    if cls == "SurfaceAppearance" then
+        local p = obj.Parent
+        if p and p:IsA("BasePart") then
+            local _, isPlr = _L.charInfo(p)
+            if lvl >= 4 then
+                if not isPlr then
+                    if LowGfx.LiteDetached[obj] == nil then LowGfx.LiteDetached[obj] = p end
+                    obj.Parent = nil
+                end
+                return
+            end
+            local isFx = _L.isFx(p)
+            if lvl == 1 and isFx then return end
+            if (isFx or not isPlr) and not _L.isWater(p) then
+                if LowGfx.LiteDetached[obj] == nil then LowGfx.LiteDetached[obj] = p end
+                obj.Parent = nil
+            end
+        end
+        return
+    end
+    if cls == "SpecialMesh" then
+        local _, isPlr = _L.charInfo(obj)
+        if lvl >= 4 then
+            if not isPlr then _L.setProp(obj, "TextureId", _L.EMPTY) end
+            return
+        end
+        local isFx = _L.isFx(obj)
+        if lvl == 1 and isFx then return end
+        if isFx or not isPlr then
+            _L.setProp(obj, "TextureId", _L.EMPTY)
+            if lvl == 3 then
+                _L.safeSet(obj, "VertexColor", _L.GRAY_VEC)
+            end
+        end
+        return
+    end
+    if cls == "Decal" or cls == "Texture" then
+        if lvl >= 4 then
+            local _, isPlr = _L.charInfo(obj)
+            if isPlr then return end
+            _L.setProp(obj, "Transparency", 1)
+            return
+        end
+        local isFx = _L.isFx(obj)
+        if lvl == 1 and isFx then return end
+        if not isFx and isCharacterDesc(obj) then return end
+        local p = obj.Parent
+        if p and p:IsA("BasePart") and _L.isWater(p) then return end
+        _L.setProp(obj, "Transparency", 1)
+        return
+    end
+    if cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or obj:IsA("BasePart") then
+        local isChar, isPlr = _L.charInfo(obj)
+        if lvl >= 4 then
+            if isPlr then return end
+            _L.setProp(obj, "CastShadow", false)
+            _L.setProp(obj, "Reflectance", 0)
+            _L.setProp(obj, "LocalTransparencyModifier", 1)
+            return
+        end
+        local origMat = obj.Material
+        local isWater = _L.isWater(obj)
+        local isGlowMat = (origMat == Enum.Material.Neon or origMat == Enum.Material.ForceField)
+        local isDynSkill = (not isChar and not isWater) and ((not obj.Anchored) or (isGlowMat and not obj.CanCollide))
+        local isFx = isDynSkill or _L.isFx(obj)
+        if isPlr and not isFx then return end
+        if lvl == 1 and isFx then
+            -- Lite lv 1: GIU NGUYEN 100% chieu thuc, chi giam map
+            return
+        end
+        _L.setProp(obj, "CastShadow", false)
+        _L.setProp(obj, "Reflectance", 0)
+        if not isWater and lvl ~= 2 then
+            _L.setProp(obj, "Material", _L.SMOOTH)
+            _L.safeSet(obj, "MaterialVariant", _L.EMPTY)
+            if cls == "UnionOperation" or obj:IsA("UnionOperation") then
+                _L.safeSet(obj, "UsePartColor", true)
+            end
+            if cls == "MeshPart" then
+                _L.setProp(obj, "TextureID", _L.EMPTY)
+            end
+        end
+        if lvl == 3 then
+            -- Lite X4: giu nguyen (da on)
+            if isFx then
+                _L.setProp(obj, "Color", _L.GRAY)
+                _L.setProp(obj, "Material", _L.SMOOTH)
+                _L.setProp(obj, "Reflectance", 0)
+                _L.setProp(obj, "CastShadow", false)
+                if obj.Transparency < 0.98 then
+                    _L.setProp(obj, "LocalTransparencyModifier", 0)
+                end
+                _L.lockFx(obj)
+            elseif not isChar and not isWater then
+                if _L.isGround(obj) or _L.isPillar(obj) then
+                    _L.setProp(obj, "Color", _L.GRAY)
+                else
+                    _L.setProp(obj, "LocalTransparencyModifier", 1)
+                end
+            end
+        elseif lvl == 2 then
+            -- Lite X2: be nguyen code ALL Game (treatAllGamePart) sang + giam map Fix Lag X3 (an la/decor nho, giu san/cot/dao o xa)
+            if LowGfx.treatAllGamePart then
+                pcall(LowGfx.treatAllGamePart, obj)
+            end
+            if isFx then
+                if obj.Transparency < 0.98 then
+                    _L.setProp(obj, "LocalTransparencyModifier", 0)
+                end
+            elseif not isChar and not isWater then
+                if _L.isLeaf(obj) or (not _L.isGround(obj) and not _L.isPillar(obj) and _L.isMapDecor(obj)) then
+                    _L.setProp(obj, "LocalTransparencyModifier", 1)
+                end
+            end
+        else
+            -- Lite lv 1: giam moi map (giong Scenery), giu nguyen chieu
+            if not isChar and not isWater and _L.isLeaf(obj) then
+                _L.setProp(obj, "LocalTransparencyModifier", 1)
+            end
         end
     end
 end
 
-LowGfx.liteOptimizeOne = liteOptimize
+LowGfx.liteOptimizeOne = _L.optimize
 LowGfx.restoreLiteSaved = function(instant)
+    _L.clearLocks()
+    _L.clearCaches()
+    local detached = LowGfx.LiteDetached
+    if detached then
+        for obj, origParent in pairs(detached) do
+            if obj and origParent and origParent.Parent ~= nil and obj.Parent == nil then
+                pcall(function() obj.Parent = origParent end)
+            end
+        end
+        LowGfx.LiteDetached = {}
+    end
     local saved = LowGfx.LiteSaved
-    if not saved then return end
+    if not saved then
+        LowGfx.LiteSaved = _L.newWeak()
+        return
+    end
     local t0 = os.clock()
     local n = 0
     for obj, props in pairs(saved) do
         if obj and obj.Parent then
             for prop, val in pairs(props) do
-                pcall(function() obj[prop] = val end)
+                if prop ~= "Parent" then
+                    pcall(function() obj[prop] = val end)
+                end
             end
         end
         n = n + 1
-        if not instant and n % 80 == 0 and os.clock() - t0 >= LITE_BUDGET then
+        if not instant and n % 64 == 0 and os.clock() - t0 >= _L.BUDGET then
             task.wait()
             t0 = os.clock()
         end
     end
-    LowGfx.LiteSaved = setmetatable({}, { __mode = "k" })
+    LowGfx.LiteSaved = _L.newWeak()
 end
 
-LowGfx.reapplyLiteEnv = function()
-    for _, root in ipairs({ Lighting, workspace:FindFirstChildOfClass("Terrain") }) do
-        if root then
-            for _, obj in ipairs(root:GetChildren()) do
-                if obj:IsA("Atmosphere") or obj:IsA("Clouds") then
-                    pcall(liteOptimize, obj)
-                end
-            end
+function _L.clearLinks()
+    for i = #LowGfx.LiteWorldLinks, 1, -1 do
+        local c = LowGfx.LiteWorldLinks[i]
+        if c and c.Connected then pcall(c.Disconnect, c) end
+        LowGfx.LiteWorldLinks[i] = nil
+    end
+    if LowGfx.LiteHbLink and LowGfx.LiteHbLink.Connected then
+        pcall(LowGfx.LiteHbLink.Disconnect, LowGfx.LiteHbLink)
+    end
+    LowGfx.LiteHbLink = nil
+end
+
+function _L.enqueue(obj)
+    if not obj or not LowGfx.LiteActive or not obj.Parent then return end
+    local lvl = State.liteLevel or 1
+    if lvl >= 3 then
+        local cls = obj.ClassName
+        -- O(1) immediate suppression only; heavy ancestor checks run inside budgeted Heartbeat queue
+        if _L.X4_EFFECTS[cls] then
+            pcall(_L.optimize, obj)
+            return
         end
     end
+    if (LowGfx.LiteTail - LowGfx.LiteHead) >= 12000 then return end
+    LowGfx.LiteTail = LowGfx.LiteTail + 1
+    LowGfx.LiteQueue[LowGfx.LiteTail] = obj
 end
 
-local function litePush(obj)
-    local t = LowGfx.LiteTail + 1
-    LowGfx.LiteTail = t
-    LowGfx.LiteQueue[t] = obj
-end
-
-local function liteClearLinks()
-    for i = 1, #LowGfx.LiteWorldLinks do
-        pcall(function() LowGfx.LiteWorldLinks[i]:Disconnect() end)
-    end
-    table.clear(LowGfx.LiteWorldLinks)
-    if LowGfx.LiteHbLink then
-        pcall(function() LowGfx.LiteHbLink:Disconnect() end)
-        LowGfx.LiteHbLink = nil
-    end
-end
-
-function LowGfx.setLiteQueue(on, instant, onDone)
+LowGfx.setLiteQueue = function(on, instant, onDone)
     if on then
-        if LowGfx.LiteActive then return end
-        LowGfx.liteToken = (LowGfx.liteToken or 0) + 1
-        LowGfx.LiteBusy = false
+        if LowGfx.LiteActive then
+            if onDone then pcall(onDone) end
+            return
+        end
         LowGfx.LiteActive = true
-        pcall(liteSetProp, Lighting, "GlobalShadows", false)
-        pcall(liteSetProp, Lighting, "EnvironmentDiffuseScale", 0)
-        pcall(liteSetProp, Lighting, "EnvironmentSpecularScale", 0)
-        for _, root in ipairs({ workspace, Lighting }) do
-            table.insert(LowGfx.LiteWorldLinks, root.DescendantAdded:Connect(function(obj)
-                if not LowGfx.LiteActive or not alive then return end
-                if LITE_EFFECTS[obj.ClassName] then
-                    pcall(liteOptimize, obj)
-                else
-                    litePush(obj)
-                end
-            end))
-            table.insert(LowGfx.LiteWorldLinks, root.DescendantRemoving:Connect(function(obj)
-                LowGfx.LiteSaved[obj] = nil
-            end))
+        LowGfx.liteToken = (LowGfx.liteToken or 0) + 1
+        local myLiteTok = LowGfx.liteToken
+        _L.clearLinks()
+        _L.clearLocks()
+        _L.clearCaches()
+        LowGfx.LiteQueue = {}
+        LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
+        if type(LowGfx.LiteSaved) ~= "table" or getmetatable(LowGfx.LiteSaved) == nil then
+            LowGfx.LiteSaved = _L.newWeak()
+        end
+        if type(LowGfx.LiteDetached) ~= "table" then
+            LowGfx.LiteDetached = {}
+        end
+        local roots = { workspace, Lighting }
+        for _, root in ipairs(roots) do
+            table.insert(LowGfx.LiteWorldLinks, root.DescendantAdded:Connect(_L.enqueue))
+        end
+        for _, root in ipairs(roots) do
             task.spawn(function()
-                if not LowGfx.LiteActive or not alive then return end
-                local stack, sN = { root }, 1
+                local stack = { root }
+                local top = 1
                 local t0 = os.clock()
                 local visited = 0
-                while sN > 0 do
-                    if not LowGfx.LiteActive or not alive then return end
-                    local cur = stack[sN]
-                    stack[sN] = nil
-                    sN = sN - 1
-                    if cur and cur.Parent then
-                        if cur ~= root then litePush(cur) end
-                        local okC, children = pcall(function() return cur:GetChildren() end)
-                        if okC and children then
-                            for ci = 1, #children do
-                                sN = sN + 1
-                                stack[sN] = children[ci]
-                            end
+                while top > 0 do
+                    if not alive or not LowGfx.LiteActive or myLiteTok ~= LowGfx.liteToken then return end
+                    local cur = stack[top]
+                    stack[top] = nil
+                    top = top - 1
+                    visited = visited + 1
+                    if cur ~= root and cur.Parent then
+                        pcall(_L.optimize, cur)
+                    end
+                    local ok, ch = pcall(cur.GetChildren, cur)
+                    if ok and ch then
+                        for i = 1, #ch do
+                            top = top + 1
+                            stack[top] = ch[i]
                         end
                     end
-                    visited = visited + 1
-                    if visited % 64 == 0 and os.clock() - t0 >= LITE_BUDGET then
+                    if visited % 32 == 0 and os.clock() - t0 >= _L.BUDGET then
                         task.wait()
                         t0 = os.clock()
                     end
@@ -3429,12 +3794,14 @@ function LowGfx.setLiteQueue(on, instant, onDone)
             local start = os.clock()
             local q = LowGfx.LiteQueue
             local h, t = LowGfx.LiteHead, LowGfx.LiteTail
+            local processed = 0
             repeat
                 local obj = q[h]
                 q[h] = nil
                 h = h + 1
-                if obj and obj.Parent then pcall(liteOptimize, obj) end
-            until h > t or os.clock() - start >= LITE_BUDGET
+                processed = processed + 1
+                if obj and obj.Parent then pcall(_L.optimize, obj) end
+            until h > t or processed >= _L.MAX_PER_FRAME or os.clock() - start >= _L.BUDGET
             if h > t then
                 LowGfx.LiteQueue = {}
                 LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
@@ -3451,11 +3818,27 @@ function LowGfx.setLiteQueue(on, instant, onDone)
         LowGfx.LiteBusy = true
         LowGfx.liteToken = (LowGfx.liteToken or 0) + 1
         local myLiteTok = LowGfx.liteToken
-        liteClearLinks()
+        _L.clearLinks()
+        _L.clearLocks()
+        _L.clearCaches()
         LowGfx.LiteQueue = {}
         LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
         local function doRestore()
             local start = os.clock()
+            if LowGfx.LiteDetached then
+                for obj, origParent in pairs(LowGfx.LiteDetached) do
+                    if not instant and myLiteTok ~= LowGfx.liteToken then
+                        LowGfx.LiteBusy = false
+                        return
+                    end
+                    if obj and origParent and origParent.Parent ~= nil and obj.Parent == nil then
+                        pcall(function() obj.Parent = origParent end)
+                    end
+                end
+                if myLiteTok == LowGfx.liteToken then
+                    LowGfx.LiteDetached = {}
+                end
+            end
             for obj, props in pairs(LowGfx.LiteSaved) do
                 if not instant and myLiteTok ~= LowGfx.liteToken then
                     LowGfx.LiteBusy = false
@@ -3463,16 +3846,18 @@ function LowGfx.setLiteQueue(on, instant, onDone)
                 end
                 if obj and obj.Parent then
                     for prop, val in pairs(props) do
-                        pcall(function() obj[prop] = val end)
+                        if prop ~= "Parent" then
+                            pcall(function() obj[prop] = val end)
+                        end
                     end
                 end
-                if not instant and os.clock() - start >= LITE_BUDGET then
+                if not instant and os.clock() - start >= _L.BUDGET then
                     task.wait()
                     start = os.clock()
                 end
             end
             if myLiteTok == LowGfx.liteToken then
-                LowGfx.LiteSaved = setmetatable({}, { __mode = "k" })
+                LowGfx.LiteSaved = _L.newWeak()
                 LowGfx.LiteBusy = false
             end
             if onDone then pcall(onDone) end
@@ -3480,66 +3865,62 @@ function LowGfx.setLiteQueue(on, instant, onDone)
         if instant then doRestore() else task.spawn(doRestore) end
     end
 end
+end
 
 LowGfx.modeSwitchToken = 0
 function LowGfx.switchMode(newMode)
-    if not State.enabled then return end
     if newMode == "Combat" then newMode = "Lite" end
     if newMode ~= "Lite" and newMode ~= "Scenery" and newMode ~= "Universal" then return end
-    if newMode == State.mode then return end
+    if not State.enabled then
+        State.enabled = true
+    end
     LowGfx.modeSwitchToken = (LowGfx.modeSwitchToken or 0) + 1
     local myTok = LowGfx.modeSwitchToken
-    local prevMode = State.mode
-    local wasActive = LowGfx.active and State.enabled
     State.mode = newMode
+    -- Buoc 1: EP TAT nut Giam DH va tra 100% map ve do hoa goc truoc khi doi che do
+    State.lowGfx = false
+    Clean.active = false
+    State.plasticSkills = false
     for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
-        State.modeSettings[m] = { lowGfx = State.lowGfx and true or false, graySky = State.graySky and true or false }
+        State.modeSettings[m] = { lowGfx = false, graySky = State.graySky and true or false }
     end
+    if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
+    if LowGfx.LiteActive and LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, false, true) end
+    if LowGfx.active then pcall(stopLow, true) end
+    if restoreAllMods then pcall(restoreAllMods, true) end
+    if LowGfx.restoreLiteSaved then pcall(LowGfx.restoreLiteSaved, true) end
+    if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
+    if LowGfx.restoreEnvModsNow then pcall(LowGfx.restoreEnvModsNow) end
+    if LowGfx.restoreOrigEnv then pcall(LowGfx.restoreOrigEnv) end
+    pcall(function()
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if inst:IsA("BasePart") and inst.LocalTransparencyModifier ~= 0 then
+                inst.LocalTransparencyModifier = 0
+            end
+        end
+    end)
+    LowGfx.active = false
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-    if newMode == "Lite" then
+    -- Buoc 2: Cho map on dinh roi moi tu dong BAT lai Giam DH cho che do moi
+    task.spawn(function()
+        task.wait(0.25)
+        if not alive or not State.enabled or myTok ~= LowGfx.modeSwitchToken or State.mode ~= newMode then return end
+        State.lowGfx = true
+        for _, m in ipairs({ "Combat", "Scenery", "Universal" }) do
+            State.modeSettings[m] = { lowGfx = true, graySky = State.graySky and true or false }
+        end
+        if newMode == "Lite" then
+            if LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, true) end
+        else
+            LowGfx.active = false
+            Done = setmetatable({}, { __mode = "k" })
+            Counted = setmetatable({}, { __mode = "k" })
+            LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 1.5)
+            startLow()
+        end
+        if saveSettings then pcall(saveSettings) end
         if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-        task.defer(function()
-            if not alive or myTok ~= LowGfx.modeSwitchToken then return end
-            Clean.active = false
-            State.plasticSkills = false
-            if wasActive then
-                stopLow(true, function()
-                    if alive and State.enabled and State.lowGfx and State.mode == "Lite" and myTok == LowGfx.modeSwitchToken then
-                        pcall(LowGfx.setLiteQueue, true)
-                    end
-                end)
-            elseif State.lowGfx then
-                pcall(LowGfx.setLiteQueue, true)
-            end
-        end)
-        return
-    elseif prevMode == "Lite" then
-        pcall(LowGfx.setLiteQueue, false, true, function()
-            if alive and State.lowGfx and State.enabled and State.mode ~= "Lite" then
-                Done = setmetatable({}, { __mode = "k" })
-                Counted = setmetatable({}, { __mode = "k" })
-                LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 2)
-                startLow()
-            end
-        end)
-        return
-    end
-    if wasActive then
-        task.defer(function()
-            if not alive or myTok ~= LowGfx.modeSwitchToken then return end
-            Clean.active = false
-            if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
-    if LowGfx.restoreLiteSaved then pcall(LowGfx.restoreLiteSaved, immediate) end
-            stopLow(true, function()
-                if alive and State.lowGfx and State.enabled and State.mode ~= "Lite" then
-                    Done = setmetatable({}, { __mode = "k" })
-                    Counted = setmetatable({}, { __mode = "k" })
-                    LowGfx.settleUntil = math.max(LowGfx.settleUntil or 0, os.clock() + 3)
-                    startLow()
-                end
-            end)
-        end)
-    end
+    end)
 end
 
 local function stepSweep(deadline, sweepBudget)
@@ -4100,6 +4481,7 @@ local function stopLow(immediate, onDone)
         if LowGfx.restoreLiteSaved then pcall(LowGfx.restoreLiteSaved, true) end
         pcall(LowGfx.restoreEnvModsNow)
         pcall(LowGfx.restoreOrigEnv)
+        if onDone then pcall(onDone) end
     else
         local pendingList, pN = {}, 0
         for obj, props in pairs(Mods) do
@@ -5032,7 +5414,7 @@ LowGfx.ramToastHideAt = 0
 
 function LowGfx.setHidden(v)
     State.uiHidden = v and true or false
-    if State.uiHidden then if LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end if LowGfx.renderThemeDrop then LowGfx.renderThemeDrop.Visible = false end end
+    if State.uiHidden then if LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end if LowGfx.renderThemeDrop then LowGfx.renderThemeDrop.Visible = false end if LowGfx.liteDropdown then LowGfx.liteDropdown.Visible = false end end
     main.Visible = not State.uiHidden
     if LowGfx.fpsHudWrap then LowGfx.fpsHudWrap.Visible = State.uiHidden end
     if LowGfx.fpsHud then LowGfx.fpsHud.Visible = State.uiHidden end
@@ -5427,6 +5809,7 @@ function LowGfx.toggleGfxDropdown()
     if not LowGfx.gfxDropdown then return end
     local nextState = not LowGfx.gfxDropdown.Visible
     if nextState then
+        if LowGfx.liteDropdown then LowGfx.liteDropdown.Visible = false end
         local yPos = math.clamp(176 - left.CanvasPosition.Y, 68, PANEL_H - 220)
         LowGfx.gfxDropdown.Position = UDim2.fromOffset(154, yPos)
     end
@@ -5724,7 +6107,7 @@ LowGfx.boostDescLbl = new("TextLabel", {
     BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 11,
     TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left,
     TextWrapped = true,
-    Text = "Gồm: Hệ thống, FFlag ĐH (fallback Lua), Trời xám, Full Bright, Xóa sương, Giảm ĐH & MAP/SKILL (trừ Xóa Map, 3D).",
+    Text = "Gồm: Hệ thống, FFlag ĐH (fallback Lua), Trời xám, Full Bright, Xóa sương, Giảm ĐH & MAP/SKILL (trừ 3D).",
 }, left)
 
 LowGfx.btnToggle = makeSwitch("Hệ thống", 0, 68, 142, 38, LowGfx.actToggle)
@@ -5741,16 +6124,21 @@ LowGfx.btnGraySky = makeSwitch("Trời xám", 0, 152, 142, 38, LowGfx.actGraySky
 LowGfx.btnSave = makeButton("Lưu cài đặt", 146, 152, 142, 38, saveSettings)
 LowGfx.btnSave.BackgroundColor3 = C.save
 LowGfx.btnAutoLoad = makeSwitch("Tự động bật (Auto Load)", 0, 194, 288, 38, LowGfx.actAutoLoad)
-LowGfx.btnModeLite = makeButton("Lite", 0, 236, 93, 36, function()
-    LowGfx.switchMode("Lite")
+LowGfx.btnModeLite = makeButton("Lite ▼", 0, 236, 142, 36, function()
+    if not LowGfx.liteDropdown then return end
+    local nextState = not LowGfx.liteDropdown.Visible
+    if nextState then
+        if LowGfx.gfxDropdown then LowGfx.gfxDropdown.Visible = false end
+        if LowGfx.renderThemeDrop then LowGfx.renderThemeDrop.Visible = false end
+        local yPos = math.clamp(left.Position.Y.Offset + LowGfx.btnModeLite.Position.Y.Offset + LowGfx.btnModeLite.Size.Y.Offset + 4 - left.CanvasPosition.Y, 68, PANEL_H - 144)
+        LowGfx.liteDropdown.Position = UDim2.fromOffset(8, yPos)
+    end
+    LowGfx.liteDropdown.Visible = nextState
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnModeScenery = makeButton("Scenery", 97, 236, 93, 36, function()
+LowGfx.btnModeScenery = makeButton("Scenery", 146, 236, 142, 36, function()
+    if LowGfx.liteDropdown then LowGfx.liteDropdown.Visible = false end
     LowGfx.switchMode("Scenery")
-    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
-end)
-LowGfx.btnModeUniversal = makeButton("ALL Game", 194, 236, 94, 36, function()
-    LowGfx.switchMode("Universal")
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 LowGfx.btnMode = LowGfx.btnModeLite
@@ -5825,18 +6213,19 @@ LowGfx.btnNoFog = makeSwitch("Xóa sương", 146, 384, 142, 36, function()
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 LowGfx.btnHideMap = makeSwitch("Xóa Map (Kể cả NPC)", 0, 424, 288, 34, LowGfx.actHideMap)
-LowGfx.btnNoSound = makeSwitch("Tắt âm FX", 0, 462, 142, 34, function()
+LowGfx.btnHideMap.Visible = false
+LowGfx.btnNoSound = makeSwitch("Tắt âm FX", 0, 424, 142, 34, function()
     if not State.enabled then return end
     setNoSound(not State.noSound)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnStopFarAnim = makeSwitch("Dừng Anim xa", 146, 462, 142, 34, function()
+LowGfx.btnStopFarAnim = makeSwitch("Dừng Anim xa", 146, 424, 142, 34, function()
     if not State.enabled then return end
     setStopFarAnim(not State.stopFarAnim)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
 
-LowGfx.btnHide = makeButton("Ẩn UI", 0, 504, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
+LowGfx.btnHide = makeButton("Ẩn UI", 0, 466, 288, 38, function() LowGfx.setHidden(not State.uiHidden) end)
 
 label(548, 20, "CHẾ ĐỘ FPS", C.dim)
 
@@ -5908,7 +6297,7 @@ LowGfx.btnRamNotify = makeSwitch("Thông báo RAM", 0, 824, 288, 34, function()
     if not State.ramNotify and LowGfx.ramAlertHud then LowGfx.ramAlertHud.Visible = false end
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end)
-LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 864, 288, 38, LowGfx.actReset)
+LowGfx.btnResetMain = makeButton("RESET cài đặt đã thay đổi", 0, 508, 288, 36, LowGfx.actReset)
 LowGfx.btnResetMain.BackgroundColor3 = C.reset
 
 local fit
@@ -5921,21 +6310,38 @@ function LowGfx.adjustUiScale(which, delta)
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
 end
 
-label(908, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
+label(870, 20, "KÍCH THƯỚC UI (50% - 200%)", C.dim)
 
 new("TextLabel", {
-    Position = UDim2.fromOffset(2, 932), Size = UDim2.fromOffset(116, 32),
+    Position = UDim2.fromOffset(2, 894), Size = UDim2.fromOffset(116, 32),
     BackgroundTransparency = 1, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, Text = "Size Bảng chính:",
 }, left)
-makeButton("-", 122, 932, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
+makeButton("-", 122, 894, 44, 32, function() LowGfx.adjustUiScale("main", -0.05) end)
 LowGfx.mainSizeLbl = new("TextLabel", {
-    Position = UDim2.fromOffset(170, 932), Size = UDim2.fromOffset(68, 32),
+    Position = UDim2.fromOffset(170, 894), Size = UDim2.fromOffset(68, 32),
     BackgroundColor3 = C.bar, BorderSizePixel = 0, Font = LowGfx.FONT, TextSize = 14,
     TextColor3 = C.text, Text = "110%",
 }, left)
 new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx.mainSizeLbl)
-makeButton("+", 242, 932, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
+makeButton("+", 242, 894, 46, 32, function() LowGfx.adjustUiScale("main", 0.05) end)
+
+new("TextLabel", {
+    Name = "FooterThanks",
+    Position = UDim2.fromOffset(0, 938),
+    Size = UDim2.fromOffset(288, 52),
+    BackgroundColor3 = Color3.fromRGB(22, 26, 38),
+    BorderSizePixel = 0,
+    Font = LowGfx.FONT,
+    TextSize = 12,
+    TextColor3 = Color3.fromRGB(225, 232, 248),
+    TextWrapped = true,
+    RichText = true,
+    TextXAlignment = Enum.TextXAlignment.Center,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    Text = "Mong rằng Script của mình có thể giúp bạn chơi game mượt hơn ✨🎮\n<b><font color=\"#fbbf24\">CẢM ƠN ĐÃ SÀI SCRIPT FIXLAG CỦA MÌNH 💖🙏</font></b>",
+}, left)
+
 
 
 LowGfx.renderThemeDrop = new("Frame", {
@@ -5975,6 +6381,86 @@ end
 LowGfx.optThemeBlack = mkThemeOpt("Đen (Tối)", "BLACK", 4)
 LowGfx.optThemeWhite = mkThemeOpt("Trắng (Sáng)", "WHITE", 36)
 
+LowGfx.liteOptionBtns = {}
+LowGfx.liteDropdown = new("Frame", {
+    Name = "LiteDropdown",
+    Position = UDim2.fromOffset(8, 344),
+    Size = UDim2.fromOffset(116, 136),
+    BackgroundColor3 = Color3.fromRGB(22, 26, 38),
+    BorderSizePixel = 0,
+    Active = true,
+    Visible = false,
+    ZIndex = 60,
+    ClipsDescendants = true,
+}, main)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx.liteDropdown)
+new("UIStroke", { Color = Color3.fromRGB(108, 126, 178), Thickness = 1.4 }, LowGfx.liteDropdown)
+new("TextButton", {
+    Name = "LiteTouchShield",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = "",
+    Active = true,
+    Modal = true,
+    AutoButtonColor = false,
+    ZIndex = 60,
+}, LowGfx.liteDropdown)
+do
+    local opts = {
+        { lvl = 1, label = "Lite", col = Color3.fromRGB(20, 184, 166) },
+        { lvl = 2, label = "Lite X2", col = Color3.fromRGB(59, 130, 246) },
+        { lvl = 3, label = "Lite X4", col = Color3.fromRGB(249, 115, 22) },
+        { lvl = 4, label = "Lite X6", col = Color3.fromRGB(168, 85, 247) },
+    }
+    for idx, item in ipairs(opts) do
+        local optBtn = new("TextButton", {
+            Name = "LiteOpt_" .. tostring(item.lvl),
+            Position = UDim2.fromOffset(6, 6 + (idx - 1) * 32),
+            Size = UDim2.new(1, -12, 0, 28),
+            BackgroundColor3 = C.btn,
+            BorderSizePixel = 0,
+            Font = LowGfx.FONT,
+            TextSize = 13,
+            TextColor3 = C.text,
+            AutoButtonColor = false,
+            Active = true,
+            Modal = true,
+            ZIndex = 62,
+            Text = item.label,
+        }, LowGfx.liteDropdown)
+        new("UICorner", { CornerRadius = UDim.new(0, 6) }, optBtn)
+        onClick(optBtn, nil, function()
+            State.liteLevel = item.lvl
+            LowGfx.liteDropdown.Visible = false
+            if item.lvl == 2 then
+                -- Lite X2 chay thang engine ALL Game (Universal)
+                LowGfx.switchMode("Universal")
+            elseif State.mode == "Lite" and State.enabled and State.lowGfx then
+                if LowGfx.LiteActive then
+                    LowGfx.setLiteQueue(false, true)
+                    LowGfx.setLiteQueue(true)
+                else
+                    LowGfx.switchMode("Lite")
+                end
+            else
+                LowGfx.switchMode("Lite")
+            end
+            if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+        end)
+        LowGfx.liteOptionBtns[item.lvl] = { btn = optBtn, col = item.col }
+    end
+end
+
+track(left:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+    if LowGfx.liteDropdown and LowGfx.liteDropdown.Visible and LowGfx.btnModeLite then
+        local yPos = math.clamp(left.Position.Y.Offset + LowGfx.btnModeLite.Position.Y.Offset + LowGfx.btnModeLite.Size.Y.Offset + 4 - left.CanvasPosition.Y, 68, PANEL_H - 144)
+        LowGfx.liteDropdown.Position = UDim2.fromOffset(10, yPos)
+    end
+    if LowGfx.gfxDropdown and LowGfx.gfxDropdown.Visible then
+        LowGfx.gfxDropdown.Visible = false
+        if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+    end
+end))
 LowGfx.gfxDropdown = new("Frame", {
     Name = "GfxDropdown",
     Position = UDim2.fromOffset(154, 108),
@@ -6336,9 +6822,8 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
     local capText
     if not HAS_FPSCAP then capText = col(LowGfx.YELLOW, "N/A")
-    elseif State.enabled and State.fpsMode == "DEFAULT" then capText = col(LowGfx.GREEN, "theo game")
-    elseif State.enabled then capText = col(LowGfx.GREEN, targetFps() .. " khóa")
-    else capText = col(LowGfx.GRAY, "nhả") end
+    elseif State.fpsMode == "DEFAULT" then capText = col(LowGfx.GREEN, "theo Roblox")
+    else capText = col(LowGfx.GREEN, tostring(targetFps()) .. " FPS (ép)") end
 
     local ramLine = ("RAM: %s / %d MB (%s)"):format(
         col(r >= th and LowGfx.RED or LowGfx.GREEN, ("%d"):format(r)), th, key)
@@ -6363,7 +6848,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         "Cảnh báo: " .. holdLine,
         ("Đã dọn (%s): %s MB | %s lần | %s"):format(
             key, col(LowGfx.GREEN, ("%.1f"):format(State.freed[key])), col(LowGfx.BLUE, State.counts[key]), State.lastClean[key] or "--:--:--"),
-        "Chế độ: " .. col(LowGfx.BLUE, (State.mode == "Universal" and "ALL Game" or State.mode)) .. " | Giảm ĐH: " .. (lowOn and col(LowGfx.GREEN, "ON") or col(LowGfx.RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(LowGfx.GREEN, "ON") or col(LowGfx.GRAY, "OFF")),
+        "Chế độ: " .. col(LowGfx.BLUE, (State.mode == "Universal" and "Lite X2" or State.mode)) .. " | Giảm ĐH: " .. (lowOn and col(LowGfx.GREEN, "ON") or col(LowGfx.RED, "OFF")) .. " | Bầu trời xám: " .. (State.graySky and col(LowGfx.GREEN, "ON") or col(LowGfx.GRAY, "OFF")),
         ("Chờ: %s | Ẩn: %s | Nhạt: %s | Part: %s"):format(
             col(State.pending > 0 and LowGfx.YELLOW or LowGfx.GREEN, State.pending),
             col(LowGfx.BLUE, State.stripped), col(LowGfx.BLUE, State.faint), col(LowGfx.BLUE, State.parts)),
@@ -6505,14 +6990,79 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         restoreBtn.Name = "RestoreAndRejoinBtn"
         restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
         restoreBtn.BorderSizePixel = 0
-        restoreBtn.Size = UDim2.new(1, 0, 0, 32)
+        restoreBtn.Size = UDim2.new(1, 0, 0, 34)
+        restoreBtn.TextWrapped = true
         restoreBtn.Font = Enum.Font.GothamBold
         restoreBtn.TextSize = 11
         restoreBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
-        restoreBtn.Text = "Khôi phục & Đổi server"
+        LowGfx.restoreMode = LowGfx.restoreMode or 1
+        local modeRow = Instance.new("Frame")
+        modeRow.Name = "RestoreModeRow"
+        modeRow.BackgroundTransparency = 1
+        modeRow.Size = UDim2.new(1, 0, 0, 28)
+        modeRow.LayoutOrder = 3
+        local mrLayout = Instance.new("UIListLayout")
+        mrLayout.FillDirection = Enum.FillDirection.Horizontal
+        mrLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+        mrLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+        mrLayout.Padding = UDim.new(0, 4)
+        mrLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        mrLayout.Parent = modeRow
+        modeRow.Parent = card
+
+        local rModeBtns = {}
+        local rModeDefs = {
+            { id = 1, short = "1. Chung",      btn = "Khôi phục & Đổi server" },
+            { id = 2, short = "2. Khôi phục",   btn = "Khôi phục Map" },
+            { id = 3, short = "3. Đổi Server",  btn = "Đổi Server" },
+        }
+        local function rModeLabel()
+            local m = LowGfx.restoreMode or 1
+            for _, d in ipairs(rModeDefs) do
+                if d.id == m then return d.btn end
+            end
+            return "Khôi phục & Đổi server"
+        end
+        local function rUpdateModeBtns()
+            local cur = LowGfx.restoreMode or 1
+            for id, b in pairs(rModeBtns) do
+                local active = (id == cur)
+                b.BackgroundColor3 = active and Color3.fromRGB(46, 118, 212) or Color3.fromRGB(28, 34, 48)
+                b.TextColor3 = active and Color3.fromRGB(248, 252, 255) or Color3.fromRGB(168, 182, 210)
+            end
+            if not rRunning then
+                restoreBtn.Text = rModeLabel()
+            end
+        end
+        for _, d in ipairs(rModeDefs) do
+            local mb = Instance.new("TextButton")
+            mb.Name = "RestoreMode_" .. tostring(d.id)
+            mb.Size = UDim2.new(1/3, -3, 1, 0)
+            mb.TextWrapped = false
+            mb.TextTruncate = Enum.TextTruncate.AtEnd
+            mb.BorderSizePixel = 0
+            mb.Font = Enum.Font.GothamBold
+            mb.TextSize = 10
+            mb.Text = d.short
+            mb.AutoButtonColor = true
+            mb.Active = true
+            mb.LayoutOrder = d.id
+            local mc = Instance.new("UICorner")
+            mc.CornerRadius = UDim.new(0, 6)
+            mc.Parent = mb
+            mb.Parent = modeRow
+            rModeBtns[d.id] = mb
+            mb.Activated:Connect(function()
+                if rRunning then return end
+                LowGfx.restoreMode = d.id
+                rUpdateModeBtns()
+            end)
+        end
+
+        restoreBtn.Text = rModeLabel()
         restoreBtn.AutoButtonColor = true
         restoreBtn.Active = true
-        restoreBtn.LayoutOrder = 3
+        restoreBtn.LayoutOrder = 4
         local rbCorner = Instance.new("UICorner")
         rbCorner.CornerRadius = UDim.new(0, 6)
         rbCorner.Parent = restoreBtn
@@ -6522,6 +7072,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         rbStroke.Transparency = 0.15
         rbStroke.Parent = restoreBtn
         restoreBtn.Parent = card
+        rUpdateModeBtns()
 
         local restoreStatus = Instance.new("TextLabel")
         restoreStatus.Name = "RestoreRejoinStatus"
@@ -6537,7 +7088,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         restoreStatus.TextWrapped = true
         restoreStatus.RichText = true
         restoreStatus.Text = "Sẵn sàng. Bấm nút để khôi phục đồ họa gốc & đổi server"
-        restoreStatus.LayoutOrder = 4
+        restoreStatus.LayoutOrder = 5
         local rsCorner = Instance.new("UICorner")
         rsCorner.CornerRadius = UDim.new(0, 6)
         rsCorner.Parent = restoreStatus
@@ -6930,7 +7481,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             while not done and tick() < deadline do
                 task.wait(0.05)
             end
-            return ok, list
+            return done and ok, list
         end
 
         local function rIngestPage(list)
@@ -7046,17 +7597,51 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end)
         end
 
+        local rHttpBlockedUntil = 0
+        local function rGetHeader(headers, name)
+            if type(headers) ~= "table" then return nil end
+            local target = string.lower(name)
+            for k, v in pairs(headers) do
+                if string.lower(tostring(k)) == target then
+                    return v
+                end
+            end
+            return nil
+        end
+
         local function rHttpGet(url)
-            local ok, body = pcall(function() return game:HttpGet(url) end)
-            if ok and type(body) == "string" and #body > 10 then
-                return body
+            local nowClock = os.clock()
+            if nowClock < rHttpBlockedUntil then
+                return nil
             end
             local reqFn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request)
             if reqFn then
-                local okR, res = pcall(reqFn, { Url = url, Method = "GET" })
-                if okR and type(res) == "table" and tonumber(res.StatusCode) == 200 and type(res.Body) == "string" and #res.Body > 10 then
-                    return res.Body
+                local okR, res = pcall(reqFn, {
+                    Url = url,
+                    Method = "GET",
+                    Headers = { ["Accept"] = "application/json" },
+                })
+                if okR and type(res) == "table" then
+                    local code = tonumber(res.StatusCode or res.Status)
+                    if code == 429 then
+                        local waitSec = tonumber(rGetHeader(res.Headers, "Retry-After")) or 60
+                        waitSec = math.clamp(waitSec, 15, 900)
+                        rHttpBlockedUntil = os.clock() + waitSec
+                        if not rRunning then
+                            rStatus(("HTTP 429: tạm chờ %ds"):format(waitSec), Color3.fromRGB(245, 186, 62))
+                        end
+                        return nil
+                    end
+                    local body = res.Body or res.body
+                    if code == 200 and type(body) == "string" and #body > 10 then
+                        return body
+                    end
+                    return nil
                 end
+            end
+            local ok, body = pcall(function() return game:HttpGet(url) end)
+            if ok and type(body) == "string" and #body > 10 then
+                return body
             end
             return nil
         end
@@ -7367,9 +7952,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
 
         local rFloodCount = 0
         local rDeniedCount = 0
+        local rDeniedMethods = {}
         local function rLoop(myRun)
             rMethodIdx = 1
             rAttemptInMethod = 0
+            rDeniedMethods = {}
             rPrechosenId = nil
             rFloodCount = 0
             rDeniedCount = 0
@@ -7506,20 +8093,37 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 end
                 rTarget = nil
                 rPrechosenId = nil
+                local methods = rGetMethods()
+                local curMethod = rCurrentMethodName()
+                rDeniedMethods[curMethod] = true
                 rDeniedCount = (rDeniedCount or 0) + 1
-                if rDeniedCount >= 3 then
+                local nextIdx = nil
+                for step = 1, #methods do
+                    local idx = ((rMethodIdx - 1 + step) % #methods) + 1
+                    if not rDeniedMethods[methods[idx]] then
+                        nextIdx = idx
+                        break
+                    end
+                end
+                if not nextIdx then
                     rRunning = false
                     rRun = rRun + 1
                     LowGfx.rejoinActive = false
-                    restoreBtn.Text = "Khôi phục & Đổi server"
+                    restoreBtn.Text = rModeLabel()
+                    if rUpdateModeBtns then rUpdateModeBtns() end
                     restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
                     rbStroke.Color = Color3.fromRGB(118, 178, 255)
                     rtStopBtn.Visible = false
                     pcall(function() rTs:TeleportCancel() end)
-                    rStatus("Unauthorized 3 lần liên tiếp: game có thể chặn teleport, đã dừng lại.", Color3.fromRGB(240, 96, 96), true, "Đã dừng (Error 773)")
+                    rStatus("Đã thử hết tất cả phương thức (" .. table.concat(methods, ", ") .. ") nhưng đều bị Unauthorized — đã dừng lại.", Color3.fromRGB(240, 96, 96), true, "Đã dừng (Error 773)")
                     pcall(function() rGs:ClearError() end)
                     return
                 end
+                rMethodIdx = nextIdx
+                rAttemptInMethod = 0
+                rStatus(("%s bị Unauthorized → chuyển sang %s..."):format(curMethod, methods[nextIdx]), Color3.fromRGB(245, 186, 62))
+                pcall(function() rGs:ClearError() end)
+                return
             elseif result == Enum.TeleportResult.GameFull then
                 rDeniedCount = 0
                 if rTarget then
@@ -7574,6 +8178,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         end)
 
         local function rShowReadyStatus(scanning)
+            if restoreBtn and not rRunning then restoreBtn.Text = rModeLabel() end
             if rRunning or not alive then return end
             local found = rCandidates(false)
             if #found == 0 then
@@ -7629,14 +8234,74 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             end
         end)
 
+        local function rForceRestoreGraphicsNow()
+            local _savedUiScale = State.uiScaleMain
+            LowGfx.boostToggleRequested = false
+            LowGfx.boostToggleToken = (LowGfx.boostToggleToken or 0) + 1
+            if LowGfx.applyBoostFFlags then pcall(LowGfx.applyBoostFFlags, false) end
+            if State.hideMap and LowGfx.setHideMap then pcall(LowGfx.setHideMap, false, true) end
+            if setNoSound then pcall(setNoSound, false) end
+            if setStopFarAnim then pcall(setStopFarAnim, false) end
+            if setGraySky then pcall(setGraySky, false) end
+            if setNoFog then pcall(setNoFog, false) end
+            if setFullBright then pcall(setFullBright, false) end
+            if LowGfx.clearPlasticLocks then pcall(LowGfx.clearPlasticLocks) end
+            if LowGfx.LiteActive and LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, false, true) end
+            pcall(stopLow, true)
+            if restoreAllMods then pcall(restoreAllMods, true) end
+            if LowGfx.restoreLiteSaved then pcall(LowGfx.restoreLiteSaved, true) end
+            if LowGfx.clearAllStuds then pcall(LowGfx.clearAllStuds) end
+            if LowGfx.restoreEnvModsNow then pcall(LowGfx.restoreEnvModsNow) end
+            if LowGfx.restoreOrigEnv then pcall(LowGfx.restoreOrigEnv) end
+            -- Huy moi yeu cau teleport ngam va quet tra lai 100% do trong suot map
+            LowGfx.rejoinActive = false
+            pcall(function() rTs:TeleportCancel() end)
+            pcall(function()
+                for _, inst in ipairs(workspace:GetDescendants()) do
+                    if inst:IsA("BasePart") then
+                        if inst.LocalTransparencyModifier ~= 0 then
+                            inst.LocalTransparencyModifier = 0
+                        end
+                    end
+                end
+            end)
+            if applyEnabled then pcall(applyEnabled, false) end
+            State.enabled = false
+            State.lowGfx = false
+            State.graySky = false
+            State.fullBright = false
+            State.noFog = false
+            State.noSound = false
+            State.stopFarAnim = false
+            State.hideMap = false
+            State.plasticSkills = false
+            State.gfxLevel = "AUTO"
+            if restoreRobloxGfxLevel then pcall(restoreRobloxGfxLevel) end
+            pcall(function()
+                local rs = settings().Rendering
+                rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
+                rs.QualityLevel = Enum.QualityLevel.Automatic
+                pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
+                pcall(function() rs.EnableFRM = true end)
+            end)
+            pcall(function()
+                UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
+            end)
+            if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
+            if fit then pcall(fit) end
+            if saveSettings then pcall(saveSettings) end
+            if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+        end
+
         local function toggleRestoreRejoin()
             rRun = rRun + 1
             rRunning = not rRunning
             if rRunning then
                 local myRun = rRun
-                LowGfx.rejoinActive = true
+                local mode = LowGfx.restoreMode or 1
+                LowGfx.rejoinActive = (mode ~= 2)
                 rTurn, rFails, rTokenFails, rLastError = 0, 0, 0, ""
-                restoreBtn.Text = "Dừng đổi server"
+                restoreBtn.Text = "Dừng"
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(148, 102, 28)
                 rbStroke.Color = Color3.fromRGB(245, 196, 72)
                 rtStopBtn.Visible = true
@@ -7644,51 +8309,105 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
 
                 task.spawn(function()
+                    if mode == 2 then
+                        local darkGreen = Color3.fromRGB(22, 163, 74)
+                        rCustomTitle = "Đang Khôi Phục."
+                        rShowToast("Đang Khôi Phục.", "Đang khôi phục đồ họa gốc...", Color3.fromRGB(92, 162, 248), 5.0)
+                        rStatus("Đang khôi phục đồ họa gốc...", Color3.fromRGB(92, 162, 248), "live", "Đang Khôi Phục.")
+                        rForceRestoreGraphicsNow()
+                        local tStart = tick()
+                        local waitDur = 2.0
+                        local dotStep = 0
+                        while rRun == myRun and alive do
+                            local left = waitDur - (tick() - tStart)
+                            if left <= 0 then break end
+                            dotStep = dotStep + 1
+                            local dots = string.rep(".", ((math.floor(dotStep / 3)) % 3) + 1)
+                            rCustomTitle = "Đang Khôi Phục" .. dots
+                            rStatus(
+                                ("<font color=\"#16a34a\">Khôi phục đồ họa gốc ✓</font>\nChờ map tải lại sạch... %.1fs"):format(left),
+                                Color3.fromRGB(92, 162, 248),
+                                "live",
+                                "Đang Khôi Phục" .. dots
+                            )
+                            task.wait(0.1)
+                        end
+                        if rRun ~= myRun or not alive then return end
+                        rCustomTitle = "Khôi Phục Hoàn Tất ✓"
+                        rStatus(
+                            "<font color=\"#16a34a\">Khôi phục đồ họa gốc ✓</font>\n<font color=\"#16a34a\">Map đã sẵn sàng ✓</font>",
+                            darkGreen,
+                            "live",
+                            '<font color="#16a34a">Khôi Phục Hoàn Tất ✓</font>'
+                        )
+                        rRunning = false
+                        LowGfx.rejoinActive = false
+                        restoreBtn.Text = rModeLabel()
+                        restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                        rbStroke.Color = darkGreen
+                        rtStopBtn.Visible = false
+                        task.spawn(function()
+                            task.wait(2.2)
+                            if rRun == myRun and not rRunning and alive then
+                                rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                                rCustomTitle = nil
+                                rShowReadyStatus()
+                            end
+                        end)
+                        return
+                    elseif mode == 3 then
+                        local darkGreen = Color3.fromRGB(22, 163, 74)
+                        rCustomTitle = "Đang Dịch Chuyển."
+                        rShowToast("Đang Dịch Chuyển.", "Đang kiếm server...", Color3.fromRGB(92, 162, 248), 8.0)
+                        rStatus("Đang kiếm server...", Color3.fromRGB(92, 162, 248), "live", "Đang Dịch Chuyển.")
+                        local dotStep = 0
+                        local targetCand = nil
+                        local searchStart = tick()
+                        while rRun == myRun and alive do
+                            local cands = rCandidates(false)
+                            if #cands > 0 then
+                                targetCand = cands[1]
+                                break
+                            end
+                            dotStep = dotStep + 1
+                            local dots = string.rep(".", ((math.floor(dotStep / 3)) % 3) + 1)
+                            rCustomTitle = "Đang Dịch Chuyển" .. dots
+                            rStatus("Đang kiếm server" .. dots, Color3.fromRGB(92, 162, 248), "live", "Đang Dịch Chuyển" .. dots)
+                            if (tick() - searchStart) >= 0.8 then
+                                pcall(rScan, false)
+                                pcall(rListWeb)
+                                searchStart = tick()
+                            end
+                            task.wait(0.25)
+                        end
+                        if rRun ~= myRun or not alive then return end
+                        local srvId = targetCand and tostring(targetCand.id or "?") or "?"
+                        local srvShort = (#srvId > 10) and (srvId:sub(1, 8) .. "…") or srvId
+                        local srvPing = targetCand and tonumber(targetCand.ping) or 0
+                        local srvPlr = targetCand and tonumber(targetCand.playing) or 0
+                        local srvMax = targetCand and tonumber(targetCand.maxPlayers) or 0
+                        local infoTxt = ("<font color=\"#16a34a\">Đang kiếm server ✓</font>\nĐích: Server %s | Ping: %d ms | Người chơi: %d/%d"):format(
+                            srvShort, math.floor(srvPing + 0.5), srvPlr, srvMax
+                        )
+                        rCustomTitle = "Đang Dịch Chuyển ✓"
+                        rStatus(infoTxt, darkGreen, "live", '<font color="#16a34a">Đang Dịch Chuyển ✓</font>')
+                        rbStroke.Color = darkGreen
+                        if State.autoLoad and not LowGfx.teleportQueued then pcall(queueAutoLoad, false) end
+                        task.wait(0.4)
+                        if rRun ~= myRun or not alive then return end
+                        rLoop(myRun)
+                        return
+                    end
+
                     rCustomTitle = "Đang thiết lập."
                     rShowToast("Đang thiết lập.", "Settings RESET...", Color3.fromRGB(92, 162, 248), 8.0)
                     rStatus("Settings RESET...", Color3.fromRGB(92, 162, 248), "live", "Đang thiết lập.")
-                    local _savedUiScale = State.uiScaleMain
-                    LowGfx.boostToggleRequested = false
-                    LowGfx.boostToggleToken = (LowGfx.boostToggleToken or 0) + 1
-                    if LowGfx.applyBoostFFlags then pcall(LowGfx.applyBoostFFlags, false) end
-                    if State.hideMap and LowGfx.setHideMap then pcall(LowGfx.setHideMap, false, true) end
-                    if setNoSound then pcall(setNoSound, false) end
-                    if setStopFarAnim then pcall(setStopFarAnim, false) end
-                    if setGraySky then pcall(setGraySky, false) end
-                    if setNoFog then pcall(setNoFog, false) end
-                    if setFullBright then pcall(setFullBright, false) end
-                    if LowGfx.LiteActive and LowGfx.setLiteQueue then pcall(LowGfx.setLiteQueue, false, true) end
-                    pcall(stopLow, true)
-                    if applyEnabled then pcall(applyEnabled, false) end
-                    State.enabled = false
-                    State.lowGfx = false
-                    State.graySky = false
-                    State.fullBright = false
-                    State.noFog = false
-                    State.noSound = false
-                    State.stopFarAnim = false
-                    State.hideMap = false
-                    State.plasticSkills = false
-                    State.gfxLevel = "AUTO"
-                    if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
-                    if fit then pcall(fit) end
-                    if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
+                    rForceRestoreGraphicsNow()
                     task.wait(0.25)
                     if rRun ~= myRun or not alive then return end
 
                     local restoreStart = tick()
                     local restoreDur = 3.5
-                    if restoreRobloxGfxLevel then pcall(restoreRobloxGfxLevel) end
-                    pcall(function()
-                        local rs = settings().Rendering
-                        rs.MeshPartDetailLevel = Enum.MeshPartDetailLevel.DistanceBased
-                        rs.QualityLevel = Enum.QualityLevel.Automatic
-                        pcall(function() rs.GraphicsMode = Enum.GraphicsMode.Automatic end)
-                        pcall(function() rs.EnableFRM = true end)
-                    end)
-                    pcall(function()
-                        UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.Automatic
-                    end)
                     local dotStep = 0
                     while rRun == myRun and alive do
                         local left = restoreDur - (tick() - restoreStart)
@@ -7699,20 +8418,6 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                         task.wait(0.1)
                     end
                     if rRun ~= myRun or not alive then return end
-
-                    State.enabled = false
-                    State.lowGfx = false
-                    State.graySky = false
-                    State.fullBright = false
-                    State.noFog = false
-                    State.noSound = false
-                    State.stopFarAnim = false
-                    State.hideMap = false
-                    State.plasticSkills = false
-                    State.gfxLevel = "AUTO"
-                    if tonumber(_savedUiScale) then State.uiScaleMain = _savedUiScale end
-                    if fit then pcall(fit) end
-                    if saveSettings then pcall(saveSettings) end
 
                     local prepStart = tick()
                     local prepDur = 2.0
@@ -7734,14 +8439,14 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 end)
             else
                 LowGfx.rejoinActive = false
-                restoreBtn.Text = "Khôi phục & Đổi server"
+                restoreBtn.Text = rModeLabel()
                 restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
                 rbStroke.Color = Color3.fromRGB(118, 178, 255)
                 rtStopBtn.Visible = false
                 if setRender3D then pcall(setRender3D, true) end
                 if LowGfx.setHidden then pcall(LowGfx.setHidden, false) end
                 local stopRun = rRun
-                rStatus("Đã dừng", Color3.fromRGB(120, 140, 170), true, "Khôi phục & Đổi server")
+                rStatus("Đã dừng", Color3.fromRGB(120, 140, 170), true, rModeLabel())
                 task.spawn(function()
                     task.wait(1.5)
                     if rRun == stopRun and not rRunning and alive then
@@ -7830,11 +8535,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         gl.LayoutOrder = 3
         gl.Text = table.concat({
             col(LowGfx.YELLOW, "GHI CHÚ CHẾ ĐỘ & HƯỚNG DẪN"),
-            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Lưu cấu hình riêng từng tài khoản (UserId), sửa tự load lại khi đổi game/server liên tục, thêm chế độ ALL Game (Universal) cho mọi game Roblox, tối ưu mặt nước/mây/đảo mới và mở rộng từ khóa hiệu ứng; giữ nguyên cơ chế Render 3D và nút bật/tắt hết.",
-            col("#14b8a6", "• Lite:") .. " Tối ưu nhẹ và cực nhanh (SmoothPlastic, bỏ texture, tắt particle/trail/beam/slash sáng), trả map gốc ngay lập tức khi tắt.",
-            col(LowGfx.BLUE, "• Scenery:") .. " Chế độ này giảm đồ họa toàn map, xóa hết hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
-            col(LowGfx.BLUE, "• ALL Game (Universal):") .. " Studs toàn bộ mọi thứ trong map (đảo, cây, biển tĩnh, hiệu ứng, chiêu thức, NPC & NPC mới xuất hiện), giữ nguyên 100% quần áo & phụ kiện mọi người chơi. Nút Nhựa toàn map chạy quét Studs toàn map nhanh & mượt.",
-            col(LowGfx.BLUE, "• Xóa Map:") .. " Ẩn toàn bộ map & vật thể không phải NPC/người chơi (giữ va chạm sàn để không rơi xuống vực). Tắt để khôi phục nguyên bản.",
+            col(LowGfx.GREEN, "- Chỉnh sửa (Mobile):") .. " Lưu cấu hình riêng từng tài khoản (UserId), tự load khi đổi server, tối ưu hàng đợi Lite chống đơ/tụt FPS, dropdown Lite bám nút khi kéo UI, giữ nguyên Render 3D và nút bật/tắt hết.",
+            col("#14b8a6", "• Lite lv 1:") .. " Giảm mỗi map giống Scenery (SmoothPlastic, gỡ texture, ẩn lá), giữ nguyên 100% chiêu thức.",
+            col("#3b82f6", "• Lite X2:") .. " Dùng nguyên engine ALL Game (Universal) đã được chuyển vào đây — studs mượt toàn map, nhựa hóa chiêu và NPC ổn định.",
+            col("#f97316", "• Lite X4:") .. " Gỡ texture, giữ sàn/cột đặc biệt/nước/nhân vật, ép toàn bộ chiêu về khối xám lì RGB(152,152,152) và khóa màu chống trả về gốc.",
+            col("#a855f7", "• Lite X6:") .. " Chỉ giữ nhân vật của mình và người chơi khác; ẩn toàn bộ map và NPC để tối đa FPS.",
+            col(LowGfx.BLUE, "• Scenery:") .. " Giảm đồ họa toàn map, xóa hiệu ứng chiêu thức, phù hợp cho FARM/TREO FARM.",
+            col(LowGfx.YELLOW, "• Khôi phục & Đổi Server (3 chế độ):") .. " 1. Chung (tắt hệ thống + khôi phục gốc + đổi server) | 2. Khôi phục riêng (đếm 2s tải map sạch) | 3. Đổi Server riêng (hiện tên server/ping/người chơi).",
             col(LowGfx.BLUE, "• RAM WARNING:") .. " Có thể chỉnh sửa số, chọn cấp L1/L2/L3; vượt ngưỡng cảnh báo hiện cảnh báo nổi bật và dọn RAM tự động.",
         }, "\n")
         gl.Parent = info.Parent
@@ -7858,7 +8565,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
     end
     setSwitch(LowGfx.btnToggle, State.enabled, "Hệ thống")
-    if LowGfx.btnHideMap then setSwitch(LowGfx.btnHideMap, State.hideMap, "Xóa Map (Kể cả NPC)") end
+    if LowGfx.btnHideMap then LowGfx.btnHideMap.Visible = false end
     if LowGfx.btnRamNotify then setSwitch(LowGfx.btnRamNotify, State.ramNotify, "Thông báo RAM") end
     setTxt(LowGfx.btnHide, State.uiHidden and "Hiện UI" or "Ẩn UI")
     setSwitch(LowGfx.btnRender, State.render3d, "Render 3D")
@@ -7874,10 +8581,23 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         setBg(ob, (State.gfxLevel == val) and C.sel or C.btn)
     end
     local mInactive = Color3.fromRGB(26, 33, 49)
-    if LowGfx.btnModeLite then setTxt(LowGfx.btnModeLite, "Lite") end
+    if LowGfx.btnModeLite then
+        local lvl = State.liteLevel or 1
+        local liteArrow = (LowGfx.liteDropdown and LowGfx.liteDropdown.Visible) and " ▲" or " ▼"
+        local liteActive = (State.mode == "Lite" or State.mode == "Universal")
+        local showLvl = (State.mode == "Universal") and 2 or lvl
+        local liteLabel = ((showLvl == 2 and "Lite X2") or (showLvl == 3 and "Lite X4") or (showLvl == 4 and "Lite X6") or "Lite") .. liteArrow
+        local liteColor = (showLvl == 2 and Color3.fromRGB(59, 130, 246)) or (showLvl == 3 and Color3.fromRGB(249, 115, 22)) or (showLvl == 4 and Color3.fromRGB(168, 85, 247)) or Color3.fromRGB(20, 184, 166)
+        setTxt(LowGfx.btnModeLite, liteLabel)
+        setBg(LowGfx.btnModeLite, liteActive and liteColor or mInactive)
+        if LowGfx.liteOptionBtns then
+            for k, entry in pairs(LowGfx.liteOptionBtns) do
+                setBg(entry.btn, (State.mode == "Lite" and lvl == k) and entry.col or C.btn)
+            end
+        end
+    end
     setTxt(LowGfx.btnModeScenery, "Scenery")
     setTxt(LowGfx.btnModeUniversal, "ALL Game")
-    if LowGfx.btnModeLite then setBg(LowGfx.btnModeLite, (State.mode == "Lite") and Color3.fromRGB(20, 184, 166) or mInactive) end
     setBg(LowGfx.btnModeScenery, (State.mode == "Scenery") and Color3.fromRGB(40, 158, 102) or mInactive)
     setBg(LowGfx.btnModeUniversal, (State.mode == "Universal") and Color3.fromRGB(118, 86, 224) or mInactive)
     setTxt(LowGfx.btnScanMode, ModeScan.scanning and ("Đang quét (%ds)"):format(math.max(0, math.ceil(ModeScan.duration - ModeScan.elapsed))) or "Quét chế độ (15s)")
@@ -7944,7 +8664,7 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         local allOn = State.enabled and State.lowGfx and State.graySky and State.plasticSkills and State.fullBright and State.noFog
         setTxt(LowGfx.btnBoostToggleAll, allOn and "Tắt hết: Fix Lag + FFlag (BẬT)" or "Bật hết: Fix Lag + FFlag (TẮT)")
         if LowGfx.boostDescLbl then
-            local baseDesc = "Gồm: Hệ thống, FFlag ĐH (fallback Lua), Trời xám, Full Bright, Xóa sương, Giảm ĐH & MAP/SKILL (trừ Xóa Map, 3D)."
+            local baseDesc = "Gồm: Hệ thống, FFlag ĐH (fallback Lua), Trời xám, Full Bright, Xóa sương, Giảm ĐH & MAP/SKILL (trừ 3D)."
             local st = (LowGfx.fflagStatusText and LowGfx.fflagStatusText ~= "") and (LowGfx.fflagStatusText .. " • " .. baseDesc) or baseDesc
             setTxt(LowGfx.boostDescLbl, st)
         end
@@ -8004,16 +8724,23 @@ function LowGfx.startMainLoop()
                 LowGfx.lastExtRam = extRam
             end
 
-            if State.enabled and State.fpsMode ~= "DEFAULT" and nowT - lastCap >= 10 then
-                if type(getfpscap) == "function" then
+            if State.fpsMode ~= "DEFAULT" then
+                local capInt = (type(getfpscap) == "function") and 1.5 or 4.0
+                if nowT - lastCap >= capInt then
                     local tgt = targetFps()
-                    local okC, curC = pcall(getfpscap)
-                    local numC = tonumber(curC)
-                    if okC and numC and numC > 0 and tgt and math.abs(numC - tgt) >= 1 then
-                        applyFps()
+                    if tgt and tgt > 0 then
+                        if type(getfpscap) == "function" then
+                            local okC, curC = pcall(getfpscap)
+                            local numC = tonumber(curC)
+                            if (not okC) or numC == nil or numC <= 0 or math.abs(numC - tgt) >= 1 then
+                                applyFps(true, true)
+                            end
+                        else
+                            applyFps(true, true)
+                        end
                     end
+                    lastCap = nowT
                 end
-                lastCap = nowT
             end
 
             if State.enabled and State.lowGfx and LowGfx.active and nowT - lastEnforce >= math.max(CONFIG.LOW.ENFORCE_SECONDS or 30, 60) then
