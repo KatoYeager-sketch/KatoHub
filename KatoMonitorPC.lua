@@ -1193,7 +1193,7 @@ local function muteLightingChild(e)
         setProp(e, "Enabled", false)
         if not LowGfx.postLocks[e] then
             LowGfx.postLocks[e] = true
-            track(e:GetPropertyChangedSignal("Enabled"):Connect(function()
+            boostTrack("postfx", e:GetPropertyChangedSignal("Enabled"):Connect(function()
                 if alive and LowGfx.active and e.Enabled and not e:IsA("ColorCorrectionEffect") then
                     setProp(e, "Enabled", false)
                 end
@@ -1795,6 +1795,34 @@ local function muteFogObj(obj)
     end
 end
 
+function LowGfx.walkDescendants(root, budget, shouldStop, fn)
+    if not root then return end
+    local stack, sN = { root }, 1
+    local t0 = os.clock()
+    local n = 0
+    while sN > 0 do
+        if shouldStop and shouldStop() then return end
+        local cur = stack[sN]
+        stack[sN] = nil
+        sN = sN - 1
+        if cur ~= root then
+            fn(cur)
+        end
+        local okC, children = pcall(function() return cur:GetChildren() end)
+        if okC and children then
+            for ci = 1, #children do
+                sN = sN + 1
+                stack[sN] = children[ci]
+            end
+        end
+        n = n + 1
+        if budget and n % 48 == 0 and (os.clock() - t0) >= budget then
+            task.wait()
+            t0 = os.clock()
+        end
+    end
+end
+
 local function setNoFog(on)
     State.noFog = on and true or false
     boostClearConns("fog")
@@ -1824,17 +1852,17 @@ local function setNoFog(on)
                 end))
             end
         end
-        for _, c in ipairs(Lighting:GetDescendants()) do pcall(muteFogObj, c) end
+        task.spawn(function() LowGfx.walkDescendants(Lighting, 0.0020, function() return not alive or not State.noFog end, function(o) pcall(muteFogObj, o) end) end)
         local terrain = workspace:FindFirstChildOfClass("Terrain")
         if terrain then
-            for _, c in ipairs(terrain:GetDescendants()) do pcall(muteFogObj, c) end
+            task.spawn(function() LowGfx.walkDescendants(terrain, 0.0020, function() return not alive or not State.noFog end, function(o) pcall(muteFogObj, o) end) end)
             boostTrack("fog", terrain.DescendantAdded:Connect(function(c)
                 if alive and State.noFog then pcall(muteFogObj, c) end
             end))
         end
         local cam = workspace.CurrentCamera
         if cam then
-            for _, c in ipairs(cam:GetDescendants()) do pcall(muteFogObj, c) end
+            task.spawn(function() LowGfx.walkDescendants(cam, 0.0020, function() return not alive or not State.noFog end, function(o) pcall(muteFogObj, o) end) end)
             boostTrack("fog", cam.DescendantAdded:Connect(function(c)
                 if alive and State.noFog then pcall(muteFogObj, c) end
             end))
@@ -1883,7 +1911,7 @@ local function mutePostFxLow(obj)
     if not Boost.locks[obj] then
         Boost.locks[obj] = true
         local guard = false
-        track(obj:GetPropertyChangedSignal("Enabled"):Connect(function()
+        boostTrack("postfx", obj:GetPropertyChangedSignal("Enabled"):Connect(function()
             if not alive or not LowGfx.active or guard or not obj.Enabled or isHakiEffect(obj) then return end
             guard = true
             pcall(function() obj.Enabled = false end)
@@ -1931,17 +1959,22 @@ local function applyLowBoostEnv()
     pcall(function() Lighting.EnvironmentSpecularScale = 0 end)
 
     boostClearConns("postfx")
-    for _, c in ipairs(Lighting:GetDescendants()) do
-        if FAST_POSTFX_CLS[c.ClassName] then mutePostFxLow(c) end
-    end
+    LowGfx.postLocks = setmetatable({}, { __mode = "k" })
+    task.spawn(function()
+        LowGfx.walkDescendants(Lighting, 0.0020, function() return not alive or not LowGfx.active end, function(o)
+            if FAST_POSTFX_CLS[o.ClassName] then mutePostFxLow(o) end
+        end)
+    end)
     boostTrack("postfx", Lighting.DescendantAdded:Connect(function(c)
         if alive and LowGfx.active and FAST_POSTFX_CLS[c.ClassName] then mutePostFxLow(c) end
     end))
     local cam = workspace.CurrentCamera
     if cam then
-        for _, c in ipairs(cam:GetDescendants()) do
-            if FAST_POSTFX_CLS[c.ClassName] then mutePostFxLow(c) end
-        end
+        task.spawn(function()
+            LowGfx.walkDescendants(cam, 0.0020, function() return not alive or not LowGfx.active end, function(o)
+                if FAST_POSTFX_CLS[o.ClassName] then mutePostFxLow(o) end
+            end)
+        end)
         boostTrack("postfx", cam.DescendantAdded:Connect(function(c)
             if alive and LowGfx.active and FAST_POSTFX_CLS[c.ClassName] then mutePostFxLow(c) end
         end))
@@ -2938,9 +2971,24 @@ end
 
 LowGfx.StudsSaved = {}
 LowGfx.StudsList = {}
+LowGfx.StudsIndex = {}
 LowGfx.studsCursor = 0
 LowGfx.studsToken = 0
 LowGfx.studsRestoring = false
+function LowGfx.untrackStuds(obj)
+    local idx = LowGfx.StudsIndex[obj]
+    if not idx then return end
+    local list = LowGfx.StudsList
+    local n = #list
+    local last = list[n]
+    list[n] = nil
+    if idx < n and last then
+        list[idx] = last
+        LowGfx.StudsIndex[last] = idx
+    end
+    LowGfx.StudsIndex[obj] = nil
+    LowGfx.StudsSaved[obj] = nil
+end
 
 do
 local STUD = Enum.SurfaceType.Studs
@@ -2968,9 +3016,7 @@ local function sweepStuds()
         local obj = list[i]
         if obj.Parent == nil then
             pcall(restoreStuds, obj, saved[obj])
-            saved[obj] = nil
-            list[i] = list[n]
-            list[n] = nil
+            LowGfx.untrackStuds(obj)
             LowGfx.studsCursor = i - 1
         else
             LowGfx.studsCursor = i
@@ -2993,7 +3039,9 @@ local function forceStuds(inst)
             FrontSurface = front, BackSurface = back,
             LeftSurface = left, RightSurface = right,
         }
-        table.insert(LowGfx.StudsList, inst)
+        local nIdx = #LowGfx.StudsList + 1
+        LowGfx.StudsList[nIdx] = inst
+        LowGfx.StudsIndex[inst] = nIdx
     end
     if top ~= STUD then inst.TopSurface = STUD end
     if bottom ~= STUD then inst.BottomSurface = STUD end
@@ -3014,6 +3062,7 @@ function LowGfx.clearAllStuds()
         while #list > 0 do
             if myTok ~= LowGfx.studsToken then return end
             local obj = table.remove(list)
+            LowGfx.StudsIndex[obj] = nil
             local rec = saved[obj]
             saved[obj] = nil
             if rec then pcall(restoreStuds, obj, rec) end
@@ -3994,12 +4043,11 @@ local function startLow()
         end
         local cam = workspace.CurrentCamera
         if cam then
-            for _, inst in ipairs(cam:GetDescendants()) do
-                if not alive or not LowGfx.active or tok ~= LowGfx.runToken then return end
+            LowGfx.walkDescendants(cam, 0.0020, function() return not alive or not LowGfx.active or tok ~= LowGfx.runToken end, function(inst)
                 if not CONFIG.SAFE_SKIP_CLASSES[inst.ClassName] then
                     pcall(reduce, inst)
                 end
-            end
+            end)
         end
         if not LowGfx.cacheReady then
             LowGfx.cachedTargets = setmetatable({}, { __mode = "v" })
@@ -4260,7 +4308,7 @@ local function destroy()
     if not alive then return end
     LowGfx.rejoinActive = false
     if LowGfx.plasticToken then LowGfx.plasticToken = LowGfx.plasticToken + 1 end
-    if State.hideMap then pcall(LowGfx.setHideMap, false) end
+    if State.hideMap then pcall(LowGfx.setHideMap, false, true) end
     pcall(setNoSound, false)
     pcall(setStopFarAnim, false)
     pcall(setNoFog, false)
@@ -4381,22 +4429,12 @@ local function setNoSound(on)
             local budget = 0.0020
             for _, root in ipairs(roots) do
                 if not alive or not State.enabled or not State.noSound or LowGfx.soundToken ~= tok then return end
-                local ok, list = pcall(function() return root:GetDescendants() end)
-                if ok and list then
-                    local t0 = os.clock()
-                    for i = 1, #list do
-                        if not alive or not State.enabled or not State.noSound or LowGfx.soundToken ~= tok then return end
-                        local inst = list[i]
-                        local cls = inst.ClassName
-                        if cls == "Sound" or cls == "ReverbSoundEffect" or cls == "EqualizerSoundEffect" or cls == "CompressorSoundEffect" or cls == "DistortionSoundEffect" or cls == "EchoSoundEffect" or cls == "FlangeSoundEffect" or cls == "PitchShiftSoundEffect" or cls == "TremoloSoundEffect" or cls == "ChorusSoundEffect" then
-                            muteOneSound(inst)
-                        end
-                        if i % 32 == 0 and (os.clock() - t0) >= budget then
-                            task.wait()
-                            t0 = os.clock()
-                        end
+                LowGfx.walkDescendants(root, budget, function() return not alive or not State.enabled or not State.noSound or LowGfx.soundToken ~= tok end, function(inst)
+                    local cls = inst.ClassName
+                    if cls == "Sound" or cls == "ReverbSoundEffect" or cls == "EqualizerSoundEffect" or cls == "CompressorSoundEffect" or cls == "DistortionSoundEffect" or cls == "EchoSoundEffect" or cls == "FlangeSoundEffect" or cls == "PitchShiftSoundEffect" or cls == "TremoloSoundEffect" or cls == "ChorusSoundEffect" then
+                        muteOneSound(inst)
                     end
-                end
+                end)
             end
         end)
     else
@@ -4485,6 +4523,12 @@ local function setStopFarAnim(on)
     end
 end
 
+track(workspace.DescendantRemoving:Connect(function(inst)
+    if LowGfx.untrackStuds and LowGfx.StudsIndex and LowGfx.StudsIndex[inst] then
+        LowGfx.untrackStuds(inst)
+    end
+end))
+
 track(workspace.DescendantAdded:Connect(function(inst)
     if State.enabled and State.noSound then
         muteOneSound(inst)
@@ -4496,13 +4540,15 @@ track(workspace.DescendantAdded:Connect(function(inst)
         onAdded(inst)
         if State.mode == "Scenery" then
             local cls = inst.ClassName
-            if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" or cls == "Model" or inst:IsA("BasePart") then
+            if cls == "ParticleEmitter" or cls == "Beam" or cls == "Trail" or cls == "Highlight" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" then
                 suppressSceneryDelayedFx(inst)
                 task.delay(0.35, function()
                     if alive and LowGfx.active and State.mode == "Scenery" and inst.Parent then
                         suppressSceneryDelayedFx(inst)
                     end
                 end)
+            elseif cls == "Model" or inst:IsA("BasePart") then
+                suppressSceneryDelayedFx(inst)
             end
         end
     end
@@ -4511,24 +4557,39 @@ end))
 local function sweepCharPlastic(ch)
     if not alive or not LowGfx.active or not ch or not ch.Parent then return end
     cachedChar = ch
-    for _, d in ipairs(ch:GetDescendants()) do
-        if not CONFIG.SAFE_SKIP_CLASSES[d.ClassName] and not isSelfBodyPart(d) and not d:FindFirstAncestorOfClass("Accessory") then
-            Done[d] = nil
-            Counted[d] = nil
-            if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 4000 then
-                LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
-                LowGfx.fastQueue[LowGfx.fastTail] = d
+    task.spawn(function()
+        local stack, sN = { ch }, 1
+        local n = 0
+        while sN > 0 do
+            if not alive or not LowGfx.active or not ch.Parent then return end
+            local cur = stack[sN]
+            stack[sN] = nil
+            sN = sN - 1
+            if cur ~= ch and cur.Parent and not CONFIG.SAFE_SKIP_CLASSES[cur.ClassName] and not isSelfBodyPart(cur) and not cur:FindFirstAncestorOfClass("Accessory") then
+                Done[cur] = nil
+                Counted[cur] = nil
+                if (LowGfx.fastTail or 0) - (LowGfx.fastHead or 1) < 4000 then
+                    LowGfx.fastTail = (LowGfx.fastTail or 0) + 1
+                    LowGfx.fastQueue[LowGfx.fastTail] = cur
+                end
             end
+            local okC, children = pcall(function() return cur:GetChildren() end)
+            if okC and children then
+                for i = 1, #children do
+                    sN = sN + 1
+                    stack[sN] = children[i]
+                end
+            end
+            n = n + 1
+            if n % 40 == 0 then task.wait() end
         end
-    end
+    end)
 end
 
 track(LocalPlayer.CharacterAdded:Connect(function(newChar)
     cachedChar = newChar
     if LowGfx.active then
-        sweepCharPlastic(newChar)
-        task.delay(0.5, function() sweepCharPlastic(newChar) end)
-        task.delay(1.5, function() sweepCharPlastic(newChar) end)
+        task.delay(0.2, function() sweepCharPlastic(newChar) end)
     end
 end))
 
@@ -5756,10 +5817,7 @@ LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 278, 288, 36, fu
     if LowGfx.refreshUI then pcall(LowGfx.refreshUI) end
     if State.plasticSkills and State.enabled then
         task.spawn(function()
-            local list = workspace:GetDescendants()
-            for i = 1, #list do
-                if not alive or not State.enabled or not State.plasticSkills or myPlasticToken ~= LowGfx.plasticToken then return end
-                local inst = list[i]
+            LowGfx.walkDescendants(workspace, 0.0020, function() return not alive or not State.enabled or not State.plasticSkills or myPlasticToken ~= LowGfx.plasticToken end, function(inst)
                 if inst:IsA("BasePart") and inst.Transparency < 0.95 and not isSelfBodyPart(inst) then
                     local mat = inst.Material
                     if State.mode == "Universal" or State.mode == "Combat" then
@@ -5788,8 +5846,7 @@ LowGfx.btnPlasticize = makeSwitch("Thay đổi MAP + SKILL", 0, 278, 288, 36, fu
                     setProp(inst, "Rate", math.min(math.max(inst.Rate * 0.15, math.min(inst.Rate, 1)), 4))
                     if inst.Brightness > 0.22 then setProp(inst, "Brightness", 0.22) end
                 end
-                if i % 350 == 0 then task.wait() end
-            end
+            end)
         end)
         if LowGfx.active and State.enabled then
             Done = setmetatable({}, { __mode = "k" })
@@ -7441,6 +7498,13 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                     task.wait(0.2)
                 end
                 local showedLiveFail = false
+                if not done and rRun == myRun and alive then
+                    rTurn = (rTurn or 0) + 1
+                    rFastFail = true
+                    rLastError = "Hết thời gian chọn server (" .. tostring(rChooseTimeout) .. "s), thử lại..."
+                    rStatus(rLastError, Color3.fromRGB(240, 170, 72), "live", "Đang thử lại...")
+                    task.wait(2.5)
+                end
                 if done then
                     begin = tick()
                     local failAt = nil
@@ -7552,6 +7616,11 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 if rDeniedCount >= 3 then
                     rRunning = false
                     rRun = rRun + 1
+                    LowGfx.rejoinActive = false
+                    restoreBtn.Text = "Khôi phục & Đổi server"
+                    restoreBtn.BackgroundColor3 = Color3.fromRGB(46, 78, 128)
+                    rbStroke.Color = Color3.fromRGB(118, 178, 255)
+                    rtStopBtn.Visible = false
                     pcall(function() rTs:TeleportCancel() end)
                     rStatus("Unauthorized 3 lần liên tiếp: game có thể chặn teleport, đã dừng lại.", Color3.fromRGB(240, 96, 96), true, "Đã dừng (Error 773)")
                     pcall(function() rGs:ClearError() end)
