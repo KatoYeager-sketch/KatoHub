@@ -1172,15 +1172,29 @@ end
 LowGfx.postLocks = LowGfx.postLocks or setmetatable({}, { __mode = "k" })
 
 local function isHakiEffect(e)
+    if not e then return false end
     local n = string.lower(e.Name or "")
-    return n:find("ken", 1, true) ~= nil
+    if n:find("ken", 1, true) ~= nil
         or n:find("haki", 1, true) ~= nil
         or n:find("instinct", 1, true) ~= nil
         or n:find("observation", 1, true) ~= nil
         or n:find("quansat", 1, true) ~= nil
         or n:find("sight", 1, true) ~= nil
         or n:find("vision", 1, true) ~= nil
-        or n:find("dodge", 1, true) ~= nil
+        or n:find("dodge", 1, true) ~= nil then
+        return true
+    end
+    if e.ClassName == "ColorCorrectionEffect" and (e.Parent == Lighting or e.Parent == workspace.CurrentCamera) then
+        local blocked = { "skill", "fruit", "portal", "room", "control", "shadow", "venom", "gas", "poison", "acid", "gravity", "dragon", "kitsune", "dough", "spirit", "blizzard", "ice", "flash", "blind", "domain", "dark", "quake", "magma", "light" }
+        for i = 1, #blocked do
+            if n:find(blocked[i], 1, true) then return false end
+        end
+        local okTc, tc = pcall(function() return e.TintColor end)
+        if okTc and tc and ((tc.G >= tc.R + 0.04 and tc.G >= tc.B + 0.03) or (tc.G > 0.72 and tc.R < 0.85)) then
+            return true
+        end
+    end
+    return false
 end
 
 local FRUIT_TINT_KEYWORDS = {
@@ -1852,9 +1866,17 @@ local function setNoFog(on)
     end
 end
 
-local function mutePostFxLow(obj)
+local function mutePostFxLow(obj, _deferred)
     if isShaderObject(obj) or isHakiEffect(obj) then return end
     if obj.ClassName == "Highlight" and isCharacterDesc(obj) then return end
+    if obj.ClassName == "ColorCorrectionEffect" and not _deferred then
+        task.delay(0.18, function()
+            if alive and LowGfx.active and obj and obj.Parent then
+                mutePostFxLow(obj, true)
+            end
+        end)
+        return
+    end
     if Boost.origPostFx[obj] == nil then
         local ok, v = pcall(function() return obj.Enabled end)
         if ok then Boost.origPostFx[obj] = v end
@@ -2198,7 +2220,7 @@ local function hideEffect(inst)
         if inst.Enabled then setProp(inst, "Enabled", false) end
         setProp(inst, "Rate", 0)
         setProp(inst, "Transparency", LowGfx.FX_INVISIBLE)
-        pcall(function() inst:Clear() end)
+        pcall(inst.Clear, inst)
     elseif cls == "Beam" or cls == "Trail" then
         if inst.Enabled then setProp(inst, "Enabled", false) end
         setProp(inst, "Transparency", LowGfx.FX_INVISIBLE)
@@ -2418,7 +2440,7 @@ function LowGfx.treatEffect(inst)
             pcall(LowGfx.rawSet, inst, "Lifetime", NumberRange.new(0))
             pcall(LowGfx.rawSet, inst, "Speed", NumberRange.new(0))
             pcall(LowGfx.rawSet, inst, "Enabled", false)
-            pcall(function() inst:Clear() end)
+            pcall(inst.Clear, inst)
         elseif cls == "Beam" or cls == "Trail" then
             pcall(LowGfx.rawSet, inst, "Transparency", NumberSequence.new(1))
             if cls == "Beam" then
@@ -3119,7 +3141,7 @@ local function hideMapSave(obj, prop, val)
         local ok, cur = pcall(function() return obj[prop] end)
         if ok then rec[prop] = cur end
     end
-    pcall(function() obj[prop] = val end)
+    pcall(LowGfx.rawSet, obj, prop, val)
 end
 
 local _hmTargetCls = {
@@ -3165,7 +3187,7 @@ local function hideMapApplyOne(inst)
     elseif inst:IsA("SurfaceAppearance") then
         if inst.Parent then
             LowGfx.HideMapParents[inst] = inst.Parent
-            pcall(function() inst.Parent = nil end)
+            pcall(LowGfx.rawSet, inst, "Parent", nil)
         end
     elseif inst:IsA("FileMesh") then
         if inst.TextureId ~= "" then hideMapSave(inst, "TextureId", "") end
@@ -3238,7 +3260,7 @@ function LowGfx.setHideMap(on, instant)
                     end
                     for prop, val in pairs(props) do
                         if prop ~= "Parent" then
-                            pcall(function() obj[prop] = val end)
+                            pcall(LowGfx.rawSet, obj, prop, val)
                         end
                     end
                 end
@@ -3546,6 +3568,7 @@ function _L.optimize(obj)
     end
     local fxMap = (lvl >= 3 and _L.X4_EFFECTS) or (lvl == 2 and _L.X2_EFFECTS) or _L.EFFECTS
     if fxMap[cls] or obj:IsA("PostEffect") then
+        if cls == "ColorCorrectionEffect" and isHakiEffect(obj) then return end
         _L.setProp(obj, "Enabled", false)
         return
     end
@@ -3680,7 +3703,7 @@ LowGfx.restoreLiteSaved = function(instant)
     if detached then
         for obj, origParent in pairs(detached) do
             if obj and origParent and origParent.Parent ~= nil and obj.Parent == nil then
-                pcall(function() obj.Parent = origParent end)
+                pcall(LowGfx.rawSet, obj, "Parent", origParent)
             end
         end
         LowGfx.LiteDetached = {}
@@ -3696,7 +3719,7 @@ LowGfx.restoreLiteSaved = function(instant)
         if obj and obj.Parent then
             for prop, val in pairs(props) do
                 if prop ~= "Parent" then
-                    pcall(function() obj[prop] = val end)
+                    pcall(LowGfx.rawSet, obj, prop, val)
                 end
             end
         end
@@ -3731,10 +3754,13 @@ function _L.enqueue(obj)
             return
         end
         if cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or cls == "WedgePart" then
-            local okP, imm = pcall(function()
-                local mat = obj.Material
-                return (not obj.Anchored) or ((mat == Enum.Material.Neon or mat == Enum.Material.ForceField) and not obj.CanCollide)
-            end)
+            if not _L.isFastSkillPart then
+                _L.isFastSkillPart = function(o)
+                    local mat = o.Material
+                    return (not o.Anchored) or (not o.CanCollide) or mat == Enum.Material.Neon or mat == Enum.Material.ForceField
+                end
+            end
+            local okP, imm = pcall(_L.isFastSkillPart, obj)
             if okP and imm then
                 pcall(_L.optimize, obj)
                 return
@@ -3794,7 +3820,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                         end
                     end
                     local _fast = os.clock() < (_L.loadDeadline or 0)
-                    if visited % 24 == 0 and os.clock() - t0 >= (_fast and 0.0032 or 0.0018) then
+                    if visited % 24 == 0 and os.clock() - t0 >= (_fast and 0.0022 or 0.0015) then
                         task.wait()
                         t0 = os.clock()
                     end
@@ -3813,7 +3839,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                 h = h + 1
                 processed = processed + 1
                 if obj and obj.Parent then pcall(_L.optimize, obj) end
-            until h > t or processed >= ((os.clock() < (_L.loadDeadline or 0)) and 200 or _L.MAX_PER_FRAME) or os.clock() - start >= ((os.clock() < (_L.loadDeadline or 0)) and 0.0055 or _L.BUDGET)
+            until h > t or processed >= ((os.clock() < (_L.loadDeadline or 0)) and 140 or _L.MAX_PER_FRAME) or os.clock() - start >= ((os.clock() < (_L.loadDeadline or 0)) and 0.0038 or _L.BUDGET)
             if h > t then
                 LowGfx.LiteQueue = {}
                 LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
@@ -3844,7 +3870,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                         return
                     end
                     if obj and origParent and origParent.Parent ~= nil and obj.Parent == nil then
-                        pcall(function() obj.Parent = origParent end)
+                        pcall(LowGfx.rawSet, obj, "Parent", origParent)
                     end
                 end
                 if myLiteTok == LowGfx.liteToken then
@@ -3859,7 +3885,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                 if obj and obj.Parent then
                     for prop, val in pairs(props) do
                         if prop ~= "Parent" then
-                            pcall(function() obj[prop] = val end)
+                            pcall(LowGfx.rawSet, obj, prop, val)
                         end
                     end
                 end
@@ -4085,7 +4111,7 @@ LowGfx.deferScheduled = false
 function LowGfx.deferPlasticCheck(inst)
     if State.mode == "Combat" and not State.plasticSkills then return end
     local dl = LowGfx.deferList
-    if #dl >= 64 then return end
+    if #dl >= 160 then return end
     dl[#dl + 1] = inst
     if LowGfx.deferScheduled then return end
     LowGfx.deferScheduled = true
@@ -4201,7 +4227,7 @@ local function onAdded(inst)
                 pcall(LowGfx.rawSet, inst, "Lifetime", NumberRange.new(0))
                 pcall(LowGfx.rawSet, inst, "Speed", NumberRange.new(0))
                 pcall(LowGfx.rawSet, inst, "Enabled", false)
-                pcall(function() inst:Clear() end)
+                pcall(inst.Clear, inst)
             elseif cls == "Beam" or cls == "Trail" then
                 pcall(LowGfx.rawSet, inst, "Transparency", NumberSequence.new(1))
                 if cls == "Beam" then
@@ -4260,7 +4286,7 @@ local function onAdded(inst)
         if par and par:IsA("BasePart") and not isSelfBodyPart(par) and not charModel(par) then
             Done[inst] = true
             if cls == "SurfaceAppearance" then
-                pcall(function() inst.Parent = nil end)
+                pcall(LowGfx.rawSet, inst, "Parent", nil)
             elseif cls == "SpecialMesh" then
                 if inst.TextureId ~= "" then pcall(LowGfx.rawSet, inst, "TextureId", "") end
             elseif cls == "Decal" or cls == "Texture" then
@@ -4699,7 +4725,7 @@ local function suppressSceneryDelayedFx(inst)
         if inst:IsA("ParticleEmitter") then
             pcall(function() inst.Rate = 0 end)
             pcall(function() inst.Transparency = NumberSequence.new(1) end)
-            pcall(function() inst:Clear() end)
+            pcall(inst.Clear, inst)
         elseif inst:IsA("Beam") or inst:IsA("Trail") then
             pcall(function() inst.Transparency = NumberSequence.new(1) end)
         end
@@ -5218,7 +5244,7 @@ local main = new("Frame", {
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
 new("UIStroke", { Color = Color3.fromRGB(78, 108, 178), Thickness = 1.6, Transparency = 0.05 }, main)
-local topAccent = new("Frame", {
+new("Frame", {
     Name = "TopAccent",
     Position = UDim2.new(0, 14, 0, 0),
     Size = UDim2.new(1, -28, 0, 2),
@@ -5238,15 +5264,15 @@ new("Frame", {
     Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
     BackgroundColor3 = Color3.fromRGB(46, 58, 86), BorderSizePixel = 0,
 }, titleBar)
-local titleDot = new("Frame", {
+LowGfx._titleDot = new("Frame", {
     AnchorPoint = Vector2.new(0, 0.5),
     Position = UDim2.new(0, 12, 0.5, 0),
     Size = UDim2.fromOffset(8, 8),
     BackgroundColor3 = Color3.fromRGB(76, 148, 255),
     BorderSizePixel = 0,
 }, titleBar)
-new("UICorner", { CornerRadius = UDim.new(1, 0) }, titleDot)
-local topHideBtn = new("TextButton", {
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, LowGfx._titleDot)
+LowGfx._topHideBtn = new("TextButton", {
     AnchorPoint = Vector2.new(1, 0.5),
     Position = UDim2.new(1, -8, 0.5, 0),
     Size = UDim2.fromOffset(26, 22),
@@ -5258,10 +5284,10 @@ local topHideBtn = new("TextButton", {
     Text = "–",
     AutoButtonColor = true,
 }, titleBar)
-new("UICorner", { CornerRadius = UDim.new(0, 6) }, topHideBtn)
-onClick(topHideBtn, titleBar, function() LowGfx.setHidden(true) end)
+new("UICorner", { CornerRadius = UDim.new(0, 6) }, LowGfx._topHideBtn)
+onClick(LowGfx._topHideBtn, titleBar, function() LowGfx.setHidden(true) end)
 
-local pinnedNotice = new("TextLabel", {
+LowGfx._pinnedNotice = new("TextLabel", {
     Name = "PinnedNotice",
     Position = UDim2.fromOffset(8, 40),
     Size = UDim2.new(1, -16, 0, 40),
@@ -5276,8 +5302,8 @@ local pinnedNotice = new("TextLabel", {
     TextYAlignment = Enum.TextYAlignment.Center,
     Text = '<font color="#93c5fd"><b>Lưu ý: Script này do Kato (ý tưởng, thiết kế &amp; kiểm thử) cùng Gemini, Claude và ChatGPT (viết code &amp; sửa lỗi) hợp tác thực hiện.</b></font>\nCó hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)',
 }, main)
-new("UICorner", { CornerRadius = UDim.new(0, 8) }, pinnedNotice)
-new("UIStroke", { Color = Color3.fromRGB(78, 68, 42), Thickness = 1, Transparency = 0.45 }, pinnedNotice)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, LowGfx._pinnedNotice)
+new("UIStroke", { Color = Color3.fromRGB(78, 68, 42), Thickness = 1, Transparency = 0.45 }, LowGfx._pinnedNotice)
 
 local function column(x, w, isCard)
     local sf = new("ScrollingFrame", {
@@ -5330,8 +5356,8 @@ local function makeButton(text, x, y, w, h, fn)
     return b
 end
 
-local _TweenSvc = game:GetService("TweenService")
-local _SwMeta = setmetatable({}, { __mode = "k" })
+LowGfx._TweenSvc = game:GetService("TweenService")
+LowGfx._SwMeta = setmetatable({}, { __mode = "k" })
 
 local function makeSwitch(text, x, y, w, h, fn)
     local b = new("TextButton", {
@@ -5371,13 +5397,13 @@ local function makeSwitch(text, x, y, w, h, fn)
         BorderSizePixel = 0,
     }, trackF)
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
-    _SwMeta[b] = { lbl = lbl, track = trackF, knob = knob, stroke = st, tw = tw, ks = ks, state = nil }
+    LowGfx._SwMeta[b] = { lbl = lbl, track = trackF, knob = knob, stroke = st, tw = tw, ks = ks, state = nil }
     onClick(b, left, fn)
     return b
 end
 
 local function setSwitch(b, isOn, labelText)
-    local m = b and _SwMeta[b]
+    local m = b and LowGfx._SwMeta[b]
     if not m then return end
     if labelText and m.lbl.Text ~= labelText then m.lbl.Text = labelText end
     local on = isOn and true or false
@@ -5487,7 +5513,7 @@ DeepScan = {
     n = 0,
 }
 
-local DEEPSCAN_CACHE_FILE = "KatoMonitorDeepScan_Cache.json"
+LowGfx._DS_CACHE_FILE = "KatoMonitorDeepScan_Cache.json"
 
 function LowGfx.saveDeepScanCache()
     DeepScan.savedCache = {
@@ -5500,7 +5526,7 @@ function LowGfx.saveDeepScanCache()
     }
     if type(writefile) == "function" then
         pcall(function()
-            writefile(DEEPSCAN_CACHE_FILE, HttpService:JSONEncode({
+            writefile(LowGfx._DS_CACHE_FILE, HttpService:JSONEncode({
                 done = true,
                 total = DeepScan.total,
                 models = DeepScan.models,
@@ -5513,9 +5539,9 @@ end
 
 function LowGfx.loadDeepScanCache()
     if type(isfile) ~= "function" or type(readfile) ~= "function" then return false end
-    local okEx, exists = pcall(isfile, DEEPSCAN_CACHE_FILE)
+    local okEx, exists = pcall(isfile, LowGfx._DS_CACHE_FILE)
     if not okEx or not exists then return false end
-    local okR, raw = pcall(readfile, DEEPSCAN_CACHE_FILE)
+    local okR, raw = pcall(readfile, LowGfx._DS_CACHE_FILE)
     if not okR or type(raw) ~= "string" or raw == "" then return false end
     local okJ, data = pcall(function() return HttpService:JSONDecode(raw) end)
     if not okJ or type(data) ~= "table" or not data.done then return false end
@@ -5992,7 +6018,7 @@ LowGfx.fflagTotalCount = 5
 LowGfx.fflagPostFxOk = false
 LowGfx.fflagStatusText = ""
 
-local function readBoostFFlag(name)
+function LowGfx._readBoostFFlag(name)
     if typeof(getfflag) ~= "function" then return nil end
     local ok, val = pcall(getfflag, name)
     if not ok or val == nil then return nil end
@@ -6001,12 +6027,12 @@ local function readBoostFFlag(name)
     return s
 end
 
-local function resolveBoostFFlag(full)
-    local val = readBoostFFlag(full)
+function LowGfx._resolveBoostFFlag(full)
+    local val = LowGfx._readBoostFFlag(full)
     if val ~= nil then return full, val end
     local short = full:match("^D?FFlag(.+)") or full:match("^D?FInt(.+)")
     if short then
-        val = readBoostFFlag(short)
+        val = LowGfx._readBoostFFlag(short)
         if val ~= nil then return short, val end
     end
     return full, nil
@@ -6027,7 +6053,7 @@ function LowGfx.applyBoostFFlags(on)
     end
     if nextOn then
         local targets = {
-            { "FFlagDisablePostFx", "True", "False" },
+            -- disabled to preserve Observation Haki ColorCorrectionEffect
             { "FIntRenderShadowIntensity", "0", "1" },
             { "FIntFRMMinGrassDistance", "0", "100" },
             { "FIntFRMMaxGrassDistance", "0", "290" },
@@ -6049,11 +6075,11 @@ function LowGfx.applyBoostFFlags(on)
         LowGfx.appliedFFlags = {}
         for i = 1, #targets do
             local t = targets[i]
-            local flagName, origVal = resolveBoostFFlag(t[1])
+            local flagName, origVal = LowGfx._resolveBoostFFlag(t[1])
             if origVal ~= nil then
                 local ok = pcall(setfflag, flagName, t[2])
                 if ok then
-                    local nowVal = readBoostFFlag(flagName)
+                    local nowVal = LowGfx._readBoostFFlag(flagName)
                     local verified = (nowVal ~= nil and string.lower(nowVal) == string.lower(t[2]))
                     if verified then
                         okCount = okCount + 1
@@ -7331,19 +7357,19 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
                 rtStopBtn.Visible = rRunning
                 rToastFrame.Visible = true
                 local ti = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                _TweenSvc:Create(rToastFrame, ti, { BackgroundTransparency = 0.12 }):Play()
-                _TweenSvc:Create(rtStroke, ti, { Transparency = 0.2 }):Play()
-                _TweenSvc:Create(rtBar, ti, { BackgroundTransparency = 0 }):Play()
-                _TweenSvc:Create(rtTitle, ti, { TextTransparency = 0 }):Play()
-                _TweenSvc:Create(rtBody, ti, { TextTransparency = 0 }):Play()
+                LowGfx._TweenSvc:Create(rToastFrame, ti, { BackgroundTransparency = 0.12 }):Play()
+                LowGfx._TweenSvc:Create(rtStroke, ti, { Transparency = 0.2 }):Play()
+                LowGfx._TweenSvc:Create(rtBar, ti, { BackgroundTransparency = 0 }):Play()
+                LowGfx._TweenSvc:Create(rtTitle, ti, { TextTransparency = 0 }):Play()
+                LowGfx._TweenSvc:Create(rtBody, ti, { TextTransparency = 0 }):Play()
                 task.delay(duration or 3.5, function()
                     if not alive or rToastToken ~= myTok or not rToastFrame or not rToastFrame.Parent then return end
                     local to = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-                    local tw = _TweenSvc:Create(rToastFrame, to, { BackgroundTransparency = 1 })
-                    _TweenSvc:Create(rtStroke, to, { Transparency = 1 }):Play()
-                    _TweenSvc:Create(rtBar, to, { BackgroundTransparency = 1 }):Play()
-                    _TweenSvc:Create(rtTitle, to, { TextTransparency = 1 }):Play()
-                    _TweenSvc:Create(rtBody, to, { TextTransparency = 1 }):Play()
+                    local tw = LowGfx._TweenSvc:Create(rToastFrame, to, { BackgroundTransparency = 1 })
+                    LowGfx._TweenSvc:Create(rtStroke, to, { Transparency = 1 }):Play()
+                    LowGfx._TweenSvc:Create(rtBar, to, { BackgroundTransparency = 1 }):Play()
+                    LowGfx._TweenSvc:Create(rtTitle, to, { TextTransparency = 1 }):Play()
+                    LowGfx._TweenSvc:Create(rtBody, to, { TextTransparency = 1 }):Play()
                     tw:Play()
                     tw.Completed:Connect(function()
                         if rToastToken == myTok and rToastFrame then
@@ -8583,7 +8609,15 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
         LowGfx.guideLbl = gl
     end
 
-    local nextInfoTxt = statsText .. "\n" .. scanLine
+    local qStatusLine = ""
+    if LowGfx.LiteActive then
+        local rem = math.max(0, (LowGfx.LiteTail or 0) - (LowGfx.LiteHead or 1) + 1)
+        qStatusLine = (rem > 0) and ("\nHàng đợi Lite: còn " .. tostring(rem) .. " mục") or "\nHàng đợi Lite: 100% sẵn sàng"
+    elseif LowGfx.active and LowGfx.fastTail and LowGfx.fastHead and LowGfx.fastTail >= LowGfx.fastHead then
+        local rem = math.max(0, LowGfx.fastTail - LowGfx.fastHead + 1)
+        qStatusLine = "\nHàng đợi Low: còn " .. tostring(rem) .. " mục"
+    end
+    local nextInfoTxt = statsText .. "\n" .. scanLine .. qStatusLine
     if nextInfoTxt ~= LowGfx.lastInfoRendered then
         LowGfx.lastInfoRendered = nextInfoTxt
         info.Text = nextInfoTxt
