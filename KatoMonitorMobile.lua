@@ -1,3 +1,4 @@
+-- Lưu ý: Script này do Kato (ý tưởng, thiết kế & kiểm thử) cùng Gemini, Claude và ChatGPT (viết code & sửa lỗi) hợp tác thực hiện.
 local ENV = (getgenv and getgenv()) or shared
 if ENV.BF_Monitor and type(ENV.BF_Monitor.Destroy) == "function" then
     pcall(ENV.BF_Monitor.Destroy)
@@ -21,7 +22,7 @@ local CONFIG = {
     LOW = {
         BUDGET = 22,
         SWEEP_BUDGET = 30,
-        FRAME_TIME_BUDGET = 0.00055,
+        FRAME_TIME_BUDGET = 0.0011,
         LOW_FPS_BUDGET = 0.00018,
         FAINT = 0.3,
         FAINT_RADIUS = 150,
@@ -2920,9 +2921,9 @@ function LowGfx.applyAllGameEffect(inst)
     end
 end
 
-LowGfx.StudsSaved = {}
+LowGfx.StudsSaved = setmetatable({}, { __mode = "k" })
 LowGfx.StudsList = {}
-LowGfx.StudsIndex = {}
+LowGfx.StudsIndex = setmetatable({}, { __mode = "k" })
 LowGfx.studsCursor = 0
 LowGfx.studsToken = 0
 LowGfx.studsRestoring = false
@@ -3723,12 +3724,21 @@ end
 function _L.enqueue(obj)
     if not obj or not LowGfx.LiteActive or not obj.Parent then return end
     local lvl = State.liteLevel or 1
-    if lvl >= 3 then
+    if lvl >= 2 then
         local cls = obj.ClassName
-        -- O(1) immediate suppression only; heavy ancestor checks run inside budgeted Heartbeat queue
         if _L.X4_EFFECTS[cls] then
             pcall(_L.optimize, obj)
             return
+        end
+        if cls == "Part" or cls == "MeshPart" or cls == "UnionOperation" or cls == "WedgePart" then
+            local okP, imm = pcall(function()
+                local mat = obj.Material
+                return (not obj.Anchored) or ((mat == Enum.Material.Neon or mat == Enum.Material.ForceField) and not obj.CanCollide)
+            end)
+            if okP and imm then
+                pcall(_L.optimize, obj)
+                return
+            end
         end
     end
     if (LowGfx.LiteTail - LowGfx.LiteHead) >= 12000 then return end
@@ -3784,7 +3794,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                         end
                     end
                     local _fast = os.clock() < (_L.loadDeadline or 0)
-                    if visited % (_fast and 96 or 64) == 0 and os.clock() - t0 >= (_fast and 0.0045 or _L.BUDGET) then
+                    if visited % 24 == 0 and os.clock() - t0 >= (_fast and 0.0032 or 0.0018) then
                         task.wait()
                         t0 = os.clock()
                     end
@@ -3803,7 +3813,7 @@ LowGfx.setLiteQueue = function(on, instant, onDone)
                 h = h + 1
                 processed = processed + 1
                 if obj and obj.Parent then pcall(_L.optimize, obj) end
-            until h > t or processed >= ((os.clock() < (_L.loadDeadline or 0)) and 140 or _L.MAX_PER_FRAME) or os.clock() - start >= ((os.clock() < (_L.loadDeadline or 0)) and 0.0045 or _L.BUDGET)
+            until h > t or processed >= ((os.clock() < (_L.loadDeadline or 0)) and 200 or _L.MAX_PER_FRAME) or os.clock() - start >= ((os.clock() < (_L.loadDeadline or 0)) and 0.0055 or _L.BUDGET)
             if h > t then
                 LowGfx.LiteQueue = {}
                 LowGfx.LiteHead, LowGfx.LiteTail = 1, 0
@@ -5254,23 +5264,24 @@ onClick(topHideBtn, titleBar, function() LowGfx.setHidden(true) end)
 local pinnedNotice = new("TextLabel", {
     Name = "PinnedNotice",
     Position = UDim2.fromOffset(8, 40),
-    Size = UDim2.new(1, -16, 0, 24),
+    Size = UDim2.new(1, -16, 0, 40),
     BackgroundColor3 = Color3.fromRGB(20, 25, 39),
     BorderSizePixel = 0,
     Font = Enum.Font.GothamMedium,
     TextSize = 11,
+    RichText = true,
     TextWrapped = true,
     TextColor3 = Color3.fromRGB(245, 208, 118),
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
-    Text = "Có hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)",
+    Text = '<font color="#93c5fd"><b>Lưu ý: Script này do Kato (ý tưởng, thiết kế &amp; kiểm thử) cùng Gemini, Claude và ChatGPT (viết code &amp; sửa lỗi) hợp tác thực hiện.</b></font>\nCó hỗ trợ Fixlag mọi game trên Roblox (không áp dụng cho game có BOT hoặc AI có chức năng ANTI BYPASS CHEATING)',
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, pinnedNotice)
 new("UIStroke", { Color = Color3.fromRGB(78, 68, 42), Thickness = 1, Transparency = 0.45 }, pinnedNotice)
 
 local function column(x, w, isCard)
     local sf = new("ScrollingFrame", {
-        Position = UDim2.fromOffset(x, 68), Size = UDim2.fromOffset(w, PANEL_H - 76),
+        Position = UDim2.fromOffset(x, 84), Size = UDim2.fromOffset(w, PANEL_H - 92),
         BackgroundColor3 = Color3.fromRGB(16, 20, 32),
         BackgroundTransparency = isCard and 0 or 1,
         BorderSizePixel = 0, Active = true,
@@ -5539,7 +5550,8 @@ function LowGfx.applyDeepScanResults()
         local tStart = os.clock()
         pcall(applyLowEnv)
         while alive and LowGfx.active and State.enabled and myApplyToken == LowGfx.deepApplyToken and i <= n do
-            local deadline = os.clock() + 0.0012
+            local _fastDa = (os.clock() - tStart) < 4.5
+            local deadline = os.clock() + (_fastDa and 0.0042 or 0.0016)
             local stepN = 0
             while i <= n and stepN < 48 do
                 if stepN % 16 == 0 and os.clock() >= deadline then break end
@@ -8260,12 +8272,31 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
             -- Huy moi yeu cau teleport ngam va quet tra lai 100% do trong suot map
             LowGfx.rejoinActive = false
             pcall(function() rTs:TeleportCancel() end)
-            pcall(function()
-                for _, inst in ipairs(workspace:GetDescendants()) do
-                    if inst:IsA("BasePart") then
-                        if inst.LocalTransparencyModifier ~= 0 then
-                            inst.LocalTransparencyModifier = 0
+            task.spawn(function()
+                local stack = workspace:GetChildren()
+                local top = #stack
+                local t0 = os.clock()
+                while top > 0 do
+                    local inst = stack[top]
+                    stack[top] = nil
+                    top = top - 1
+                    if inst and inst.Parent then
+                        if inst:IsA("BasePart") then
+                            pcall(function()
+                                if inst.LocalTransparencyModifier ~= 0 then
+                                    inst.LocalTransparencyModifier = 0
+                                end
+                            end)
                         end
+                        local kids = inst:GetChildren()
+                        for ci = 1, #kids do
+                            top = top + 1
+                            stack[top] = kids[ci]
+                        end
+                    end
+                    if os.clock() - t0 >= 0.002 then
+                        task.wait()
+                        t0 = os.clock()
                     end
                 end
             end)
@@ -8559,12 +8590,12 @@ LowGfx.refreshUI = function(ram, threshold, extRam)
     end
 
     local uc = LowGfx._uiCache
-    if not uc then uc = {}; LowGfx._uiCache = uc end
+    if not uc then uc = setmetatable({}, { __mode = "k" }); LowGfx._uiCache = uc end
     local function setTxt(obj, txt)
         if obj and uc[obj] ~= txt then uc[obj] = txt; obj.Text = txt end
     end
     local ubg = LowGfx._uiBgCache
-    if not ubg then ubg = {}; LowGfx._uiBgCache = ubg end
+    if not ubg then ubg = setmetatable({}, { __mode = "k" }); LowGfx._uiBgCache = ubg end
     local function setBg(obj, bg)
         if obj and ubg[obj] ~= bg then ubg[obj] = bg; obj.BackgroundColor3 = bg end
     end
